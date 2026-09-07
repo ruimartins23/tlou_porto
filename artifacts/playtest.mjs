@@ -38,6 +38,23 @@ await page.evaluate(() => window.__THREE_GAME_TEST_HOOKS__.setPausedForScreensho
 // an ambush, not the controls.
 const setEnemies = (on) => page.evaluate((v) =>
   window.__game.enemies.forEach((e) => e.setActive(v)), on);
+
+// Several blocks hold position for seconds at a time next to armed enemies, so the
+// player dies partway through and every later block then runs with the simulation
+// stopped — which reads as a broken feature rather than as a dead player. Stand the
+// roster down and get back on your feet before any block that needs a live world.
+const revive = async () => {
+  await page.evaluate(() => {
+    const g = window.__game;
+    g.enemies.forEach((e) => e.setActive(false));
+    g.player.health = g.player.maxHealth;
+    const btn = document.getElementById('btn-respawn');
+    if (!document.getElementById('death-screen').classList.contains('hidden')) btn.click();
+  });
+  await page.waitForTimeout(700);
+  await page.evaluate(() => { window.__game.player.health = window.__game.player.maxHealth; });
+};
+
 await setEnemies(false);
 
 const state = () => page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__.state);
@@ -281,6 +298,8 @@ check('enemies patrol', patrol.n > 3 && patrol.moved > patrol.n * 0.6,
   `${patrol.moved}/${patrol.n} within 80m moved in 6s`);
 check('no enemy stuck in geometry', patrol.stuckInGeometry === 0, `${patrol.stuckInGeometry} buried`);
 
+await revive();
+
 // --- frame timing under load -------------------------------------------------
 const perf = await page.evaluate(async () => {
   const g = window.__game;
@@ -302,6 +321,58 @@ const perf = await page.evaluate(async () => {
     calls: window.__THREE_GAME_DIAGNOSTICS__.renderer.calls };
 });
 check('frame time holds up', gpu.software || perf.p99 < 33, `median ${perf.median}ms p95 ${perf.p95}ms p99 ${perf.p99}ms, ${perf.over16}/${perf.frames} over 16.7ms, ${perf.calls} calls`);
+
+await revive();
+
+// --- attacks telegraph before they land ---------------------------------------
+const windup = await page.evaluate(async () => {
+  const g = window.__game;
+  g.enemies.forEach((x) => x.setActive(false));   // isolate the one under test
+  g.player.health = g.player.maxHealth;
+  const e = g.enemies.find((x) => x.type === 'errante' && !x.dead);
+  e.setActive(true);
+  // Stand in front of it, facing it, and rouse it. Dropping in behind a patrolling
+  // errante just means it never notices you and walks off, which looks like a broken
+  // wind-up and is actually correct stealth behaviour.
+  const ep = e.group.position.clone();
+  const T = g.THREE;
+  const fwd = new T.Vector3(Math.sin(e.group.rotation.y), 0, Math.cos(e.group.rotation.y));
+  g.player.teleport(ep.x + fwd.x * 1.2, ep.y, ep.z + fwd.z * 1.2, 0);
+  await new Promise((r) => requestAnimationFrame(r));
+  e.suspicion = 1;
+  e.state = 'chase';
+  e.lastSeenT = 0;
+  e.noiseTarget = g.player.position.clone();
+  const rest = e.group.userData.armRest || 0;
+  let sawWindup = false, armsRose = false, firstHitAt = null, hits = 0;
+  const hp0 = g.player.health;
+  let lastHp = hp0;
+  const t0 = performance.now();
+  while (performance.now() - t0 < 3000) {
+    await new Promise((r) => requestAnimationFrame(r));
+    if (e.windT > 0) {
+      sawWindup = true;
+      if (Math.abs(e.group.userData.limbs.armL.rotation.x - rest) > 0.5) armsRose = true;
+    }
+    if (g.player.health < lastHp) {
+      hits++;
+      if (firstHitAt === null) firstHitAt = Math.round(performance.now() - t0);
+      g.player.health = g.player.maxHealth;       // keep the test alive to see a second swing
+    }
+    lastHp = g.player.health;
+  }
+  const D = window.__THREE_GAME_DIAGNOSTICS__.state;
+  return { sawWindup, armsRose, hits, firstHitAt, windup: e.cfg.windup ?? 0.36,
+    why: { state: e.state, active: e.active, dead: e.dead, susp: +e.suspicion.toFixed(2),
+      d: +e.group.position.distanceTo(g.player.position).toFixed(2), range: e.cfg.attackRange,
+      playerDead: D.dead, paused: D.paused, frozen: D.frozen, simRan: +(D.simT).toFixed(1) } };
+});
+check('attacks wind up before they land', windup.sawWindup && windup.armsRose,
+  `wind-up seen=${windup.sawWindup}, arms raised=${windup.armsRose} — ${JSON.stringify(windup.why)}`);
+check('the wind-up delays the hit', windup.hits > 0 && windup.firstHitAt >= 300,
+  `${windup.hits} hits in 3s, first at ${windup.firstHitAt}ms (telegraph ${windup.windup}s)`);
+
+await revive();
 
 // --- death and retry ---------------------------------------------------------
 const retry = await page.evaluate(async () => {

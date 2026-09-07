@@ -2,6 +2,19 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+// Per-body variation has to be reproducible or every page load renders a different
+// roster, which makes visual baselines meaningless. Each figure draws from its own
+// small generator keyed to where it stands, not from Math.random.
+function bodyRng(seed) {
+  let a = (seed | 0) || 1;
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 // One material for every body in the game. Colour lives in the vertices, so a whole
 // figure is a single draw call and Three.js uploads the light array once for all of
 // them instead of once per body colour.
@@ -130,24 +143,41 @@ export function makePerson({
   return g;
 }
 
-function makeInfected(type) {
-  const grey = 0x8a8d84;
+// Eight years of the same clothes in the same weather. They were people with different
+// coats before they were this, and the fungus has had longer in some of them than others
+// — so no two are the same height, colour or stage of decay.
+const INFECTED_SHIRTS = [0x54584e, 0x4c4a44, 0x5c5348, 0x474b46, 0x584f46, 0x4a5152];
+const INFECTED_PANTS = [0x3a3832, 0x342f2b, 0x40392f, 0x2f3330];
+const INFECTED_SKIN = [0x8a8d84, 0x93958a, 0x81867e, 0x8d8b7c];
+
+function makeInfected(type, seed = 1) {
+  const rnd = bodyRng(seed * 2654435761);
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const advanced = rnd();                         // how far the fungus has got
   const g = makePerson({
-    shirt: type === 'eco' ? 0x4a4640 : 0x54584e,
-    pants: 0x3a3832,
-    coat: type === 'eco' ? 0x413d38 : 0x494c44,
-    skin: grey,
+    shirt: type === 'eco' ? 0x4a4640 : pick(INFECTED_SHIRTS),
+    pants: pick(INFECTED_PANTS),
+    coat: type === 'eco' ? 0x413d38 : pick(INFECTED_SHIRTS),
+    skin: pick(INFECTED_SKIN),
     role: type === 'eco' ? 'eco' : 'infected',
     pack: false,
+    scale: 0.93 + rnd() * 0.13,
   });
+  // late-stage errantes have lost an arm to the growth
+  if (type !== 'eco' && advanced > 0.82) {
+    const L = g.userData.limbs;
+    const gone = rnd() < 0.5 ? L.armL : L.armR;
+    gone.visible = false;
+    g.userData.stump = gone;
+  }
   const f = limb();
   if (type === 'eco') {
     // head consumed by plated growth — blind, and the plates are the silhouette
     for (let i = 0; i < 7; i++) {
-      const ps = 0.11 + Math.random() * 0.09;
+      const ps = 0.11 + rnd() * 0.09;
       f.add(SPH(1, 7, 5), 0xd6c79a, {
-        x: (Math.random() - 0.5) * 0.24, y: 1.58 + Math.random() * 0.24, z: (Math.random() - 0.5) * 0.24,
-        sx: ps, sy: ps * (0.7 + Math.random() * 0.5), sz: ps * 0.8,
+        x: (rnd() - 0.5) * 0.24, y: 1.58 + rnd() * 0.24, z: (rnd() - 0.5) * 0.24,
+        sx: ps, sy: ps * (0.7 + rnd() * 0.5), sz: ps * 0.8,
       });
     }
     // arms locked forward, feeling for sound
@@ -155,10 +185,10 @@ function makeInfected(type) {
     g.userData.limbs.armL.rotation.x = -1.15;
     g.userData.limbs.armR.rotation.x = -1.15;
   } else {
-    for (let i = 0; i < 3; i++) {
-      const s = 0.07 + Math.random() * 0.06;
+    for (let i = 0; i < 2 + Math.round(advanced * 4); i++) {
+      const s = (0.06 + rnd() * 0.06) * (0.8 + advanced * 0.7);
       f.add(SPH(1, 7, 5), 0xd0c090, {
-        x: 0.1 + Math.random() * 0.1, y: 1.6 + Math.random() * 0.14, z: (Math.random() - 0.5) * 0.12,
+        x: 0.1 + rnd() * 0.1, y: 1.6 + rnd() * 0.14, z: (rnd() - 0.5) * 0.12,
         sx: s, sy: s, sz: s,
       });
     }
@@ -221,9 +251,20 @@ export class Enemy {
     this.audio = audio;
     this.type = type;
     this.cfg = overrides ? { ...CONFIG[type], ...overrides } : CONFIG[type];
+    // keyed to the first waypoint, so a given body always looks the same
+    const wp0 = waypoints[0] || [0, 0, 0];
+    const bodySeed = Math.abs(Math.round(wp0[0] * 73 + wp0[2] * 149 + wp0[1] * 17)) + 11;
+    const crnd = bodyRng(bodySeed * 2246822519);
     this.group = type === 'corvo'
-      ? makePerson({ shirt: 0x33302c, pants: 0x26241f, skin: 0xb08a6a, coat: 0x272420, role: 'corvo' })
-      : makeInfected(type);
+      ? makePerson({
+        shirt: [0x33302c, 0x2c3138, 0x39322a, 0x2e2e2e][Math.floor(crnd() * 4)],
+        pants: 0x26241f,
+        skin: [0xb08a6a, 0x9a7454, 0xc09878, 0x8a6a4e][Math.floor(crnd() * 4)],
+        coat: [0x272420, 0x22262b, 0x2b2621][Math.floor(crnd() * 3)],
+        role: 'corvo',
+        scale: 0.96 + crnd() * 0.1,
+      })
+      : makeInfected(type, bodySeed);
     // waypoints are hand-placed; nudge any that ended up inside a wall so nobody spawns
     // sealed in masonry (they would clip out on their first step anyway, visibly)
     this.waypoints = waypoints.map((w) => {
@@ -493,6 +534,7 @@ export class Enemy {
     }
 
     if (this.dead) {
+      if (this.windT > 0) this.cancelAttack();
       this.deathT += dt;
       const k = Math.min(1, this.deathT / 0.6);
       this.group.rotation.x = -k * Math.PI / 2 * 0.94;
@@ -500,6 +542,7 @@ export class Enemy {
       return;
     }
     if (this.stunT > 0) {
+      this.cancelAttack();          // a hit interrupts the swing
       this.stunT -= dt;
       this.group.rotation.z = Math.sin(t * 34) * 0.07 * Math.min(1, this.stunT);
       if (this.flinchT > 0) { this.flinchT -= dt; this.group.rotation.x = -this.flinchT * 2.2; }
@@ -509,6 +552,7 @@ export class Enemy {
     this.group.rotation.z = 0;
     this.group.rotation.x = 0;
     this.attackT -= dt;
+    this.updateWindup(dt, playerPos);
     this.lastSeenT += dt;
 
     // perception: sight
@@ -587,11 +631,7 @@ export class Enemy {
         const canTrack = this.cfg.sightRange > 0 ? (seen > 0 || this.lastSeenT < 4) : false;
         if (canTrack || d < 2.6) this.noiseTarget = playerPos.clone();
         const arrived = this.moveToward(this.noiseTarget || playerPos, this.cfg.chaseSpeed, dt);
-        if (d < this.cfg.attackRange && this.attackT <= 0) {
-          this.attackT = this.cfg.attackCooldown;
-          this.audio?.play('attackSnarl', this.group.position);
-          onAttack(this.cfg.damage, this);
-        }
+        this.beginAttack(d, onAttack);
         if (arrived && d > 3.5 && this.lastSeenT > 4) {
           this.suspicion = 0.4;
           this.state = 'investigate';
@@ -644,6 +684,51 @@ export class Enemy {
     if (walking) this.gaitAmp = this.state === 'chase' ? 0.85 : 0.34;
   }
 
+  // Attacks used to land on the same frame the range check passed: the snarl and the
+  // damage arrived together, so there was nothing to react to, and two attackers could
+  // take half your health in one frame with no warning. Now a strike telegraphs — the
+  // snarl fires at the start of a wind-up, the body coils, and the damage lands at the
+  // end and only if you are still there.
+  beginAttack(d, onAttack) {
+    if (this.windT > 0 || this.attackT > 0 || d >= this.cfg.attackRange) return;
+    this.attackT = this.cfg.attackCooldown;
+    this.windMax = this.windT = this.cfg.windup ?? 0.36;
+    this._pendingAttack = onAttack;
+    this.audio?.play('attackSnarl', this.group.position);
+  }
+
+  cancelAttack() {
+    this.windT = 0;
+    this._pendingAttack = null;
+    const L = this.group.userData.limbs;
+    if (L) {
+      const rest = this.group.userData.armRest || 0;
+      L.armL.rotation.x = rest; L.armR.rotation.x = rest;
+    }
+  }
+
+  updateWindup(dt, playerPos) {
+    if (this.windT <= 0) return false;
+    this.windT -= dt;
+    const k = 1 - Math.max(0, this.windT) / this.windMax;   // 0 -> 1 across the wind-up
+    const L = this.group.userData.limbs;
+    if (L) {
+      // arms rise and hold, then snap through on the last quarter
+      const raise = k < 0.72 ? (k / 0.72) : (1 - (k - 0.72) / 0.28) * 0.4;
+      const rest = this.group.userData.armRest || 0;
+      L.armL.rotation.x = rest - raise * 2.1;
+      L.armR.rotation.x = rest - raise * 2.1;
+    }
+    this.group.rotation.x = -0.16 * Math.sin(k * Math.PI);   // coil and release
+    if (this.windT <= 0) {
+      const d = Math.hypot(this.group.position.x - playerPos.x, this.group.position.z - playerPos.z);
+      // step out of reach during the wind-up and it misses
+      if (d < this.cfg.attackRange + 0.45) this._pendingAttack?.(this.cfg.damage, this);
+      this.cancelAttack();
+    }
+    return true;
+  }
+
   // ---- Corvo cover tactics: hold cover, peek to shoot, flank closer ----------
   corvoCombat(dt, t, playerPos, seen, onAttack, d) {
     const p = this.group.position;
@@ -656,11 +741,7 @@ export class Enemy {
       this.crouchWanted = false;
       this.moveToward(playerPos, this.cfg.chaseSpeed, dt);
       this.faceToward(playerPos, dt, 8);
-      if (d < this.cfg.attackRange && this.attackT <= 0) {
-        this.attackT = this.cfg.attackCooldown;
-        this.audio?.play('attackSnarl', p);
-        onAttack(this.cfg.damage, this);
-      }
+      this.beginAttack(d, onAttack);
       return;
     }
 
