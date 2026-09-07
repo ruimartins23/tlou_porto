@@ -1,98 +1,172 @@
 // CINZA — people, infected, and companion AI.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-// Shared body materials/geometries. Every duplicate material makes Three.js re-upload the
-// whole light array for that draw, so bodies of the same colour reuse one material.
-const BODY_MATS = new Map();
-const bodyMat = (c) => {
-  let m = BODY_MATS.get(c);
-  if (!m) { m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.92 }); BODY_MATS.set(c, m); }
-  return m;
-};
+// One material for every body in the game. Colour lives in the vertices, so a whole
+// figure is a single draw call and Three.js uploads the light array once for all of
+// them instead of once per body colour.
+const BODY_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+const FUNGAL_MAT = new THREE.MeshStandardMaterial({
+  vertexColors: true, roughness: 0.6, emissive: 0x241c0a, emissiveIntensity: 0.55,
+});
+
 const GEO = {};
 const geo = (key, make) => (GEO[key] || (GEO[key] = make()));
+const CYL = (rt, rb, h, seg = 8) => geo(`c${rt}_${rb}_${h}_${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg));
+const BOX = (w, h, d) => geo(`b${w}_${h}_${d}`, () => new THREE.BoxGeometry(w, h, d));
+const SPH = (r, w = 10, h = 8) => geo(`s${r}_${w}_${h}`, () => new THREE.SphereGeometry(r, w, h));
 
-export function makePerson({ shirt = 0x5a6a8a, pants = 0x3a3a40, skin = 0xc9a184, hat = null, scale = 1 } = {}) {
-  const g = new THREE.Group();
-  const mat = bodyMat;
-  const legGeo = geo('leg', () => new THREE.CylinderGeometry(0.09, 0.11, 0.82, 8));
-  for (const s of [-1, 1]) {
-    const leg = new THREE.Mesh(legGeo, mat(pants));
-    leg.position.set(s * 0.11, 0.41, 0);
-    leg.castShadow = true;
-    g.add(leg);
-  }
-  const torso = new THREE.Mesh(geo('torso', () => new THREE.CylinderGeometry(0.21, 0.26, 0.62, 10)), mat(shirt));
-  torso.position.y = 1.13;
-  torso.castShadow = true;
-  g.add(torso);
-  const armGeo = geo('arm', () => new THREE.CylinderGeometry(0.055, 0.07, 0.58, 6));
-  for (const s of [-1, 1]) {
-    const arm = new THREE.Mesh(armGeo, mat(shirt));
-    arm.position.set(s * 0.3, 1.12, 0);
-    arm.rotation.z = s * 0.12;
-    arm.castShadow = true;
-    g.add(arm);
-  }
-  const head = new THREE.Mesh(geo('head', () => new THREE.SphereGeometry(0.155, 12, 10)), mat(skin));
-  head.position.y = 1.62;
-  head.castShadow = true;
-  g.add(head);
-  if (hat !== null) {
-    const brim = new THREE.Mesh(geo('brim', () => new THREE.CylinderGeometry(0.19, 0.19, 0.03, 10)), mat(hat));
-    brim.position.y = 1.72;
-    g.add(brim);
-    const crown = new THREE.Mesh(geo('crown', () => new THREE.CylinderGeometry(0.13, 0.15, 0.12, 10)), mat(hat));
-    crown.position.y = 1.78;
-    g.add(crown);
-  }
-  g.scale.setScalar(scale);
-  g.userData.arms = g.children.filter((c) => c.geometry === armGeo || (c.geometry && c.geometry.parameters && c.geometry.parameters.radiusTop === 0.055));
-  return g;
+// Accumulates transformed, vertex-coloured pieces and welds them into one geometry.
+function limb() {
+  const parts = [];
+  const _m = new THREE.Matrix4();
+  const _q = new THREE.Quaternion();
+  const _e = new THREE.Euler();
+  const _p = new THREE.Vector3();
+  const _s = new THREE.Vector3();
+  const add = (g, color, { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1 } = {}) => {
+    const c = g.clone();
+    _e.set(rx, ry, rz);
+    c.applyMatrix4(_m.compose(_p.set(x, y, z), _q.setFromEuler(_e), _s.set(sx, sy, sz)));
+    const n = c.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    const k = new THREE.Color(color);   // Color() converts sRGB -> the linear working space
+    for (let i = 0; i < n; i++) { col[i * 3] = k.r; col[i * 3 + 1] = k.g; col[i * 3 + 2] = k.b; }
+    c.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    for (const name of Object.keys(c.attributes)) {
+      if (!['position', 'normal', 'uv', 'color'].includes(name)) c.deleteAttribute(name);
+    }
+    parts.push(c);
+  };
+  const build = (mat = BODY_MAT) => {
+    const merged = mergeGeometries(parts, false);
+    for (const p of parts) p.dispose();
+    const m = new THREE.Mesh(merged, mat);
+    m.castShadow = true;
+    return m;
+  };
+  return { add, build };
 }
 
-const FUNGAL_MAT = new THREE.MeshStandardMaterial({ color: 0xd0c090, roughness: 0.65, emissive: 0x201a08, emissiveIntensity: 0.5 });
+// A figure: one welded body plus four limbs that actually swing. Limb geometry hangs
+// below its own origin so the mesh transform is the shoulder/hip joint.
+export function makePerson({
+  shirt = 0x5a6a8a, pants = 0x3a3a40, skin = 0xc9a184, hat = null, scale = 1,
+  role = 'person', coat = null, pack = true,
+} = {}) {
+  const g = new THREE.Group();
+  const coatCol = coat === null ? shirt : coat;
+  const boot = 0x24211d;
+
+  // ---- body ---------------------------------------------------------------
+  const b = limb();
+  b.add(CYL(0.19, 0.21, 0.14), pants, { y: 0.99 });                      // hips
+  b.add(CYL(0.235, 0.205, 0.46, 10), shirt, { y: 1.28 });                // chest, tapering up
+  if (role !== 'eco') {
+    b.add(CYL(0.235, 0.30, 0.42, 10), coatCol, { y: 1.02 });             // coat skirt over the hips
+    b.add(BOX(0.44, 0.1, 0.25), coatCol, { y: 1.48 });                   // shoulder yoke
+  } else {
+    b.add(BOX(0.40, 0.1, 0.23), shirt, { y: 1.46 });
+  }
+  b.add(CYL(0.055, 0.06, 0.1, 6), skin, { y: 1.56 });                    // neck
+  if (role !== 'eco') {
+    b.add(SPH(0.115, 12, 10), skin, { y: 1.66, sy: 1.16, sz: 0.96 });    // head
+    b.add(BOX(0.13, 0.06, 0.1), skin, { y: 1.60, z: 0.06 });             // jaw
+    b.add(SPH(0.122, 12, 8), hat === null ? 0x2a2620 : hat,              // hair, or the hat's crown
+      { y: 1.71, sy: 0.72, sz: 1.0 });
+  }
+  if (hat !== null && role !== 'eco') {
+    b.add(CYL(0.2, 0.2, 0.028, 12), hat, { y: 1.70 });                   // brim
+  }
+  if (role === 'corvo') {
+    b.add(CYL(0.16, 0.24, 0.30, 8), 0x1b1a18, { y: 1.60, rx: 0.1 });     // hood thrown back
+    b.add(BOX(0.09, 0.05, 0.02), 0x7a2420, { x: 0.24, y: 1.36, z: 0.10 }); // gang armband
+    b.add(BOX(0.07, 0.34, 0.03), 0x3a2b1e, { y: 1.28, z: 0.20, rz: 0.42 }); // bandolier
+  }
+  if (pack && role === 'person') {
+    b.add(BOX(0.22, 0.26, 0.12), 0x4a4034, { y: 1.22, z: -0.20 });       // satchel
+    b.add(BOX(0.06, 0.30, 0.03), 0x39312a, { y: 1.30, z: 0.19, rz: -0.35 }); // strap
+  }
+  b.add(BOX(0.42, 0.05, 0.24), 0x2c2822, { y: 1.03 });                   // belt
+  const body = b.build();
+  body.receiveShadow = true;
+  g.add(body);
+
+  // ---- limbs --------------------------------------------------------------
+  const makeArm = (side) => {
+    const a = limb();
+    a.add(CYL(0.062, 0.055, 0.30, 6), shirt, { y: -0.15 });
+    a.add(CYL(0.052, 0.046, 0.30, 6), role === 'infected' || role === 'eco' ? skin : shirt, { y: -0.45 });
+    a.add(SPH(0.052, 8, 6), skin, { y: -0.62 });
+    const m = a.build();
+    m.position.set(side * 0.245, 1.44, 0);
+    m.rotation.z = side * 0.06;
+    return m;
+  };
+  const makeLeg = (side) => {
+    const l = limb();
+    l.add(CYL(0.098, 0.085, 0.44, 6), pants, { y: -0.22 });
+    l.add(CYL(0.078, 0.068, 0.40, 6), pants, { y: -0.63 });
+    l.add(BOX(0.125, 0.1, 0.25), boot, { y: -0.87, z: 0.03 });
+    const m = l.build();
+    m.position.set(side * 0.115, 0.96, 0);
+    return m;
+  };
+  const armL = makeArm(-1), armR = makeArm(1);
+  const legL = makeLeg(-1), legR = makeLeg(1);
+  g.add(armL, armR, legL, legR);
+
+  // A stride the animation code can drive; without it figures slide on their feet.
+  g.userData.limbs = { armL, armR, legL, legR };
+  g.userData.armRest = 0;
+  g.userData.gait = (phase, amp) => {
+    const s = Math.sin(phase) * amp;
+    legL.rotation.x = s; legR.rotation.x = -s;
+    const rest = g.userData.armRest;
+    armL.rotation.x = rest - s * 0.62;
+    armR.rotation.x = rest + s * 0.62;
+  };
+  g.scale.setScalar(scale);
+  return g;
+}
 
 function makeInfected(type) {
   const grey = 0x8a8d84;
   const g = makePerson({
     shirt: type === 'eco' ? 0x4a4640 : 0x54584e,
     pants: 0x3a3832,
+    coat: type === 'eco' ? 0x413d38 : 0x494c44,
     skin: grey,
+    role: type === 'eco' ? 'eco' : 'infected',
+    pack: false,
   });
-  const fungal = FUNGAL_MAT;
+  const f = limb();
   if (type === 'eco') {
-    // head consumed by plated growth — blind
-    const head = g.children.find((c) => c.position.y === 1.62);
-    if (head) head.visible = false;
-    for (let i = 0; i < 6; i++) {
-      const plate = new THREE.Mesh(geo('blob', () => new THREE.SphereGeometry(1, 7, 5)), fungal);
-      const ps = 0.11 + Math.random() * 0.08;
-      plate.position.set((Math.random() - 0.5) * 0.22, 1.55 + Math.random() * 0.22, (Math.random() - 0.5) * 0.22);
-      plate.scale.set(ps, ps * (0.7 + Math.random() * 0.5), ps * 0.8);
-      plate.castShadow = true;
-      g.add(plate);
+    // head consumed by plated growth — blind, and the plates are the silhouette
+    for (let i = 0; i < 7; i++) {
+      const ps = 0.11 + Math.random() * 0.09;
+      f.add(SPH(1, 7, 5), 0xd6c79a, {
+        x: (Math.random() - 0.5) * 0.24, y: 1.58 + Math.random() * 0.24, z: (Math.random() - 0.5) * 0.24,
+        sx: ps, sy: ps * (0.7 + Math.random() * 0.5), sz: ps * 0.8,
+      });
     }
-    // arms reach forward
-    for (const arm of g.children.filter((c) => c.geometry && c.geometry.parameters && c.geometry.parameters.radiusTop === 0.055)) {
-      arm.rotation.x = -1.15;
-      arm.position.z = 0.22;
-      arm.position.y = 1.2;
-    }
+    // arms locked forward, feeling for sound
+    g.userData.armRest = -1.15;
+    g.userData.limbs.armL.rotation.x = -1.15;
+    g.userData.limbs.armR.rotation.x = -1.15;
   } else {
-    // errante: growths breaking through shoulder and half the face
     for (let i = 0; i < 3; i++) {
-      const blob = new THREE.Mesh(geo('blob', () => new THREE.SphereGeometry(1, 7, 5)), fungal);
-      blob.scale.setScalar(0.07 + Math.random() * 0.06);
-      blob.position.set(0.12 + Math.random() * 0.1, 1.55 + Math.random() * 0.14, (Math.random() - 0.5) * 0.12);
-      blob.castShadow = true;
-      g.add(blob);
+      const s = 0.07 + Math.random() * 0.06;
+      f.add(SPH(1, 7, 5), 0xd0c090, {
+        x: 0.1 + Math.random() * 0.1, y: 1.6 + Math.random() * 0.14, z: (Math.random() - 0.5) * 0.12,
+        sx: s, sy: s, sz: s,
+      });
     }
-    const shoulder = new THREE.Mesh(geo('blob', () => new THREE.SphereGeometry(1, 7, 5)), fungal);
-    shoulder.position.set(-0.26, 1.38, 0.05);
-    shoulder.scale.set(0.13, 0.13 * 0.7, 0.13);
-    g.add(shoulder);
+    f.add(SPH(1, 7, 5), 0xc8b884, { x: -0.27, y: 1.42, z: 0.05, sx: 0.14, sy: 0.1, sz: 0.14 });
+    g.userData.armRest = -0.18;   // shoulders dropped, arms hanging heavy
   }
+  const growth = f.build(FUNGAL_MAT);
+  g.add(growth);
   return g;
 }
 
@@ -148,7 +222,7 @@ export class Enemy {
     this.type = type;
     this.cfg = overrides ? { ...CONFIG[type], ...overrides } : CONFIG[type];
     this.group = type === 'corvo'
-      ? makePerson({ shirt: 0x33302c, pants: 0x26241f, skin: 0xb08a6a, hat: 0x1c1a18 })
+      ? makePerson({ shirt: 0x33302c, pants: 0x26241f, skin: 0xb08a6a, coat: 0x272420, role: 'corvo' })
       : makeInfected(type);
     // waypoints are hand-placed; nudge any that ended up inside a wall so nobody spawns
     // sealed in masonry (they would clip out on their first step anyway, visibly)
@@ -530,6 +604,10 @@ export class Enemy {
     if (walking) {
       const rate = this.state === 'chase' ? 9 : 3.4;
       this.group.rotation.z = Math.sin(t * rate) * (this.type === 'corvo' ? 0.02 : 0.07);
+      // legs and arms actually swing, so the figure walks instead of sliding
+      this.gaitPhase = (this.gaitPhase || 0) + dt * rate;
+      this.group.userData.gait?.(this.gaitPhase,
+        this.state === 'chase' ? 0.85 : (this.type === 'corvo' ? 0.42 : 0.3));
       this.stepD = (this.stepD || 0) + Math.hypot(p.x - sx, p.z - sz);
       const stride = this.state === 'chase' ? 1.5 : 2.1;
       if (this.stepD > stride) {
@@ -538,7 +616,13 @@ export class Enemy {
           this.audio?.play(this.type === 'corvo' ? 'stepBoot' : 'stepInfected', p);
         }
       }
+    } else if (this.group.userData.gait) {
+      // ease the stride out rather than snapping the legs straight
+      this.gaitAmp = Math.max(0, (this.gaitAmp ?? 0.3) - dt * 1.6);
+      this.gaitPhase = (this.gaitPhase || 0) + dt * 2;
+      this.group.userData.gait(this.gaitPhase, this.gaitAmp);
     }
+    if (walking) this.gaitAmp = this.state === 'chase' ? 0.85 : 0.34;
   }
 
   // ---- Corvo cover tactics: hold cover, peek to shoot, flank closer ----------
@@ -705,8 +789,14 @@ export class Follower {
       while (dy < -Math.PI) dy += Math.PI * 2;
       this.group.rotation.y += dy * Math.min(1, dt * 8);
       this.group.rotation.z = Math.sin(t * 7.5) * 0.05;
+      this.gaitPhase = (this.gaitPhase || 0) + dt * (speed > 5 ? 9 : 5.2);
+      this.gaitAmp = Math.min(speed > 5 ? 0.8 : 0.46, (this.gaitAmp ?? 0) + dt * 3);
+      this.group.userData.gait?.(this.gaitPhase, this.gaitAmp);
     } else {
       this.group.rotation.z = 0;
+      this.gaitAmp = Math.max(0, (this.gaitAmp ?? 0) - dt * 2.4);
+      this.gaitPhase = (this.gaitPhase || 0) + dt * 2;
+      this.group.userData.gait?.(this.gaitPhase, this.gaitAmp);
       // face where the player faces when idle close by
       const fx = playerPos.x - p.x, fz = playerPos.z - p.z;
       if (Math.hypot(fx, fz) > 0.8) {

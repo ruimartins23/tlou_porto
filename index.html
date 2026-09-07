@@ -79,19 +79,43 @@
     background: linear-gradient(90deg, #5a7a8a, #9fc0cc);
   }
   #stambar.spent > div { background: linear-gradient(90deg, #7a5a2a, #b8923c); }
-  #supplies { display: flex; gap: 14px; color: #cfc6ae; font-size: 13px; text-shadow: 0 1px 3px #000; }
-  #supplies .item { background: rgba(8,8,10,0.55); padding: 4px 10px; border-radius: 2px; border: 1px solid rgba(230,221,200,0.12); }
-  #supplies b { color: #b8a05c; font-family: monospace; }
-  #supplies .key { opacity: 0.55; font-family: monospace; font-size: 11px; margin-left: 5px; }
+  /* Kit: glyph, count, key — read as gear on a belt, not as a row of stat cards.
+     An empty slot dims instead of disappearing, so its position stays learnable. */
+  #supplies { display: flex; gap: 5px; align-items: flex-end; }
+  #supplies .item {
+    display: flex; flex-direction: column; align-items: center; gap: 1px;
+    width: 50px; padding: 4px 0 3px; color: #cfc6ae;
+    border-bottom: 1px solid rgba(230,221,200,0.16);
+    transition: opacity 0.25s, border-color 0.25s;
+  }
+  #supplies .item.empty { opacity: 0.3; }
+  #supplies .item.ready { border-bottom-color: rgba(184,160,92,0.55); }
+  #supplies .item svg { width: 23px; height: 23px; display: block; filter: drop-shadow(0 1px 2px #000); }
+  #supplies .item svg * { stroke: #d8cfb6; }
+  #supplies b { color: #d8bd6c; font-family: monospace; font-size: 15px; line-height: 1;
+    text-shadow: 0 1px 3px #000; }
+  #supplies .key { opacity: 0.55; font-family: monospace; font-size: 10px; letter-spacing: 0.5px; }
+  #supplies .item.ready b { color: #e8d488; }
+  /* the pickup pulse — brief, so a new item announces itself once */
+  @keyframes kitpop { 0% { transform: scale(1); } 40% { transform: scale(1.22); } 100% { transform: scale(1); } }
+  #supplies .item.pop svg { animation: kitpop 0.34s ease-out; }
 
   #weaponbar {
-    margin-top: 9px; display: flex; align-items: baseline; gap: 10px;
-    background: rgba(8,8,10,0.6); padding: 6px 12px; border-radius: 2px;
-    border: 1px solid rgba(230,221,200,0.14); width: fit-content;
+    margin-top: 10px; display: flex; align-items: center; gap: 9px; width: fit-content;
+    padding: 5px 12px 5px 10px; border-left: 2px solid rgba(184,160,92,0.6);
+    background: linear-gradient(90deg, rgba(8,8,10,0.66), rgba(8,8,10,0));
   }
   #weapon-name { color: #e6ddc8; font-size: 14px; letter-spacing: 0.5px; text-shadow: 0 1px 3px #000; }
-  #weapon-ammo { color: #b8a05c; font-family: monospace; font-size: 15px; font-weight: bold; }
-  #weapon-reload { color: #b8a05c; opacity: 0.75; font-family: monospace; font-size: 11px; }
+  #weapon-ammo { color: #d8bd6c; font-family: monospace; font-size: 15px; font-weight: bold;
+    text-shadow: 0 1px 3px #000; }
+  #weapon-ammo .res { color: rgba(216,189,108,0.5); font-weight: normal; font-size: 12px; }
+  #weapon-ammo.low { color: #d97a52; }
+  #weapon-reload { color: #d8bd6c; opacity: 0.8; font-family: monospace; font-size: 11px; }
+
+  /* stacked screen buttons were touching, and a key hint could orphan its label */
+  .screen .btn + .btn { margin-top: 11px; }
+  .screen .btn { min-width: 240px; }
+  .controls-hint .pair { white-space: nowrap; }
 
   #detect {
     position: absolute; top: 42%; left: 50%; transform: translateX(-50%);
@@ -325,11 +349,11 @@
       <div id="healthbar"><div></div></div>
       <div id="stambar"><div></div></div>
       <div id="supplies">
-        <span class="item"><span data-i18n="bandages">Bandages</span> <b id="cnt-bandage">1</b><span class="key">[H]</span></span>
-        <span class="item"><span data-i18n="bricks">Bricks</span> <b id="cnt-brick">0</b><span class="key">[Q]</span></span>
-        <span class="item" id="molotov-item" style="display:none"><span data-i18n="molotov">Molotov</span> <b id="cnt-molotov">0</b><span class="key">[G]</span></span>
-        <span class="item" id="shiv-item" style="display:none"><span data-i18n="shiv">Shiv</span> <b id="cnt-shiv">0</b><span class="key">[E]</span></span>
-        <span class="item" id="torch-item"><span data-i18n="torch">Torch</span> <span class="key">[F]</span></span>
+        <span class="item" id="bandage-item" data-i18n-title="bandages"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round"><rect x="2.6" y="8.2" width="18.8" height="7.6" rx="3.8"/><path d="M8.4 8.4 15.6 15.6M15.6 8.4 8.4 15.6"/></svg><b id="cnt-bandage">1</b><span class="key">H</span></span>
+        <span class="item" id="brick-item" data-i18n-title="bricks"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linejoin="round"><path d="M3.2 8.6 12 5.4l8.8 3.2v6.8L12 18.6 3.2 15.4Z"/><path d="M3.2 8.6 12 11.8l8.8-3.2M12 11.8v6.8"/></svg><b id="cnt-brick">0</b><span class="key">Q</span></span>
+        <span class="item" id="molotov-item" style="display:none" data-i18n-title="molotov"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8.4V5.2h4v3.2c0 1.2 2.7 2.6 2.7 6.1 0 3-2.1 4.9-4.7 4.9s-4.7-1.9-4.7-4.9c0-3.5 2.7-4.9 2.7-6.1Z"/><path d="M12 5.2c.5-1.4 1.6-2 2.9-2.2"/></svg><b id="cnt-molotov">0</b><span class="key">G</span></span>
+        <span class="item" id="shiv-item" style="display:none" data-i18n-title="shiv"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.4 18.6 15.2 4.4l1.9 1.3-7.6 14.1Z"/><path d="M8.2 16.4 11 18.3"/></svg><b id="cnt-shiv">0</b><span class="key">E</span></span>
+        <span class="item" id="torch-item" data-i18n-title="torch"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.6 4.6h6.8l-1 4.2H9.6Z"/><path d="M9.6 8.8 5.6 19.4h12.8L14.4 8.8"/></svg><b id="cnt-torch">&middot;</b><span class="key">F</span></span>
       </div>
       <div id="weaponbar">
         <span id="weapon-name">Unarmed</span>

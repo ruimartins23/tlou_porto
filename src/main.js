@@ -38,10 +38,18 @@ function applyStaticLang() {
     const key = el.getAttribute('data-i18n');
     if (UI_TEXT[key]) el.textContent = tr(UI_TEXT[key]);
   });
+  // icon-only HUD slots carry their label in the tooltip instead
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-title');
+    if (UI_TEXT[key]) el.title = tr(UI_TEXT[key]);
+  });
   const th = document.getElementById('controls-hint-title');
   const ph = document.getElementById('controls-hint-pause');
-  if (th) th.innerHTML = CONTROLS.title[Lang.cur];
-  if (ph) ph.innerHTML = CONTROLS.pause[Lang.cur];
+  // "<b>J</b> notebook" could break between the keycap and its label; keep pairs whole
+  const pairs = (html) => html.replace(/<b>(.*?)<\/b>\s*([^&<]*)/g,
+    (m, k, label) => `<span class="pair"><b>${k}</b> ${label.trim()}</span>`);
+  if (th) th.innerHTML = pairs(CONTROLS.title[Lang.cur]);
+  if (ph) ph.innerHTML = pairs(CONTROLS.pause[Lang.cur]);
   const lb = document.getElementById('btn-lang');
   if (lb) lb.textContent = tr(UI_TEXT.langLabel);
   const wr = document.getElementById('weapon-reload');
@@ -420,6 +428,7 @@ document.addEventListener('keydown', (e) => {
     }
   } else if (e.code === 'KeyF') {
     player.setTorch(!player.torchOn);
+    ui.setTorch(player.torchOn);
   } else if (e.code === 'KeyP') {
     setFpsShown(!fpsShown);
   } else if (e.code === 'Escape' && !document.pointerLockElement) {

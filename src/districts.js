@@ -78,15 +78,20 @@ function ruinHouse(world, x, width, floors, colorIdx, {
   const facadeMat = facadeMaterial(
     RUIN_COLORS[colorIdx % RUIN_COLORS.length], gutted ? 1 : floors, Math.max(2, Math.round(width / 2.6)), azulejo);
   const sideCol = empenaMaterial(RUIN_COLORS[colorIdx % RUIN_COLORS.length], colorIdx + floors + (x | 0));
-  const mats = faceDir > 0
-    ? [sideCol, sideCol, sideCol, sideCol, facadeMat, sideCol]
-    : [sideCol, sideCol, sideCol, sideCol, sideCol, facadeMat];
   const zc = z - faceDir * depth / 2;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), mats);
+  // A six-slot material array is six draw calls per house and cannot be merged with
+  // anything. The shell carries one material and the street frontage is a separate
+  // plane laid on it, so both halves batch with every other house that shares them.
+  const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), sideCol);
   body.position.set(x, groundY + height / 2, zc);
   body.castShadow = true;
   body.receiveShadow = true;
   world.scene.add(body);
+  const frontage = new THREE.Mesh(new THREE.PlaneGeometry(width, height), facadeMat);
+  frontage.position.set(x, groundY + height / 2, zc + faceDir * (depth / 2 + 0.03));
+  if (faceDir < 0) frontage.rotation.y = Math.PI;
+  frontage.receiveShadow = true;  // the shell above casts; a coplanar caster only acnes
+  world.scene.add(frontage);
   world.solid(x - width / 2, x + width / 2, groundY, groundY + height, zc - depth / 2, zc + depth / 2);
   world.occluders.push(body);
 

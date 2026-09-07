@@ -608,7 +608,10 @@ export class World {
   }
 
   buildLights() {
-    this.scene.add(new THREE.HemisphereLight(0x9aa0a8, 0x54544a, 2.0));
+    // Sky fill plus a warmer bounce off the cobbles. Without enough ground bounce every
+    // surface turned away from the sun crushes to black and its texture stops reading —
+    // which is what made the shadowed side of the city look unfinished rather than dark.
+    this.scene.add(new THREE.HemisphereLight(0xa8aeb8, 0x77705f, 2.45));
     const sun = new THREE.DirectionalLight(0xffdCA8, 2.1);
     sun.position.set(-130, 95, 55);
     sun.target.position.set(30, 10, -40);
@@ -627,7 +630,7 @@ export class World {
     // light direction (and therefore the whole mood) must never change.
     this.sunDir = sun.target.position.clone().sub(sun.position).normalize();
     this.sunDist = 150;
-    this.scene.add(new THREE.AmbientLight(0x656b78, 1.0));
+    this.scene.add(new THREE.AmbientLight(0x656b78, 1.25));
   }
 
   // ------------------------------------------------------------- terrain

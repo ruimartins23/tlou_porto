@@ -32,6 +32,9 @@ const VIEWS = {
     kit: ['plank', 'revolver', 'shotgun'] },
   shelter:       { pos: [-52, 0, 10], yaw: 2.1, pitch: -0.05, stage: 0, weapon: 'plank',
     kit: ['plank'] },
+  // close on a figure in real gameplay lighting — a body is not judged from 30m
+  figures:       { pos: [2, 12, -76], yaw: 3.16, pitch: -0.04, stage: 5, weapon: 'plank',
+    kit: ['plank'] },
 };
 
 export function installTestHooks(ctx) {
@@ -125,6 +128,26 @@ export function installTestHooks(ctx) {
       await goTo('active-play');
       ctx.setOverlays({ pause: false, settings: false, craft: true, death: false });
       await frames(4);
+    },
+    async figures() {
+      await ctx.start();
+      ctx.setOverlays({ pause: false, settings: false, craft: false, death: false });
+      await goTo('figures');
+      // Freeze first, then pose: while the sim runs it walks them straight back to
+      // their patrol route and the shot ends up empty.
+      ctx.setFrozen(true);
+      const p = ctx.player.position;
+      const y = ctx.world.groundAt(p.x, p.z + 5, p.y + 4) ?? p.y - 1.7;
+      const pick = (type) => ctx.enemies.find((e) => !e.dead && e.type === type);
+      const cast = [pick('errante'), pick('eco'), pick('corvo')].filter(Boolean);
+      cast.forEach((e, i) => {
+        e.group.position.set(p.x - 1.7 + i * 1.7, y, p.z + 4.6);
+        e.group.rotation.set(0, Math.PI, 0);   // face the camera
+        e.group.scale.y = 1;
+        e.group.userData.gait?.(1.0 + i * 0.8, 0.5);
+        e.setGhost(false);
+      });
+      await frames(2);
     },
     async death() {
       await ctx.start();

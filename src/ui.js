@@ -149,21 +149,46 @@ export class UI {
     bar.style.opacity = pct >= 99 && !locked ? 0 : 1; // hide when full, surface when draining
   }
 
+  // A kit slot dims at zero rather than vanishing, so its place on the belt stays
+  // learnable, and pops once when the count goes up so a pickup is felt without a toast.
+  setSlot(id, count) {
+    const item = $(id);
+    if (!item) return;
+    const b = item.querySelector('b');
+    const had = this._slotCounts || (this._slotCounts = {});
+    if (b) b.textContent = count;
+    item.classList.toggle('empty', count <= 0);
+    item.classList.toggle('ready', count > 0);
+    if (had[id] !== undefined && count > had[id]) {
+      item.classList.remove('pop');
+      void item.offsetWidth;              // restart the animation
+      item.classList.add('pop');
+    }
+    had[id] = count;
+  }
+
   setSupplies(bandages, bricks, molotovs = 0) {
-    $('cnt-bandage').textContent = bandages;
-    $('cnt-brick').textContent = bricks;
-    const mol = $('cnt-molotov');
-    if (mol) {
-      mol.textContent = molotovs;
+    this.setSlot('bandage-item', bandages);
+    this.setSlot('brick-item', bricks);
+    if ($('cnt-molotov')) {
+      this.setSlot('molotov-item', molotovs);
       $('molotov-item').style.display = molotovs > 0 ? '' : 'none';  // only appears once you have one
     }
   }
 
   setShivs(n) {
-    const el = $('cnt-shiv');
-    if (!el) return;
-    el.textContent = n;
+    if (!$('cnt-shiv')) return;
+    this.setSlot('shiv-item', n);
     $('shiv-item').style.display = n > 0 ? '' : 'none';
+  }
+
+  setTorch(on) {
+    const item = $('torch-item');
+    if (!item) return;
+    item.classList.toggle('ready', !!on);
+    item.classList.toggle('empty', !on);
+    const b = item.querySelector('b');
+    if (b) b.innerHTML = on ? '&bull;' : '&middot;';
   }
 
   setWeapon(weapons) {
@@ -175,7 +200,17 @@ export class UI {
       return;
     }
     $('weapon-name').textContent = tr(UI_TEXT[`wpn_${weapons.active}`] || w.name);
-    $('weapon-ammo').textContent = w.kind === 'melee' ? '' : weapons.ammoLabel();
+    const ammo = $('weapon-ammo');
+    if (w.kind === 'melee') {
+      ammo.textContent = '';
+      ammo.classList.remove('low');
+    } else {
+      // magazine reads as the number that matters; the reserve sits back a step
+      const inMag = weapons.ammoInMag[weapons.active];
+      const reserve = weapons.ammoReserve[weapons.active];
+      ammo.innerHTML = `${inMag}<span class="res"> / ${reserve}</span>`;
+      ammo.classList.toggle('low', inMag === 0 || inMag / w.mag <= 0.34);
+    }
     $('weapon-reload').style.display = weapons.canReload() ? 'inline' : 'none';
   }
 
