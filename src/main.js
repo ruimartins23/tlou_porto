@@ -773,6 +773,8 @@ installTestHooks({
   player, story, world, enemies, follower, weapons, ui, camera, scene, audio,
   start: async () => {
     if (!started) $('btn-start').click();
+    // the title screen fades out over 1s; capturing through it measures the overlay
+    $('title-screen').style.transition = 'none';
     await new Promise((r) => requestAnimationFrame(r));
   },
   setOverlays: ({ pause, settings, craft, death }) => {
