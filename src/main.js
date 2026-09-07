@@ -160,6 +160,7 @@ function syncSettingsUI() {
 function applyReducedMotion() {
   player.reducedMotion = !!Settings.reducedMotion;
   grade.uniforms.uGrain.value = Settings.reducedMotion ? 0 : GRAIN_BASE;
+  document.body.classList.toggle('reduced-motion', !!Settings.reducedMotion);
 }
 function openSettings(on) {
   $('settings').style.display = on ? 'block' : 'none';
@@ -521,6 +522,7 @@ function setPaused(on) {
   paused = on;
   if (on && craftOpen) craftOpen = ui.toggleCraft(player, false);  // Esc/blur closes the kit too
   $('pause-screen').classList.toggle('hidden', !on);
+  if (!on) ui.wakeObjective(5000);
   syncOverlay();
   if (!on) tryLockPointer();
 }
@@ -721,6 +723,16 @@ function frame() {
       }
       // crosshair tells you when the plank will actually connect
       ui.setMeleeReady(weapons.meleeReady());
+      // and how wide the shot will actually go: the weapon's own cone, opened up by
+      // running and hip fire, drawn in by aiming
+      const aw = weapons.activeWeapon;
+      if (aw && aw.kind === 'gun') {
+        const cone = aw.spread * (weapons.aiming ? 0.28 : 1);
+        const move = player.running ? 9 : (player.moving ? 4 : 0);
+        ui.setSpread(5 + cone * 620 + move, weapons.aiming);
+      } else {
+        ui.setSpread(7, false);
+      }
       ui.setCrouched(player.crouching);
       ui.setListening(listening);
       ui.setStamina(player.stamina, player.maxStamina, player.staminaLock);

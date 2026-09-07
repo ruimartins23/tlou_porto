@@ -228,50 +228,159 @@ export function cobbleTexture(repeatX = 8, repeatY = 8) {
 }
 
 // --- Granite blocks (bridge, quay wall, monuments) --------------------------
-export function graniteTexture(repeatX = 4, repeatY = 2) {
-  const W = 512, H = 256;
-  const [c, ctx] = makeCanvas(W, H);
-  ctx.fillStyle = '#8b8578';
-  ctx.fillRect(0, 0, W, H);
-  const bw = 64, bh = 32;         // block size sets world scale — keep it, cover the canvas
+// Granite. Porto is built out of this, so it has to survive being looked at from a
+// metre away. The old version drew horizontal courses with no vertical joints at all,
+// which is why a big wall read as banding, and used its own diffuse as the bump map —
+// so the grime streaks were carved into the stone as grooves. Diffuse and height are
+// now painted from one shared block layout, so the joints recess and the dirt does not.
+function graniteLayout(W, H) {
+  const bw = 64, bh = 32;
+  const rows = [];
   for (let y = 0; y < H / bh; y++) {
-    for (let x = 0; x <= W / bw; x++) {
-      const ox = (y % 2) * (bw / 2);
-      const g = 125 + Math.floor(rand() * 35);
-      ctx.fillStyle = `rgb(${g},${g - 4},${g - 14})`;
-      ctx.fillRect(x * bw - ox + 2, y * bh + 2, bw - 4, bh - 4);
+    const ox = (y % 2) * (bw / 2);
+    const blocks = [];
+    for (let x = -1; x <= W / bw; x++) {
+      blocks.push({
+        x: x * bw + ox, y: y * bh,
+        w: bw * (0.82 + rand() * 0.36),        // courses are not machine-cut
+        tone: rand(), wear: rand(), chip: rand() < 0.22 ? rand() : 0,
+      });
+    }
+    rows.push({ y: y * bh, h: bh, blocks });
+  }
+  return { bw, bh, rows };
+}
+
+function paintGranite(ctx, W, H, L, height) {
+  // mortar bed first — everything else sits proud of it
+  ctx.fillStyle = height ? '#2e2e2e' : '#5d594f';
+  ctx.fillRect(0, 0, W, H);
+  const J = 2.4;                                   // joint width
+  for (const row of L.rows) {
+    for (const b of row.blocks) {
+      const bx = b.x + J, by = b.y + J, bw2 = b.w - J * 2, bh2 = L.bh - J * 2;
+      if (bw2 <= 2) continue;
+      if (height) {
+        // stone stands proud of the joint, with a soft crown so it catches light
+        const g = ctx.createLinearGradient(0, by, 0, by + bh2);
+        const top = 196 + Math.floor(b.tone * 42);
+        g.addColorStop(0, `rgb(${top},${top},${top})`);
+        g.addColorStop(0.75, `rgb(${top - 26},${top - 26},${top - 26})`);
+        g.addColorStop(1, `rgb(${top - 58},${top - 58},${top - 58})`);
+        ctx.fillStyle = g;
+      } else {
+        const v = 118 + Math.floor(b.tone * 46);   // real spread between stones
+        ctx.fillStyle = `rgb(${v},${v - 3},${v - 12})`;
+      }
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw2, bh2, 1.5);
+      ctx.fill();
+
+      if (!height) {
+        // chisel speckle, then a faint bevel down the left edge so blocks read separately
+        ctx.save();
+        ctx.beginPath(); ctx.rect(bx, by, bw2, bh2); ctx.clip();
+        for (let i = 0; i < 22; i++) {
+          const a = 0.05 + rand() * 0.09;
+          ctx.fillStyle = rand() < 0.5 ? `rgba(255,255,250,${a})` : `rgba(40,38,32,${a})`;
+          ctx.fillRect(bx + rand() * bw2, by + rand() * bh2, 1 + rand() * 2.4, 1 + rand() * 1.6);
+        }
+        ctx.restore();
+        ctx.fillStyle = 'rgba(255,252,242,0.10)';
+        ctx.fillRect(bx, by, bw2, 1.2);
+        ctx.fillStyle = 'rgba(38,34,28,0.20)';
+        ctx.fillRect(bx, by + bh2 - 1.2, bw2, 1.2);
+      }
+      // a corner knocked off — every old wall has them
+      if (b.chip > 0) {
+        const cs = 3 + b.chip * 7;
+        ctx.fillStyle = height ? '#4a4a4a' : 'rgba(92,88,80,0.85)';
+        ctx.beginPath();
+        ctx.moveTo(bx, by + bh2); ctx.lineTo(bx + cs, by + bh2); ctx.lineTo(bx, by + bh2 - cs);
+        ctx.closePath(); ctx.fill();
+      }
     }
   }
-  // weathering: mortar shadow, damp streaking down the courses, then fine grain
-  ctx.strokeStyle = 'rgba(50,46,40,0.5)';
-  ctx.lineWidth = 2;
-  for (let y = 0; y <= H / bh; y++) {
-    ctx.beginPath(); ctx.moveTo(0, y * bh); ctx.lineTo(W, y * bh); ctx.stroke();
-  }
-  grimeStreaks(ctx, W, H, 26, 0.9);
-  mossPatches(ctx, W, H, 26, 0.32, 0.9);
-  noiseOverlay(ctx, W, H, 0.03, 2400);
+}
+
+export function graniteTexture(repeatX = 4, repeatY = 2) {
+  const W = 512, H = 256;
+  const seed = 4400 + repeatX * 31 + repeatY * 7;
+  resetSeed(seed);
+  const L = graniteLayout(W, H);
+  const [c, ctx] = makeCanvas(W, H);
+  resetSeed(seed + 1);
+  paintGranite(ctx, W, H, L, false);
+  // weathering rides on top of the stone and must not reach the height map
+  resetSeed(seed + 2);
+  grimeStreaks(ctx, W, H, 18, 0.9);
+  mossPatches(ctx, W, H, 22, 0.3, 0.85);
+  noiseOverlay(ctx, W, H, 0.025, 2200);
+  // damp rises from the base of every wall
+  const damp = ctx.createLinearGradient(0, H - 46, 0, H);
+  damp.addColorStop(0, 'rgba(38,44,34,0)');
+  damp.addColorStop(1, 'rgba(38,44,34,0.34)');
+  ctx.fillStyle = damp;
+  ctx.fillRect(0, H - 46, W, 46);
   return toTexture(c, repeatX, repeatY);
+}
+
+// Height for the wall above. Same layout, same call signature, so the two always line up.
+export function graniteBumpTexture(repeatX = 4, repeatY = 2) {
+  const W = 512, H = 256;
+  const seed = 4400 + repeatX * 31 + repeatY * 7;
+  resetSeed(seed);
+  const L = graniteLayout(W, H);
+  const [c, ctx] = makeCanvas(W, H);
+  resetSeed(seed + 1);
+  paintGranite(ctx, W, H, L, true);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = 16;
+  return tex;
 }
 
 // --- Terracotta roof tiles --------------------------------------------------
 export function roofTexture(repeatX = 4, repeatY = 4) {
-  const [c, ctx] = makeCanvas(128, 128);
-  ctx.fillStyle = '#8f4a2e';
-  ctx.fillRect(0, 0, 128, 128);
-  const rw = 16;
-  for (let y = 0; y < 8; y++) {
-    for (let x = 0; x < 8; x++) {
-      const r = 150 + Math.floor(rand() * 50);
-      ctx.fillStyle = `rgb(${r},${Math.floor(r * 0.48)},${Math.floor(r * 0.3)})`;
+  const S = 128;
+  const [c, ctx] = makeCanvas(S, S);
+  // Portuguese telha: barrel tiles laid in courses, each course overlapping the one
+  // below. The old version was a flat checker grid, which read as a chessboard on a roof.
+  ctx.fillStyle = '#4a2418';
+  ctx.fillRect(0, 0, S, S);
+  const rw = 16, rh = 16;
+  for (let row = 0; row < S / rh; row++) {
+    const ox = (row % 2) * (rw / 2);
+    for (let col = -1; col <= S / rw; col++) {
+      const x = col * rw + ox, y = row * rh;
+      const r = 138 + Math.floor(rand() * 62);
+      const g = Math.floor(r * (0.42 + rand() * 0.1));
+      const b = Math.floor(r * (0.26 + rand() * 0.08));
+      // the barrel: a lit crown falling away to a shaded flank on each side
+      const grad = ctx.createLinearGradient(x, 0, x + rw, 0);
+      grad.addColorStop(0, `rgb(${Math.floor(r * 0.62)},${Math.floor(g * 0.62)},${Math.floor(b * 0.62)})`);
+      grad.addColorStop(0.42, `rgb(${r},${g},${b})`);
+      grad.addColorStop(1, `rgb(${Math.floor(r * 0.55)},${Math.floor(g * 0.55)},${Math.floor(b * 0.55)})`);
+      ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.roundRect(x * rw + 1, y * rw + 1, rw - 2, rw - 2, [0, 0, 7, 7]);
+      ctx.roundRect(x + 0.5, y, rw - 1, rh + 3, [1, 1, 7, 7]);
       ctx.fill();
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      ctx.fillRect(x * rw + 1, y * rw + rw - 4, rw - 2, 3);
+      // the shadow the course above casts across the head of this one
+      const sh = ctx.createLinearGradient(0, y, 0, y + 6);
+      sh.addColorStop(0, 'rgba(20,8,4,0.55)');
+      sh.addColorStop(1, 'rgba(20,8,4,0)');
+      ctx.fillStyle = sh;
+      ctx.fillRect(x + 0.5, y, rw - 1, 6);
+      // a tile slipped or gone, showing the dark batten behind
+      if (rand() < 0.05) {
+        ctx.fillStyle = 'rgba(26,16,12,0.9)';
+        ctx.fillRect(x + 1.5, y + 2, rw - 3, rh - 2);
+      }
     }
   }
-  noiseOverlay(ctx, 128, 128, 0.05, 400);
+  mossPatches(ctx, S, S, 26, 0.42, 0.5);   // north-facing pitches go green first
+  noiseOverlay(ctx, S, S, 0.05, 500);
   return toTexture(c, repeatX, repeatY);
 }
 
@@ -430,12 +539,22 @@ export function ruinFacadeTexture(baseColor, floors, cols, azulejo = false) {
       const wh = floorH * 0.66;
       const wx = col * colW + (colW - ww) / 2;
       const wy = f * floorH + floorH * 0.16;
-      // granite surround
+      // Granite surround, lit as a real reveal: the opening is set back into the wall,
+      // so the head and the left jamb sit in shadow while the sill catches the sky.
+      // Painted rather than modelled — every facade is its own texture and a matching
+      // height map for each would double the game's texture memory.
       ctx.fillStyle = '#a49c8e';
       ctx.fillRect(wx - 5, wy - 6, ww + 10, wh + 11);
+      ctx.fillStyle = '#b6ae9e';                            // sunlit face of the surround
+      ctx.fillRect(wx - 5, wy - 6, ww + 10, 2);
+      ctx.fillStyle = '#7d7569';
+      ctx.fillRect(wx - 5, wy - 4, ww + 10, 3);             // lintel underside, in shadow
       ctx.fillStyle = '#8a8276';
-      ctx.fillRect(wx - 5, wy - 6, ww + 10, 4);            // lintel shadow
-      ctx.fillRect(wx - 6, wy + wh + 2, ww + 12, 4);        // sill
+      ctx.fillRect(wx - 5, wy - 6, 3, wh + 11);             // left jamb, away from the sun
+      ctx.fillStyle = '#c2b9a7';
+      ctx.fillRect(wx - 6, wy + wh + 2, ww + 12, 3);        // sill, catching the light
+      ctx.fillStyle = 'rgba(48,44,38,0.55)';
+      ctx.fillRect(wx - 6, wy + wh + 5, ww + 12, 2);        // and the shadow it throws
       const state = rand();
       if (state < 0.34) {
         // boarded up
@@ -450,9 +569,24 @@ export function ruinFacadeTexture(baseColor, floors, cols, azulejo = false) {
           ctx.restore();
         }
       } else if (state < 0.76) {
-        // dark glass with painted shutters framing it, and glazing bars
-        ctx.fillStyle = '#12171d';
+        // dark glass with painted shutters framing it, and glazing bars. The pane is
+        // not flat black: it holds a sliver of sky at the top and goes to room-dark
+        // below, which is what makes a window read as glass instead of a hole.
+        const gl = ctx.createLinearGradient(wx, wy, wx + ww * 0.7, wy + wh);
+        gl.addColorStop(0, '#4a5666');
+        gl.addColorStop(0.34, '#222b35');
+        gl.addColorStop(1, '#0d1116');
+        ctx.fillStyle = gl;
         ctx.fillRect(wx, wy, ww, wh);
+        // the reflected edge of the building opposite, cutting across the pane
+        ctx.save();
+        ctx.beginPath(); ctx.rect(wx, wy, ww, wh); ctx.clip();
+        ctx.fillStyle = 'rgba(150,168,188,0.14)';
+        ctx.beginPath();
+        ctx.moveTo(wx, wy + wh * 0.52); ctx.lineTo(wx + ww, wy + wh * 0.16);
+        ctx.lineTo(wx + ww, wy); ctx.lineTo(wx, wy);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
         ctx.fillStyle = shutter;                            // open shutters at the sides
         ctx.fillRect(wx - 4, wy, 4, wh);
         ctx.fillRect(wx + ww, wy, 4, wh);
@@ -475,11 +609,17 @@ export function ruinFacadeTexture(baseColor, floors, cols, azulejo = false) {
           }
         }
       } else {
-        // hollow black — burned out
+        // hollow black — burned out. Even an empty opening has a floor edge catching
+        // light at the bottom, or it reads as a sticker.
         ctx.fillStyle = '#0a0c0f';
         ctx.fillRect(wx, wy, ww, wh);
+        const in2 = ctx.createLinearGradient(0, wy + wh * 0.55, 0, wy + wh);
+        in2.addColorStop(0, 'rgba(96,88,76,0)');
+        in2.addColorStop(1, 'rgba(96,88,76,0.3)');
+        ctx.fillStyle = in2;
+        ctx.fillRect(wx, wy + wh * 0.55, ww, wh * 0.45);
         ctx.fillStyle = 'rgba(15,12,10,0.8)';
-        ctx.fillRect(wx - 6, wy - 12, ww + 12, 10);
+        ctx.fillRect(wx - 6, wy - 12, ww + 12, 10);         // smoke above the opening
       }
       // wrought-iron balcony (guarda-corpo): every window on upper floors gets a
       // little French balcony with vertical balusters — the signature Ribeira detail

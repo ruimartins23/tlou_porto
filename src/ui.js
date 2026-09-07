@@ -27,6 +27,16 @@ export class UI {
     $('objective-text').textContent = tr(text);
     $('pause-obj').textContent = tr(text);
     this.audio?.play('objective');
+    this.wakeObjective();
+  }
+
+  // Full strength while it is new, then it steps back so it stops being furniture.
+  // Pausing or changing objective brings it forward again.
+  wakeObjective(restAfter = 7000) {
+    const el = $('objective');
+    el.classList.remove('resting');
+    clearTimeout(this._objT);
+    this._objT = setTimeout(() => el.classList.add('resting'), restAfter);
   }
 
   // re-render language-dependent live text after a language switch
@@ -48,46 +58,40 @@ export class UI {
     }
   }
 
-  // crosshair feedback: white pip on a hit, amber on a kill, red + big on a headshot
+  // Hit feedback lives on the centre pip so the ticks keep reading accuracy while it
+  // fires. White for a body hit, amber for a kill, red and larger for a headshot.
   hitMarker(headshot, killed) {
     const c = $('crosshair');
-    c.style.transition = 'none';
-    c.style.transform = `translate(-50%,-50%) scale(${headshot ? 3.0 : 2.1})`;
-    c.style.background = headshot ? '#ff5240' : (killed ? '#ffcf7a' : 'rgba(245,242,232,0.95)');
-    c.style.boxShadow = headshot ? '0 0 6px #ff5240' : '0 0 4px rgba(0,0,0,0.6)';
-    this._flashing = true;
+    c.classList.remove('hit', 'kill', 'head');
+    void c.offsetWidth;                       // restart the transition
+    c.classList.add(headshot ? 'head' : (killed ? 'kill' : 'hit'));
     clearTimeout(this._hitT);
-    this._hitT = setTimeout(() => {
-      this._flashing = false;
-      c.style.transition = 'transform 0.15s, background 0.15s';
-      this.applyCrossBase();
-    }, 70);
-  }
-
-  // idle crosshair look — amber + enlarged when a melee strike would land
-  applyCrossBase() {
-    const c = $('crosshair');
-    if (this._meleeReady) {
-      c.style.transform = 'translate(-50%,-50%) scale(1.7)';
-      c.style.background = 'rgba(255,150,60,0.95)';
-      c.style.boxShadow = '0 0 6px rgba(255,140,50,0.9)';
-    } else {
-      c.style.transform = 'translate(-50%,-50%) scale(1)';
-      c.style.background = 'rgba(230,221,200,0.5)';
-      c.style.boxShadow = '0 0 4px rgba(0,0,0,0.7)';
-    }
+    this._hitT = setTimeout(() => c.classList.remove('hit', 'kill', 'head'), headshot ? 190 : 130);
   }
 
   setMeleeReady(on) {
     if (this._meleeReady === on) return;
     this._meleeReady = on;
-    if (!this._flashing) { $('crosshair').style.transition = 'transform 0.1s, background 0.1s'; this.applyCrossBase(); }
+    $('crosshair').classList.toggle('melee', !!on);
+  }
+
+  // The ticks spread with everything that costs you accuracy — running, hip fire — and
+  // draw in when you aim, so the reticle is a live readout instead of decoration.
+  setSpread(px, aiming) {
+    const c = $('crosshair');
+    const v = Math.round(Math.max(3, Math.min(26, px)));
+    if (this._spread !== v) { this._spread = v; c.style.setProperty('--spread', `${v}px`); }
+    if (this._aiming !== aiming) { this._aiming = aiming; c.classList.toggle('aim', !!aiming); }
+  }
+
+  setCrosshairVisible(on) {
+    $('crosshair').classList.toggle('hidden', !on);
   }
 
   setCrouched(on) {
     if (this._crouched === on) return;
     this._crouched = on;
-    $('crouch-ind').style.opacity = on ? 1 : 0;
+    $('crouch-ind').classList.toggle('on', !!on);
   }
 
   // the opening lessons — a persistent line that clears when the player does the thing
@@ -108,7 +112,7 @@ export class UI {
   setListening(on) {
     if (this._listening === on) return;
     this._listening = on;
-    $('listen-ind').style.opacity = on ? 1 : 0;
+    $('listen-ind').classList.toggle('on', !!on);
   }
 
   toast(text, ms = 4200) {
@@ -137,7 +141,10 @@ export class UI {
   setHealth(hp, max) {
     const pct = Math.max(0, Math.min(100, (hp / max) * 100));
     $('healthbar').firstElementChild.style.width = `${pct}%`;
-    $('lowhp').style.opacity = hp <= 30 ? 1 : 0;
+    const low = $('lowhp');
+    const hurt = hp <= 30;
+    low.style.opacity = hurt ? 1 : 0;
+    low.classList.toggle('beat', hurt);
   }
 
   setStamina(v, max, locked) {
@@ -214,10 +221,17 @@ export class UI {
     $('weapon-reload').style.display = weapons.canReload() ? 'inline' : 'none';
   }
 
+  // 0 = unnoticed, 1 = spotted. The bracket closes and warms as something narrows in.
   setDetection(v) {
     const wrap = $('detect');
-    wrap.style.display = v > 0.03 ? 'block' : 'none';
-    wrap.firstElementChild.style.width = `${Math.round(v * 100)}%`;
+    const on = v > 0.03;
+    wrap.style.display = on ? 'block' : 'none';
+    if (!on) return;
+    const k = Math.max(0, Math.min(1, v));
+    wrap.style.setProperty('--gap', `${Math.round((1 - k) * 16)}px`);
+    wrap.style.setProperty('--alert', k > 0.72 ? '#e2503a' : (k > 0.34 ? '#d8a13c' : 'rgba(230,221,200,0.8)'));
+    wrap.firstElementChild.style.height = `${Math.round(k * 100)}%`;
+    wrap.classList.toggle('hot', k > 0.72);
   }
 
   // swing the damage arc toward the attacker (radians, 0 = dead ahead)

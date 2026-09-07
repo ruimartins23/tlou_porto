@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  mossyCobbleTexture, cobbleBumpTexture, graniteTexture, roofTexture,
+  mossyCobbleTexture, cobbleBumpTexture, graniteTexture, graniteBumpTexture, roofTexture,
   woodTexture, stoneFloorTexture, azulejoMuralTexture, ivyTexture,
   azulejoTexture, grassBladeTexture, metalTexture, rand, resetSeed
 } from './textures.js';
@@ -64,8 +64,8 @@ export class World {
       cobble: new THREE.MeshStandardMaterial({ map: cobble, bumpMap: cobbleBump, bumpScale: 3, roughness: 0.95 }),
       cobbleSmall: new THREE.MeshStandardMaterial({ map: mossyCobbleTexture(10, 10), bumpMap: cobbleBumpTexture(10, 10), bumpScale: 3, roughness: 0.95 }),
       cobbleStreet: new THREE.MeshStandardMaterial({ map: mossyCobbleTexture(1, 1), bumpMap: cobbleBumpTexture(1, 1), bumpScale: 3, roughness: 0.95 }),
-      granite: (() => { const t = graniteTexture(); return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 1.4, roughness: 0.9 }); })(),
-      graniteBig: (() => { const t = graniteTexture(8, 6); return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 1.6, roughness: 0.9 }); })(),
+      granite: new THREE.MeshStandardMaterial({ map: graniteTexture(), bumpMap: graniteBumpTexture(), bumpScale: 2.4, roughness: 0.92 }),
+      graniteBig: new THREE.MeshStandardMaterial({ map: graniteTexture(3, 3), bumpMap: graniteBumpTexture(3, 3), bumpScale: 2.6, roughness: 0.92 }),
       roof: (() => { const t = roofTexture(); return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 1.1, roughness: 0.9 }); })(),
       wood: new THREE.MeshStandardMaterial({ map: woodTexture('#5d452c'), roughness: 0.9 }),
       woodDark: new THREE.MeshStandardMaterial({ map: woodTexture('#3c2f1e'), roughness: 0.9 }),
