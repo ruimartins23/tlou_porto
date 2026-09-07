@@ -129,6 +129,11 @@ export class UI {
     this.cardTimer = setTimeout(() => { el.style.opacity = 0; }, 3600);
   }
 
+  hideAreaCard() {
+    clearTimeout(this.cardTimer);
+    $('areacard').style.opacity = 0;
+  }
+
   setHealth(hp, max) {
     const pct = Math.max(0, Math.min(100, (hp / max) * 100));
     $('healthbar').firstElementChild.style.width = `${pct}%`;

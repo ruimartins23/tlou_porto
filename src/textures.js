@@ -229,24 +229,28 @@ export function cobbleTexture(repeatX = 8, repeatY = 8) {
 
 // --- Granite blocks (bridge, quay wall, monuments) --------------------------
 export function graniteTexture(repeatX = 4, repeatY = 2) {
-  const [c, ctx] = makeCanvas(512, 256);
+  const W = 512, H = 256;
+  const [c, ctx] = makeCanvas(W, H);
   ctx.fillStyle = '#8b8578';
-  ctx.fillRect(0, 0, 256, 128);
-  const bw = 64, bh = 32;
-  for (let y = 0; y < 4; y++) {
-    for (let x = 0; x < 5; x++) {
+  ctx.fillRect(0, 0, W, H);
+  const bw = 64, bh = 32;         // block size sets world scale — keep it, cover the canvas
+  for (let y = 0; y < H / bh; y++) {
+    for (let x = 0; x <= W / bw; x++) {
       const ox = (y % 2) * (bw / 2);
       const g = 125 + Math.floor(rand() * 35);
       ctx.fillStyle = `rgb(${g},${g - 4},${g - 14})`;
       ctx.fillRect(x * bw - ox + 2, y * bh + 2, bw - 4, bh - 4);
-      noiseOverlay(ctx, 256, 128, 0.02, 60);
     }
   }
+  // weathering: mortar shadow, damp streaking down the courses, then fine grain
   ctx.strokeStyle = 'rgba(50,46,40,0.5)';
   ctx.lineWidth = 2;
-  for (let y = 0; y <= 4; y++) {
-    ctx.beginPath(); ctx.moveTo(0, y * bh); ctx.lineTo(256, y * bh); ctx.stroke();
+  for (let y = 0; y <= H / bh; y++) {
+    ctx.beginPath(); ctx.moveTo(0, y * bh); ctx.lineTo(W, y * bh); ctx.stroke();
   }
+  grimeStreaks(ctx, W, H, 26, 0.9);
+  mossPatches(ctx, W, H, 26, 0.32, 0.9);
+  noiseOverlay(ctx, W, H, 0.03, 2400);
   return toTexture(c, repeatX, repeatY);
 }
 
@@ -298,10 +302,10 @@ export function woodTexture(base = '#6e4f30', repeatX = 2, repeatY = 2) {
 // ============================ CINZA additions ================================
 // Post-outbreak surface set: ruin facades, moss, murals, interior floors.
 
-function mossPatches(ctx, w, h, count, alpha = 0.5) {
+function mossPatches(ctx, w, h, count, alpha = 0.5, scale = 1) {
   for (let i = 0; i < count; i++) {
     const mx = rand() * w, my = rand() * h;
-    const r = 4 + rand() * 18;
+    const r = (4 + rand() * 18) * scale;
     const g = ctx.createRadialGradient(mx, my, 0, mx, my, r);
     const green = `rgba(${40 + rand() * 30},${65 + rand() * 35},${30 + rand() * 15},`;
     g.addColorStop(0, green + (alpha * (0.5 + rand() * 0.5)) + ')');
@@ -311,15 +315,64 @@ function mossPatches(ctx, w, h, count, alpha = 0.5) {
   }
 }
 
-function grimeStreaks(ctx, w, h, count = 30) {
+// Plaster spall: where render has come off a wall, the coursed granite rubble behind
+// shows through. Irregular outline (plaster never falls in an ellipse), stone courses
+// inside, and a dust wash running down from the bottom edge.
+function plasterSpall(ctx, cx, cy, rx, ry) {
+  const pts = [];
+  const n = 9 + Math.floor(rand() * 4);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const k = 0.62 + rand() * 0.5;
+    pts.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]);
+  }
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  ctx.clip();
+  ctx.fillStyle = '#9d9587';
+  ctx.fillRect(cx - rx, cy - ry, rx * 2, ry * 2);
+  // granite courses behind the render
+  const ch = 5;
+  for (let y = cy - ry; y < cy + ry; y += ch) {
+    const ox = ((y / ch) | 0) % 2 ? 5 : 0;
+    for (let x = cx - rx - 10; x < cx + rx; x += 10) {
+      const g = 132 + Math.floor(rand() * 28);
+      ctx.fillStyle = `rgb(${g},${g - 4},${g - 12})`;
+      ctx.fillRect(x + ox + 0.6, y + 0.6, 8.8, ch - 1.2);
+    }
+  }
+  ctx.restore();
+  // a thin lip of broken render around the edge
+  ctx.strokeStyle = 'rgba(248,244,236,0.30)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(38,34,28,0.42)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // dust washed down the wall below the scar
+  const g2 = ctx.createLinearGradient(0, cy + ry * 0.6, 0, cy + ry * 0.6 + ry * 2.4);
+  g2.addColorStop(0, 'rgba(126,119,107,0.30)');
+  g2.addColorStop(1, 'rgba(126,119,107,0)');
+  ctx.fillStyle = g2;
+  ctx.fillRect(cx - rx * 0.75, cy + ry * 0.6, rx * 1.5, ry * 2.4);
+}
+
+function grimeStreaks(ctx, w, h, count = 30, scale = 1) {
   for (let i = 0; i < count; i++) {
     const sx = rand() * w, sy = rand() * h * 0.5;
-    const len = 20 + rand() * (h - sy);
+    const len = (20 + rand() * (h - sy)) * scale;
     const grad = ctx.createLinearGradient(0, sy, 0, sy + len);
     grad.addColorStop(0, `rgba(25,22,18,${0.12 + rand() * 0.22})`);
     grad.addColorStop(1, 'rgba(25,22,18,0)');
     ctx.fillStyle = grad;
-    ctx.fillRect(sx, sy, 2 + rand() * 6, len);
+    ctx.fillRect(sx, sy, (2 + rand() * 6) * scale, len);
   }
 }
 
@@ -447,9 +500,13 @@ export function ruinFacadeTexture(baseColor, floors, cols, azulejo = false) {
     }
   }
   grimeStreaks(ctx, w, h, 24);
-  mossPatches(ctx, w, h, 26, 0.4);
+  mossPatches(ctx, w, h, 30, 0.4, 0.5);
   // heavy moss at street level
-  mossPatches(ctx, w, h, 20, 0.55);
+  mossPatches(ctx, w, h, 22, 0.55, 0.5);
+  // render fallen off in a few places, granite showing through
+  for (let i = 0; i < 4 + floors; i++) {
+    plasterSpall(ctx, 6 + rand() * (w - 12), 10 + rand() * (h - 20), 3 + rand() * 5, 3 + rand() * 4.5);
+  }
   const grad = ctx.createLinearGradient(0, h - 34, 0, h);
   grad.addColorStop(0, 'rgba(35,45,28,0)');
   grad.addColorStop(1, 'rgba(35,45,28,0.5)');
@@ -468,16 +525,40 @@ export function empenaTexture() {
     ctx.fillStyle = `rgba(${90 + rand() * 60},${85 + rand() * 55},${75 + rand() * 50},${0.08 + rand() * 0.14})`;
     ctx.fillRect(rand() * 128, rand() * 256, 8 + rand() * 40, 8 + rand() * 60);
   }
-  // exposed granite patches where plaster fell
-  for (let i = 0; i < 7; i++) {
-    const px = rand() * 110, py = rand() * 230;
-    ctx.fillStyle = '#8d867a';
+  // the ghost of the house that used to abut this gable — a pitched roofline in
+  // paler, protected render. The most recognisable thing about a Porto empena.
+  {
+    const ridge = 60 + rand() * 60, eave = ridge + 55 + rand() * 40;
+    ctx.save();
     ctx.beginPath();
-    ctx.ellipse(px + 10, py + 12, 8 + rand() * 14, 6 + rand() * 10, rand(), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(60,55,48,0.5)';
-    ctx.lineWidth = 1.5;
+    ctx.moveTo(0, eave); ctx.lineTo(64, ridge); ctx.lineTo(128, eave);
+    ctx.lineTo(128, 256); ctx.lineTo(0, 256); ctx.closePath();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(238,232,218,0.34)';
+    ctx.fillRect(0, 0, 128, 256);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(58,52,44,0.42)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, eave); ctx.lineTo(64, ridge); ctx.lineTo(128, eave);
     ctx.stroke();
+  }
+  // windows bricked up when the neighbour came down
+  for (let i = 0; i < 2; i++) {
+    const bx = 18 + rand() * 70, by = 40 + rand() * 150, bw2 = 18, bh2 = 30;
+    ctx.fillStyle = '#a49c8e';
+    ctx.fillRect(bx - 3, by - 3, bw2 + 6, bh2 + 6);
+    for (let r = 0; r < bh2 / 5; r++) {
+      for (let cc = 0; cc < bw2 / 9 + 1; cc++) {
+        const g = 128 + Math.floor(rand() * 26);
+        ctx.fillStyle = `rgb(${g},${Math.floor(g * 0.82)},${Math.floor(g * 0.7)})`;
+        ctx.fillRect(bx + cc * 9 - (r % 2 ? 4 : 0) + 0.5, by + r * 5 + 0.5, 8, 4);
+      }
+    }
+  }
+  // exposed granite where the render has come off
+  for (let i = 0; i < 7; i++) {
+    plasterSpall(ctx, 8 + rand() * 112, 20 + rand() * 220, 3.5 + rand() * 5, 3 + rand() * 4.5);
   }
   // cracks
   for (let i = 0; i < 8; i++) {
@@ -494,7 +575,7 @@ export function empenaTexture() {
     ctx.stroke();
   }
   grimeStreaks(ctx, 128, 256, 18);
-  mossPatches(ctx, 128, 256, 16, 0.4);
+  mossPatches(ctx, 128, 256, 22, 0.4, 0.45);
   const grad = ctx.createLinearGradient(0, 220, 0, 256);
   grad.addColorStop(0, 'rgba(35,45,28,0)');
   grad.addColorStop(1, 'rgba(35,45,28,0.45)');
@@ -506,12 +587,13 @@ export function empenaTexture() {
 
 // Overgrown cobblestone: v1 cobbles + moss growing in the joints.
 export function mossyCobbleTexture(repeatX = 8, repeatY = 8) {
-  const [c, ctx] = makeCanvas(512, 512);
+  const S = 512;
+  const [c, ctx] = makeCanvas(S, S);
   ctx.fillStyle = '#3f3d3a';
-  ctx.fillRect(0, 0, 256, 256);
-  const size = 24;
-  for (let y = 0; y < 256 / size + 1; y++) {
-    for (let x = 0; x < 256 / size + 1; x++) {
+  ctx.fillRect(0, 0, S, S);
+  const size = 24;                 // stone size in px sets world scale — do not grow it
+  for (let y = 0; y < S / size + 1; y++) {
+    for (let x = 0; x < S / size + 1; x++) {
       const ox = (y % 2) * (size / 2);
       const g = 78 + Math.floor(rand() * 40);
       ctx.fillStyle = `rgb(${g},${g - 2},${g - 6})`;
@@ -520,19 +602,20 @@ export function mossyCobbleTexture(repeatX = 8, repeatY = 8) {
       ctx.fill();
     }
   }
-  mossPatches(ctx, 256, 256, 60, 0.5);
-  noiseOverlay(ctx, 256, 256, 0.07, 1400);
+  mossPatches(ctx, S, S, 190, 0.5, 1);
+  noiseOverlay(ctx, S, S, 0.07, 5600);
   return toTexture(c, repeatX, repeatY);
 }
 
 // Bump map matching cobble layout (grayscale height).
 export function cobbleBumpTexture(repeatX = 8, repeatY = 8) {
-  const [c, ctx] = makeCanvas(512, 512);
+  const S = 512;
+  const [c, ctx] = makeCanvas(S, S);
   ctx.fillStyle = '#333';
-  ctx.fillRect(0, 0, 256, 256);
-  const size = 24;
-  for (let y = 0; y < 256 / size + 1; y++) {
-    for (let x = 0; x < 256 / size + 1; x++) {
+  ctx.fillRect(0, 0, S, S);
+  const size = 24;                 // must match mossyCobbleTexture's cell exactly
+  for (let y = 0; y < S / size + 1; y++) {
+    for (let x = 0; x < S / size + 1; x++) {
       const ox = (y % 2) * (size / 2);
       const px = x * size + ox + 1.5, py = y * size + 1.5;
       const g = ctx.createRadialGradient(px + size / 2 - 2, py + size / 2 - 2, 2, px + size / 2 - 2, py + size / 2 - 2, size / 2);
@@ -613,12 +696,12 @@ export function azulejoMuralTexture() {
 
 // Interior stone floor (São Bento / caves)
 export function stoneFloorTexture(repeatX = 6, repeatY = 6) {
-  const [c, ctx] = makeCanvas(512, 512);
+  const S = 512, s = 64;         // slab size sets world scale — keep it, cover the canvas
+  const [c, ctx] = makeCanvas(S, S);
   ctx.fillStyle = '#6a655c';
-  ctx.fillRect(0, 0, 256, 256);
-  const s = 64;
-  for (let y = 0; y < 4; y++) {
-    for (let x = 0; x < 4; x++) {
+  ctx.fillRect(0, 0, S, S);
+  for (let y = 0; y < S / s; y++) {
+    for (let x = 0; x < S / s; x++) {
       const g = 95 + Math.floor(rand() * 28);
       ctx.fillStyle = `rgb(${g},${g - 3},${g - 10})`;
       ctx.fillRect(x * s + 2, y * s + 2, s - 4, s - 4);
@@ -626,12 +709,12 @@ export function stoneFloorTexture(repeatX = 6, repeatY = 6) {
   }
   ctx.strokeStyle = 'rgba(40,36,30,0.6)';
   ctx.lineWidth = 2;
-  for (let i = 0; i <= 4; i++) {
-    ctx.beginPath(); ctx.moveTo(i * s, 0); ctx.lineTo(i * s, 256); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, i * s); ctx.lineTo(256, i * s); ctx.stroke();
+  for (let i = 0; i <= S / s; i++) {
+    ctx.beginPath(); ctx.moveTo(i * s, 0); ctx.lineTo(i * s, S); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i * s); ctx.lineTo(S, i * s); ctx.stroke();
   }
-  noiseOverlay(ctx, 256, 256, 0.06, 1200);
-  grimeStreaks(ctx, 256, 256, 12);
+  noiseOverlay(ctx, S, S, 0.06, 4800);
+  grimeStreaks(ctx, S, S, 40, 1);
   return toTexture(c, repeatX, repeatY);
 }
 

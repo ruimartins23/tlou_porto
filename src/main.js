@@ -19,6 +19,7 @@ import { Lang, setLang, tr, UI_TEXT } from './lang.js';
 import { Settings, loadSettings, saveSettings, applySettings } from './settings.js';
 import { hasSave, saveGame, loadGame, clearSave } from './save.js';
 import { Tutorial } from './tutorial.js';
+import { installTestHooks, installDiagnostics } from './testhooks.js';
 
 // ---------------------------------------------------------------- localization
 const CONTROLS = {
@@ -57,6 +58,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.18;   // the ash grade eats a lot of light back
+renderer.info.autoReset = false;       // reset once per frame in the loop, not per pass
 $('app').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -76,6 +78,7 @@ composer.addPass(grade);
 // anti-aliasing last, on the finished frame
 const smaa = new SMAAPass(window.innerWidth, window.innerHeight);
 composer.addPass(smaa);
+const GRAIN_BASE = grade.uniforms.uGrain.value;   // restored when reduced motion is off
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -89,6 +92,12 @@ window.addEventListener('resize', () => {
 const audio = new GameAudio();
 const world = new World(scene);
 buildDistricts(world);
+// Merge the static city into one mesh per material per spatial cell. The scene is ~2600
+// separately-added meshes and almost every one was its own draw call; the triangle count
+// was never the problem. Originals stay in the graph (hidden) so ground and line-of-sight
+// raycasts, which hold direct mesh references, keep working.
+// ?nobake disables the merge so a run can be A/B'd against the unmerged scene
+const bakeStats = new URLSearchParams(location.search).has('nobake') ? null : world.bakeStatic();
 const ui = new UI(audio);
 const player = new Player(camera, world, audio);
 const follower = new Follower(scene, world);
@@ -234,8 +243,12 @@ story.onGameEnd = (text) => {
 };
 
 // ---------------------------------------------------------------- input
+// Under automated capture there is no user gesture, so the request rejects and the
+// lock-lost handler would pause the game mid-shot. testMode opts out of both.
+let testMode = false;
 function tryLockPointer() {
-  renderer.domElement.requestPointerLock?.();
+  if (testMode) return;
+  try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* not permitted */ }
 }
 
 // nearest enemy set up for a stealth takedown (unaware, player behind/beside it)
@@ -440,7 +453,7 @@ document.addEventListener('wheel', (e) => {
 }, { passive: true });
 
 document.addEventListener('pointerlockchange', () => {
-  if (!started || ended || dead) return;
+  if (!started || ended || dead || testMode) return;
   if (!document.pointerLockElement && !ui.dialogueActive) setPaused(true);
 });
 
@@ -546,11 +559,22 @@ function onPlayerDeath() {
 
 // ---------------------------------------------------------------- loop
 const clock = new THREE.Clock();
+// screenshot freeze: simulation stops on the next frame boundary, rendering does not.
+// Everything time-driven reads `simT`, so freezing it also stills the sky, the ash,
+// the grain and the title drift — the frame a capture gets is the frame it asked for.
+let frozen = false;
+let simT = 0;
 
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(clock.getDelta(), 0.05);
-  const t = clock.elapsedTime;
+  // one frame = several renderer.render calls (shadow map, scene, post quads). Let the
+  // counters accumulate across all of them and reset once, so the diagnostics report
+  // the real per-frame cost instead of whatever the last fullscreen quad happened to be.
+  renderer.info.reset();
+  const dt = frozen ? 0 : Math.min(clock.getDelta(), 0.05);
+  if (frozen) clock.getDelta();           // keep the clock from banking a huge delta
+  simT += dt;
+  const t = simT;
 
   world.update(t, dt);
   // keep only the nearby lights live and the shadow frustum tight around the player
@@ -558,7 +582,7 @@ function frame() {
   world.updateShadowCamera(player.position);
 
   if (started && !ended && !dead) {
-    if (!paused) {
+    if (!paused && !frozen) {
       // listen mode (hold V) — focus to sense the infected through walls; roots you to a creep
       const wasListening = listening;
       listening = (!!player.keys['KeyV'] || window.__forceListen) && player.canControl;
@@ -698,4 +722,54 @@ frame();
 
 // Debug/testing hooks
 window.__settings = Settings;
-window.__game = { player, story, world, enemies, follower, weapons, ui, camera, scene, audio, grade, renderer, composer, getFps: () => fpsValue };
+window.__game = { THREE, player, story, world, enemies, follower, weapons, ui, camera, scene, audio, grade, renderer, composer, getFps: () => fpsValue };
+
+// Canvas-inspector / visual-harness contract. Real implementations only: a no-op
+// hook captures a live animating scene and then every rerun diffs against noise.
+installDiagnostics({
+  renderer,
+  debugState: () => ({
+    started, paused, dead, ended, frozen,
+    stage: story.stage,
+    zone: zoneFor(player.position),
+    player: { x: +player.position.x.toFixed(2), y: +player.position.y.toFixed(2), z: +player.position.z.toFixed(2),
+      health: player.health, stamina: Math.round(player.stamina), crouching: player.crouching },
+    weapon: weapons.activeWeapon ? weapons.activeWeapon.id : null,
+    enemies: { total: enemies.length, alive: enemies.filter((e) => !e.dead).length,
+      active: enemies.filter((e) => e.active && !e.dead).length },
+    fps: fpsValue,
+    quality: Settings.quality,
+    bake: bakeStats,
+  }),
+});
+
+installTestHooks({
+  player, story, world, enemies, follower, weapons, ui, camera, scene, audio,
+  start: async () => {
+    if (!started) $('btn-start').click();
+    await new Promise((r) => requestAnimationFrame(r));
+  },
+  setOverlays: ({ pause, settings, craft, death }) => {
+    if (craftOpen !== craft) craftOpen = ui.toggleCraft(player, craft);
+    openSettings(settings);
+    setPaused(pause);
+    $('death-screen').classList.toggle('hidden', !death);
+    dead = death;
+  },
+  setEnemiesActive: (on) => { combatArmed = on; for (const e of enemies) e.setActive(on); },
+  setTestMode: (on) => { testMode = on; if (on) document.exitPointerLock?.(); },
+  clearanceAhead: () => {
+    const rc = new THREE.Raycaster(camera.position.clone(), player.forward(), 0.2, 60);
+    rc.camera = camera;
+    const inCam = (o) => { let q = o; while (q) { if (q === camera) return true; q = q.parent; } return false; };
+    const hit = rc.intersectObjects(scene.children, true)
+      .filter((h) => h.object.isMesh && h.object.visible && !inCam(h.object))[0];
+    return hit ? hit.distance : 60;
+  },
+  setFrozen: (on) => { frozen = on; },
+  setReducedMotion: (on) => {
+    player.reducedMotion = on;
+    grade.uniforms.uGrain.value = on ? 0 : GRAIN_BASE;
+  },
+  hideDebugUi: () => setFpsShown(false),
+});

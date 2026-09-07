@@ -1050,6 +1050,72 @@ export class World {
     });
   }
 
+  // ------------------------------------------------------------- static bake
+  // The city is ~2600 individually-added meshes. Almost every one is its own draw call,
+  // which is what actually costs frames here — the triangle count is tiny by comparison.
+  // Merging every static mesh that shares a material into one mesh per material per
+  // spatial cell collapses the call count while keeping frustum culling meaningful.
+  //
+  // Originals are hidden rather than removed: `walkables`, `occluders` and the ground
+  // query hold direct references and raycast them as arrays, and three's raycaster does
+  // not skip invisible objects — so hiding keeps every gameplay query working unchanged.
+  bakeStatic({ cell = 56 } = {}) {
+    this.scene.updateMatrixWorld(true);
+    const groups = new Map();
+    const skip = (o) => {
+      let p = o;
+      while (p) { if (p.userData && p.userData.dynamic) return true; p = p.parent; }
+      return false;
+    };
+    this.scene.traverse((o) => {
+      if (!o.isMesh || !o.visible) return;
+      if (Array.isArray(o.material) || !o.material || o.material.isShaderMaterial) return;
+      if (!o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      if (!o.geometry.attributes.normal || !o.geometry.attributes.uv) return;
+      if (skip(o)) return;
+      const c = new THREE.Vector3();
+      o.geometry.computeBoundingBox();
+      o.geometry.boundingBox.getCenter(c).applyMatrix4(o.matrixWorld);
+      const key = `${o.material.uuid}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}` +
+        `|${Math.floor(c.x / cell)},${Math.floor(c.y / cell)},${Math.floor(c.z / cell)}`;
+      let g = groups.get(key);
+      if (!g) { g = { mat: o.material, cast: o.castShadow, recv: o.receiveShadow, list: [] }; groups.set(key, g); }
+      g.list.push(o);
+    });
+
+    let merged = 0, hidden = 0, failed = 0;
+    for (const g of groups.values()) {
+      if (g.list.length < 2) continue;
+      // mergeGeometries needs a uniform index state across the batch
+      const anyNonIndexed = g.list.some((m) => !m.geometry.index);
+      const parts = [];
+      for (const m of g.list) {
+        let geo = m.geometry.clone();
+        if (anyNonIndexed && geo.index) geo = geo.toNonIndexed();
+        geo.applyMatrix4(m.matrixWorld);
+        for (const name of Object.keys(geo.attributes)) {
+          if (name !== 'position' && name !== 'normal' && name !== 'uv') geo.deleteAttribute(name);
+        }
+        geo.morphAttributes = {};
+        geo.clearGroups();
+        parts.push(geo);
+      }
+      const combined = mergeGeometries(parts, false);
+      for (const geo of parts) geo.dispose();
+      if (!combined) { failed++; continue; }
+      const mesh = new THREE.Mesh(combined, g.mat);
+      mesh.castShadow = g.cast;
+      mesh.receiveShadow = g.recv;
+      mesh.matrixAutoUpdate = false;      // world-space geometry: the transform is identity
+      mesh.userData.baked = true;
+      this.scene.add(mesh);
+      merged++;
+      for (const m of g.list) { m.visible = false; m.userData.bakedAway = true; hidden++; }
+    }
+    this.bakeStats = { merged, hidden, failed, groups: groups.size };
+    return this.bakeStats;
+  }
+
   update(t, dt) {
     for (const a of this.animated) a.update(t, dt);
     if (this.skyMat) this.skyMat.uniforms.uTime.value = t;   // clouds drift

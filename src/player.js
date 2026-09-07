@@ -424,8 +424,10 @@ export class Player {
     const hurt = this.hurtT > 0 ? Math.sin(this.hurtT * 60) * 0.02 * this.hurtT : 0;
     this._shakeOsc += dt * 46;
     this.shakeMag = Math.max(0, this.shakeMag - dt * 1.5);
-    const shx = hurt + Math.sin(this._shakeOsc) * this.shakeMag;
-    const shy = Math.cos(this._shakeOsc * 1.27) * this.shakeMag;
+    let shx = hurt + Math.sin(this._shakeOsc) * this.shakeMag;
+    let shy = Math.cos(this._shakeOsc * 1.27) * this.shakeMag;
+    // reduced motion (accessibility, and stable screenshot baselines): no bob, no shake
+    if (this.reducedMotion) { bob = 0; shx = 0; shy = 0; }
     const crouchDip = this.crouchBlend * 0.52;
     this.camera.position.set(this.position.x + shx, this.position.y + bob - crouchDip + shy, this.position.z);
 

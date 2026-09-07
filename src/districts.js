@@ -3,18 +3,23 @@
 import * as THREE from 'three';
 import { ruinFacadeTexture, empenaTexture, rand } from './textures.js';
 
-let sharedEmpenaTex = null;
+// One gable texture repeated down a whole street reads as wallpaper. Four variants,
+// picked per house, break the row up for the cost of three extra 128x256 canvases.
+const EMPENA_VARIANTS = 4;
+const empenaTexes = [];
 const EMPENA_MATS = new Map();
-function empenaMaterial(baseColor) {
-  if (!sharedEmpenaTex) sharedEmpenaTex = empenaTexture();
-  let m = EMPENA_MATS.get(baseColor);
+function empenaMaterial(baseColor, variant = 0) {
+  const v = ((variant % EMPENA_VARIANTS) + EMPENA_VARIANTS) % EMPENA_VARIANTS;
+  if (!empenaTexes[v]) empenaTexes[v] = empenaTexture();
+  const key = `${baseColor}|${v}`;
+  let m = EMPENA_MATS.get(key);
   if (!m) {
     m = new THREE.MeshStandardMaterial({
-      map: sharedEmpenaTex,
+      map: empenaTexes[v],
       color: new THREE.Color(baseColor).multiplyScalar(0.62).lerp(new THREE.Color(0xaaa294), 0.55),
       roughness: 0.98,
     });
-    EMPENA_MATS.set(baseColor, m);
+    EMPENA_MATS.set(key, m);
   }
   return m;
 }
@@ -72,7 +77,7 @@ function ruinHouse(world, x, width, floors, colorIdx, {
   const height = gutted ? floors * 3.1 * 0.45 : floors * 3.1;
   const facadeMat = facadeMaterial(
     RUIN_COLORS[colorIdx % RUIN_COLORS.length], gutted ? 1 : floors, Math.max(2, Math.round(width / 2.6)), azulejo);
-  const sideCol = empenaMaterial(RUIN_COLORS[colorIdx % RUIN_COLORS.length]);
+  const sideCol = empenaMaterial(RUIN_COLORS[colorIdx % RUIN_COLORS.length], colorIdx + floors + (x | 0));
   const mats = faceDir > 0
     ? [sideCol, sideCol, sideCol, sideCol, facadeMat, sideCol]
     : [sideCol, sideCol, sideCol, sideCol, sideCol, facadeMat];
@@ -301,6 +306,7 @@ function buildBoats(world) {
     boat.add(mast);
     boat.position.set(bx, -2 + 0.5 - sunk, bz);
     boat.rotation.set(sunk * 0.6, rot, sunk * 0.3);
+    boat.userData.dynamic = true;    // bobs on the swell — must not be baked into the city
     world.scene.add(boat);
     world.animated.push({
       update: (t) => {
@@ -794,6 +800,7 @@ function buildBackdrop(world) {
     crow.add(body);
     const wings = new THREE.Mesh(wingGeo, crowMat);
     crow.add(wings);
+    crow.userData.dynamic = true;    // circles overhead — must not be baked into the city
     world.scene.add(crow);
     crows.push({
       crow, wings,

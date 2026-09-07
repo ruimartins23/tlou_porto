@@ -20,3 +20,7 @@ npm-debug.log*
 .idea/
 .claude/
 *.local
+
+# QA captures (regenerate with artifacts/probe.mjs)
+artifacts/*.png
+artifacts/inspect/
