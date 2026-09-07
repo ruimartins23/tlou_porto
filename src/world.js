@@ -629,8 +629,37 @@ export class World {
         }`,
     });
     this.skyMat = mat;
-    this.scene.add(new THREE.Mesh(geo, mat));
+    this.skyMesh = new THREE.Mesh(geo, mat);
+    this.scene.add(this.skyMesh);
     this.scene.fog = new THREE.Fog(0x9a9184, 42, 380);
+  }
+
+  // Metal takes almost all of its colour from what it reflects. With no environment
+  // there was nothing to reflect, so every metalness surface in the game — the bridge
+  // ironwork, the lamps, the weapon in your hands — rendered as a black silhouette.
+  // One pre-filtered probe off the game's own sky fixes all of them at once.
+  buildEnvironment(renderer) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    const skyScene = new THREE.Scene();
+    const probeSky = new THREE.Mesh(this.skyMesh.geometry, this.skyMat);
+    skyScene.add(probeSky);
+    // the ground half of the probe: dry cobble bounce, not more sky
+    const floor = new THREE.Mesh(
+      new THREE.SphereGeometry(999, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x4a463e, side: THREE.BackSide })
+    );
+    skyScene.add(floor);
+    const target = pmrem.fromScene(skyScene, 0, 1, 2000);
+    this.envMap = target.texture;
+    this.scene.environment = this.envMap;
+    // dialled well under 1: this is a reflection probe, not a second key light
+    this.scene.environmentIntensity = 0.34;
+    skyScene.remove(probeSky, floor);
+    floor.geometry.dispose();
+    floor.material.dispose();
+    pmrem.dispose();
+    return this.envMap;
   }
 
   buildLights() {

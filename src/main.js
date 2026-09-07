@@ -126,6 +126,7 @@ buildDistricts(world);
 // ?nobake disables the merge so a run can be A/B'd against the unmerged scene
 const _q = new URLSearchParams(location.search);
 const bakeStats = _q.has('nobake') ? null : world.bakeStatic({ cell: +(_q.get('cell') || 56) });
+world.buildEnvironment(renderer);
 const ui = new UI(audio);
 const player = new Player(camera, world, audio);
 const follower = new Follower(scene, world);

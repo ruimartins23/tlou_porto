@@ -1,6 +1,7 @@
 // CINZA — weapon system: melee plank, revolver, sawn-off shotgun.
 // Owns view-models, firing, hitscan, recoil, reload, ammo.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const GUNMETAL = () => new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.42, metalness: 0.85 });
 const DARKMETAL = () => new THREE.MeshStandardMaterial({ color: 0x191a1d, roughness: 0.55, metalness: 0.8 });
@@ -33,6 +34,46 @@ function muzzleFlashTexture() {
   return tex;
 }
 
+// A gloved hand, welded into one mesh. Without hands a first-person weapon reads as a
+// floating object no matter how well the gun itself is modelled — the hands are what
+// say "you are holding this". Vertex-coloured so every hand in the game is one material.
+const HAND_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.04 });
+
+function buildHand({ mirror = false } = {}) {
+  const parts = [];
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+  const _p = new THREE.Vector3(), _s = new THREE.Vector3();
+  const add = (geo, color, { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0 } = {}) => {
+    const c = geo.clone();
+    _e.set(rx, ry, rz);
+    c.applyMatrix4(_m.compose(_p.set(mirror ? -x : x, y, z), _q.setFromEuler(_e), _s.set(1, 1, 1)));
+    const n = c.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    const k = new THREE.Color(color);
+    for (let i = 0; i < n; i++) { col[i * 3] = k.r; col[i * 3 + 1] = k.g; col[i * 3 + 2] = k.b; }
+    c.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    for (const nm of Object.keys(c.attributes)) {
+      if (!['position', 'normal', 'uv', 'color'].includes(nm)) c.deleteAttribute(nm);
+    }
+    parts.push(c);
+  };
+  const glove = 0x3b3630, cuff = 0x4d4438, skin = 0xb08a68;
+  add(new THREE.CylinderGeometry(0.036, 0.042, 0.19, 8), cuff, { y: -0.02, z: 0.13, rx: 1.32 });
+  add(new THREE.CylinderGeometry(0.031, 0.034, 0.035, 8), 0x5c5040, { y: 0.004, z: 0.045, rx: 1.32 }); // wrist wrap
+  add(new THREE.BoxGeometry(0.05, 0.072, 0.052), glove, { y: 0.004, z: 0.006 });                       // palm
+  for (let i = 0; i < 4; i++) {                                                                        // curled fingers
+    add(new THREE.BoxGeometry(0.019, 0.03, 0.048), glove,
+      { x: 0.028, y: 0.028 - i * 0.019, z: -0.012, rz: -0.22 });
+  }
+  add(new THREE.BoxGeometry(0.02, 0.05, 0.024), glove, { x: -0.024, y: 0.014, z: -0.014, rz: 0.5 });   // thumb
+  add(new THREE.BoxGeometry(0.016, 0.02, 0.02), skin, { x: -0.03, y: 0.036, z: -0.02 });               // knuckle through the glove
+  const merged = mergeGeometries(parts, false);
+  for (const g of parts) g.dispose();
+  const mesh = new THREE.Mesh(merged, HAND_MAT);
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
 // ---- view-model builders (parented to camera) ------------------------------
 function buildPlank() {
   const g = new THREE.Group();
@@ -41,8 +82,16 @@ function buildPlank() {
   const nail = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.07, 5), new THREE.MeshStandardMaterial({ color: 0x9a9a9a, metalness: 0.85, roughness: 0.35 }));
   nail.position.set(0, 0.045, -0.38);
   const nail2 = nail.clone(); nail2.position.set(0.02, 0.04, -0.3);
-  g.add(plank, nail, nail2);
-  g.userData.rest = { pos: new THREE.Vector3(0.3, -0.32, -0.48), rot: new THREE.Euler(0.28, 0.45, 0.15) };
+  const nail3 = nail.clone(); nail3.position.set(-0.018, 0.042, -0.345); nail3.rotation.z = 0.3;
+  // tape wrapped where it is held, and a hand holding it there
+  const tape = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.078, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0x3a352c, roughness: 0.95 }));
+  tape.position.set(0, 0, -0.02);
+  const hand = buildHand();
+  hand.position.set(0.002, -0.052, 0.012);
+  hand.rotation.set(-0.15, 0, 0.1);
+  g.add(plank, nail, nail2, nail3, tape, hand);
+  g.userData.rest = { pos: new THREE.Vector3(0.28, -0.24, -0.5), rot: new THREE.Euler(0.24, 0.45, 0.15) };
   return g;
 }
 
@@ -64,8 +113,30 @@ function buildRevolver() {
   hammer.position.set(0, 0.05, 0.02);
   const sight = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.015, 0.02), dm);
   sight.position.set(0, 0.05, -0.31);
-  g.add(frame, barrel, cyl, grip, hammer, sight);
-  g.userData.rest = { pos: new THREE.Vector3(0.16, -0.2, -0.34), rot: new THREE.Euler(0, 0.06, 0) };
+  // the details a revolver is recognised by, and which the silhouette was missing
+  const guard = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.005, 6, 12, Math.PI), dm);
+  guard.rotation.set(Math.PI / 2, 0, Math.PI);
+  guard.position.set(0, -0.035, -0.012);
+  const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.024, 0.007), dm);
+  trigger.position.set(0, -0.022, -0.012);
+  trigger.rotation.x = 0.2;
+  const ejector = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.13, 8), dm);
+  ejector.rotation.x = Math.PI / 2;
+  ejector.position.set(0, -0.014, -0.15);
+  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 6), BRASS());
+  bead.position.set(0, 0.052, -0.315);
+  for (let i = 0; i < 6; i++) {                       // chamber mouths around the cylinder
+    const a = (i / 6) * Math.PI * 2;
+    const ch = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.072, 6), dm);
+    ch.rotation.x = Math.PI / 2;
+    ch.position.set(Math.cos(a) * 0.021, Math.sin(a) * 0.021, -0.06);
+    g.add(ch);
+  }
+  const hand = buildHand();
+  hand.position.set(0.004, -0.086, 0.028);
+  hand.rotation.set(-0.32, 0, 0.06);
+  g.add(frame, barrel, cyl, grip, hammer, sight, guard, trigger, ejector, bead, hand);
+  g.userData.rest = { pos: new THREE.Vector3(0.17, -0.14, -0.36), rot: new THREE.Euler(-0.04, 0.08, 0.02) };
   g.userData.muzzle = new THREE.Vector3(0, 0.02, -0.33);
   return g;
 }
@@ -87,8 +158,29 @@ function buildShotgun() {
   const stock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.09, 0.12), wood);
   stock.position.set(0, -0.06, 0.05);
   stock.rotation.x = -0.4;
-  g.add(breech, foreWood, stock);
-  g.userData.rest = { pos: new THREE.Vector3(0.15, -0.22, -0.3), rot: new THREE.Euler(0, 0.05, 0) };
+  const rib = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.006, 0.3), dm);
+  rib.position.set(0, 0.026, -0.24);
+  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 6), BRASS());
+  bead.position.set(0, 0.03, -0.4);
+  const guard = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.005, 6, 12, Math.PI), dm);
+  guard.rotation.set(Math.PI / 2, 0, Math.PI);
+  guard.position.set(0, -0.036, -0.03);
+  // spare shells on the stock — the scavenger detail that says whose gun this is
+  for (let i = 0; i < 3; i++) {
+    const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.05, 8), BRASS());
+    shell.rotation.set(Math.PI / 2, 0, 0);
+    shell.position.set(0.032, -0.032 - i * 0.019, 0.055);
+    shell.rotation.x -= 0.4;
+    g.add(shell);
+  }
+  const rear = buildHand();
+  rear.position.set(0.006, -0.072, 0.036);
+  rear.rotation.set(-0.36, 0, 0.05);
+  const fore = buildHand({ mirror: true });
+  fore.position.set(-0.02, -0.05, -0.2);
+  fore.rotation.set(-0.1, 0.35, -0.35);
+  g.add(breech, foreWood, stock, rib, bead, guard, rear, fore);
+  g.userData.rest = { pos: new THREE.Vector3(0.16, -0.15, -0.32), rot: new THREE.Euler(-0.03, 0.07, 0.02) };
   g.userData.muzzle = new THREE.Vector3(0, 0.01, -0.42);
   return g;
 }
