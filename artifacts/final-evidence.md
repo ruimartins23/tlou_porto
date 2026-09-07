@@ -22,6 +22,8 @@ The player-facing build exposes no `__game`, `__settings`, or `__THREE_GAME_*` g
 | `artifacts/gatecheck.mjs` | Are the QA hooks actually absent from the shipping build? |
 | `artifacts/tour.mjs` | Walk all 22 vantage points across six districts and photograph each. |
 | `artifacts/floatcheck.mjs` | Any mesh isolated in mid-air with nothing supporting it. |
+| `artifacts/audiocheck.mjs` | Does every cue make a sound, and does ambience follow the player? |
+| `tests/visual.spec.js` | Pixel baselines plus measured-frame bands for seven states. |
 
 `window.__THREE_GAME_TEST_HOOKS__` implements the canvas-inspector contract for real:
 `setState` (11 states, throws on unknown), `setPausedForScreenshot` (stops simulation on
@@ -201,6 +203,51 @@ Getting there took three wrong probes, which is worth recording: a plain downwar
 flags every window sill and balcony; `groundAt` only sees authored floor planes, so most
 of the city reads as unsupported; and `world.solids` alone misses anything standing on a
 floor plane. Support has to be the union of both.
+
+## Audio
+
+`npm run audiotest` — 9/9. Every sound is synthesised at runtime, so a missing switch
+case fails silently: the call returns, nothing plays, nothing throws. The check taps an
+analyser into the master gain with the ambience beds unplugged, so the only thing that
+can move the meter is the cue under test.
+
+All 41 cues produce output (quietest is the crouched footstep at 0.0055, which is the
+point of it). The context unlocks on the start gesture. The volume slider reaches the
+master gain. Per-district ambience follows the player: the quay mixes river at 0.30 with
+no room tone, São Bento reverses it, the bridge brings the herd in, and the crossfade
+eases over about a second and a half rather than cutting.
+
+## Visual baselines
+
+`npm run test:visual` — seven states, stable across repeated runs.
+
+The first version of this suite was worthless: it passed with the ambient fill
+deliberately cut from 1.25 to 0.4. A uniform lighting change moves every pixel a little
+and no pixel a lot, so a loose per-pixel threshold sees nothing.
+
+Tightening it made the suite fail its own baselines, reproducibly — which was the more
+useful finding. The frames were not deterministic: states settle by running live frames,
+so the ash, crows, boats and the sky's clock landed differently every run. Freezing for
+a capture now pins the simulation clock and re-poses everything that drifts. With that
+fixed the suite is stable at a threshold roughly four times tighter, and it catches both
+regressions it was tested against — the lighting cut, and granite painting only a
+quarter of its canvas.
+
+Each gameplay state also asserts its measured character (mean luminance, edge density,
+dominant-colour share), because those move when lighting or materials regress even where
+a pixel diff is ambiguous, and they do not care about antialiasing.
+
+## Combat feel, measured
+
+Attacks used to land on the frame the range check passed — snarl and damage together.
+They now telegraph: first hit 384ms after the enemy commits, behind a 360ms wind-up,
+and stepping out of reach during it makes the swing miss.
+
+Walking into two chasers at the Largo, from full health: survived 1.8s before, 2.2s now.
+Running: 2.6s before, 3.0s now. This is still the ambush the capture hook creates — it
+teleports the player beside two already-chasing enemies — so it is a worst case, not
+normal play. The simultaneous double hit still exists when two commit together; the
+damage numbers were left alone deliberately.
 
 ## Not covered
 
