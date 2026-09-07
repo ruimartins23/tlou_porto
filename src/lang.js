@@ -30,6 +30,8 @@ export const UI_TEXT = {
   playAgain: L('Play Again', 'Jogar de novo'),
   epilogue: L('Epílogo', 'Epílogo'),
   theEnd: L('Fim', 'Fim'),
+  close: L('Close', 'Fechar'),
+  notebookCount: L('{n} recorded', '{n} registados'),
   eyebrow: L('Porto · year eight of the ash', 'Porto · ano oito da cinza'),
   allControls: L('All controls', 'Todos os comandos'),
   quitToTitle: L('Quit to title', 'Sair para o início'),

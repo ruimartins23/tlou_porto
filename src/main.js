@@ -524,7 +524,9 @@ function autosave() {
 // A full-screen overlay owns the frame — the HUD steps out of the way rather than
 // printing the objective bar and the kit strip through the middle of the menu.
 function syncOverlay() {
-  document.body.classList.toggle('overlay', paused || dead || ended || settingsOpen);
+  const sheet = craftOpen || journalOpen ||
+    $('craft').style.display === 'block' || $('journal').style.display === 'block';
+  document.body.classList.toggle('overlay', paused || dead || ended || settingsOpen || sheet);
 }
 
 function setPaused(on) {
@@ -589,6 +591,16 @@ $('btn-start').addEventListener('click', (e) => {
     clearSave();
     story.begin();
   }
+});
+
+// the sheets are modal enough that the HUD should step out from under them too
+ui.onSheetToggle = () => syncOverlay();
+$('craft-close').addEventListener('click', () => { craftOpen = ui.toggleCraft(player, false); });
+$('journal-close').addEventListener('click', () => { journalOpen = ui.toggleJournal(false); });
+// craft rows are buttons now, so the mouse can do what the number keys always could
+$('craft-recipes').addEventListener('click', (e) => {
+  const row = e.target.closest('[data-recipe]');
+  if (row && !row.disabled) tryCraft(+row.dataset.recipe);
 });
 
 $('btn-controls').addEventListener('click', (e) => {
@@ -796,7 +808,7 @@ try { renderer.compile(scene, camera); } catch (e) { /* non-fatal */ }
 // the world is built and the shaders are warm — drop the loading veil
 {
   const bar = $('loading-bar');
-  if (bar) bar.style.width = '100%';
+  if (bar) bar.style.transform = 'scaleX(1)';
   requestAnimationFrame(() => requestAnimationFrame(() => {
     $('loading').classList.add('done');
     setTimeout(() => { $('loading').style.display = 'none'; }, 700);

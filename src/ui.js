@@ -140,7 +140,7 @@ export class UI {
 
   setHealth(hp, max) {
     const pct = Math.max(0, Math.min(100, (hp / max) * 100));
-    $('healthbar').firstElementChild.style.width = `${pct}%`;
+    $('healthbar').firstElementChild.style.transform = `scaleX(${pct / 100})`;
     const low = $('lowhp');
     const hurt = hp <= 30;
     low.style.opacity = hurt ? 1 : 0;
@@ -151,7 +151,7 @@ export class UI {
     const bar = $('stambar');
     if (!bar) return;
     const pct = Math.max(0, Math.min(100, (v / max) * 100));
-    bar.firstElementChild.style.width = `${pct}%`;
+    bar.firstElementChild.style.transform = `scaleX(${pct / 100})`;
     bar.classList.toggle('spent', locked);          // amber while you catch your breath
     bar.style.opacity = pct >= 99 && !locked ? 0 : 1; // hide when full, surface when draining
   }
@@ -230,7 +230,7 @@ export class UI {
     const k = Math.max(0, Math.min(1, v));
     wrap.style.setProperty('--gap', `${Math.round((1 - k) * 16)}px`);
     wrap.style.setProperty('--alert', k > 0.72 ? '#e2503a' : (k > 0.34 ? '#d8a13c' : 'rgba(230,221,200,0.8)'));
-    wrap.firstElementChild.style.height = `${Math.round(k * 100)}%`;
+    wrap.firstElementChild.style.transform = `scaleY(${k.toFixed(3)})`;
     wrap.classList.toggle('hot', k > 0.72);
   }
 
@@ -261,6 +261,7 @@ export class UI {
     this.dialogueChoices = choices;
     this.onDialogueEnd = onEnd;
     this.dialogueActive = true;
+    document.body.classList.add('talking');
     this.choiceMode = false;
     $('dialogue').style.display = 'block';
     this.renderDialogueLine();
@@ -313,6 +314,7 @@ export class UI {
 
   endDialogue() {
     this.dialogueActive = false;
+    document.body.classList.remove('talking');
     $('dialogue').style.display = 'none';
     if (this.onDialogueEnd) {
       const cb = this.onDialogueEnd;
@@ -330,8 +332,12 @@ export class UI {
   }
 
   renderJournal() {
+    const n = this.journalEntries.length;
+    const count = $('journal-count');
+    if (count) count.textContent = n ? tr(UI_TEXT.notebookCount).replace('{n}', n) : '';
     $('journal-entries').innerHTML = this.journalEntries
-      .map((e) => `<div class="journal-entry"><h3>${tr(e.title)}</h3><p>${tr(e.text)}</p></div>`)
+      .map((e, i) => `<div class="journal-entry"><span class="idx">${String(i + 1).padStart(2, '0')}</span>` +
+        `<div><h3>${tr(e.title)}</h3><p>${tr(e.text)}</p></div></div>`)
       .join('') || `<div class="journal-empty">${tr(UI_TEXT.notebookEmpty)}</div>`;
   }
 
@@ -339,6 +345,8 @@ export class UI {
     const el = $('journal');
     const show = force !== undefined ? force : el.style.display !== 'block';
     el.style.display = show ? 'block' : 'none';
+    if (show) this.renderJournal();
+    this.onSheetToggle?.();
     return show;
   }
 
@@ -355,11 +363,14 @@ export class UI {
         const short = (player.components[k] || 0) < v ? 'short' : '';
         return `<span class="${short}">${tr(UI_TEXT['comp_' + k])} ×${v}</span>`;
       }).join(' + ');
-      return `<div class="recipe ${able ? 'able' : 'unable'}">
+      // a real button: it can be clicked, focused and reached by keyboard, and it says
+      // when it is unavailable instead of just looking dim
+      return `<button type="button" class="recipe ${able ? 'able' : 'unable'}" data-recipe="${i}"` +
+        `${able ? '' : ' disabled aria-disabled="true"'}>
         <span class="key">${i + 1}</span>
-        <span class="info"><div class="rname">${tr(UI_TEXT['item_' + r.id])}</div><div class="rcost">${cost}</div></span>
-        <span class="rhave">${tr(UI_TEXT.craftCarry)} ×${player[r.out] || 0}</span>
-      </div>`;
+        <span class="info"><span class="rname">${tr(UI_TEXT['item_' + r.id])}</span><span class="rcost">${cost}</span></span>
+        <span class="rhave">${tr(UI_TEXT.craftCarry)} ${player[r.out] || 0}</span>
+      </button>`;
     }).join('');
   }
 
@@ -368,13 +379,14 @@ export class UI {
     const show = force !== undefined ? force : el.style.display !== 'block';
     el.style.display = show ? 'block' : 'none';
     if (show) this.renderCraft(player);
+    this.onSheetToggle?.();
     return show;
   }
 
   // ---- 3D objective marker --------------------------------------------------
   updateMarker(camera, worldPos, playerPos) {
     const el = $('marker');
-    if (!worldPos) { el.style.display = 'none'; return; }
+    if (!worldPos) { el.classList.remove('on'); return; }
     this._proj.set(worldPos.x, worldPos.y + 1.7, worldPos.z);
     this._proj.project(camera);
     const behind = this._proj.z > 1;
@@ -386,7 +398,7 @@ export class UI {
       el.style.left = `${(this._proj.x * 0.5 + 0.5) * 100}%`;
       el.style.top = `${(-this._proj.y * 0.5 + 0.5) * 100}%`;
     }
-    el.style.display = 'block';
+    el.classList.add('on');
     const d = Math.round(Math.hypot(worldPos.x - playerPos.x, worldPos.z - playerPos.z));
     el.querySelector('.dist').textContent = `${d}m`;
   }
