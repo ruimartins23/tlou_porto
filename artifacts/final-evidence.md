@@ -20,6 +20,8 @@ The player-facing build exposes no `__game`, `__settings`, or `__THREE_GAME_*` g
 | `artifacts/cellbench.mjs` | Does the merge cell size change anything measurable? |
 | `artifacts/shots.mjs` | Screen states (title, pause, settings) at chosen viewports. |
 | `artifacts/gatecheck.mjs` | Are the QA hooks actually absent from the shipping build? |
+| `artifacts/tour.mjs` | Walk all 22 vantage points across six districts and photograph each. |
+| `artifacts/floatcheck.mjs` | Any mesh isolated in mid-air with nothing supporting it. |
 
 `window.__THREE_GAME_TEST_HOOKS__` implements the canvas-inspector contract for real:
 `setState` (11 states, throws on unknown), `setPausedForScreenshot` (stops simulation on
@@ -170,6 +172,35 @@ one silently reshuffled the city — editing the granite texture moved buildings
 texture generation now borrows the stream through `withSeed` and hands it back untouched,
 so a texture edit cannot move the world. Checkpoint positions are authored constants, not
 generated, so saves were never at risk either way.
+
+## City tour
+
+`node artifacts/tour.mjs` walks 22 vantage points across every district — shelter, both
+quays, the praça, Rua de São João, the Largo, both ends of Rua das Flores, Praça de
+Almeida Garrett, two angles inside São Bento, the Bolhão gate, hall and upper gallery,
+the Sé approach and its west front, the Escadas do Codeçal, three points along the
+bridge, the Gaia bank and the caves. Each stop records whether ground was found, how far
+the player drifted from the asked position, whether they ended up inside a solid, and
+the clearance ahead.
+
+22 stops, 0 console or page errors, 0 stops inside geometry, worst drift 0.42m.
+
+## Floating geometry
+
+`node artifacts/floatcheck.mjs` runs against the unmerged scene and flags any mesh that
+is isolated — no neighbouring geometry within 2.2m in any of six directions, and no
+solid or floor plane supporting it within 2.5m below.
+
+3690 meshes checked, 15 flagged, all 15 explained and none a defect: the stepped
+underfill beneath the Rua de São João ramp (below the street by design), the bridge's
+upper-deck approach spans (carried by the arch), wall-mounted pieces in São Bento and
+the Sé, and the stacked segments of Torre dos Clérigos, whose boxes touch exactly so the
+downward probe starts on the boundary.
+
+Getting there took three wrong probes, which is worth recording: a plain downward ray
+flags every window sill and balcony; `groundAt` only sees authored floor planes, so most
+of the city reads as unsupported; and `world.solids` alone misses anything standing on a
+floor plane. Support has to be the union of both.
 
 ## Not covered
 
