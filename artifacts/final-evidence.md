@@ -30,7 +30,7 @@ renderer counters, per-frame CPU cost, and full game state.
 `ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Pro)` — not software rendered.
 
 ```bash
-node ~/.claude/skills/threejs-qa-release/scripts/inspect-threejs-canvas.mjs \
+node tools/inspect-threejs-canvas.mjs \
   --url "http://127.0.0.1:5199/?qa" --state active-play --run-id final-1 --seed 7 \
   --out artifacts/inspect/final
 ```
@@ -45,7 +45,7 @@ node ~/.claude/skills/threejs-qa-release/scripts/inspect-threejs-canvas.mjs \
 
 Zero console or page errors in every state.
 
-Against the scorecard's "evidence against" thresholds: entropy ≥ 3.0 (worst 4.99),
+Against the visual-quality thresholds we track: entropy ≥ 3.0 (worst 4.99),
 edge ≥ 0.04 (worst 0.370), contrast ≥ 60 (worst 86.7), dominant share ≤ 0.6 (worst 0.211).
 All clear.
 
@@ -60,7 +60,7 @@ All clear.
 
 ## Over-budget rows and why
 
-The budget table is a starting contract; these three overruns are deliberate.
+The render budget is a starting contract; these three overruns are deliberate.
 
 **Draw calls (393–1202 vs 300).** This is an open connected city — six districts, no
 loading seams — not a single arena. Worst-case calls across a full camera sweep in the

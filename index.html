@@ -12,6 +12,22 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%230b0b0d'/><text x='16' y='23' font-family='Georgia,serif' font-size='20' fill='%23b8a05c' text-anchor='middle'>C</text></svg>">
 <style>
+  /* Design tokens — the interface borrows the world's own palette: granite ash,
+     weathered brass off the ironwork, the azulejo blue on the station walls, and the
+     rust of the bridge. Nothing here is a colour the game does not already contain. */
+  :root {
+    --ink: #0b0b0d;
+    --ash: #e6ddc8;
+    --ash-dim: rgba(230, 221, 200, 0.66);
+    --ash-faint: rgba(230, 221, 200, 0.36);
+    --gold: #b8a05c;
+    --gold-bright: #d8bd6c;
+    --azul: #5d7fa3;
+    --rust: #a8543c;
+    --line: rgba(230, 221, 200, 0.14);
+    --panel: rgba(9, 9, 12, 0.74);
+    --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #0b0b0d; }
   body { font-family: Georgia, 'Times New Roman', serif; user-select: none; }
@@ -19,8 +35,12 @@
   canvas { display: block; }
 
   /* ---------- HUD ---------- */
-  #hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.6s; }
+  #hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.35s ease; }
   #hud.visible { opacity: 1; }
+  /* Any full-screen overlay owns the frame. Leaving the HUD lit under a pause or death
+     screen put the objective bar, the kit strip and the tutorial toast straight through
+     the menu — three competing layers arguing over the same pixels. */
+  body.overlay #hud.visible { opacity: 0; }
 
   #objective {
     position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
@@ -262,23 +282,65 @@
   #craft-close { margin-top: 20px; color: rgba(230,221,200,0.35); font-size: 12px; font-family: monospace; }
 
   /* ---------- Settings ---------- */
-  #settings { position: fixed; inset: 0; display: none; background: rgba(4,4,6,0.88); backdrop-filter: blur(3px); z-index: 60; }
+  #settings { position: fixed; inset: 0; display: none; z-index: 60;
+    background: rgba(4,4,6,0.7); backdrop-filter: blur(6px) saturate(0.6);
+    -webkit-backdrop-filter: blur(6px) saturate(0.6);
+    overflow-y: auto; padding: 6vh 20px; }
   #settings-inner {
-    max-width: 520px; margin: 9vh auto; background: #131118; border: 1px solid rgba(184,160,92,0.3);
-    border-radius: 3px; padding: 30px 40px; box-shadow: 0 20px 60px rgba(0,0,0,0.7);
+    max-width: 540px; margin: 0 auto; background: linear-gradient(180deg, #14131a, #0e0d12);
+    border: 1px solid rgba(184,160,92,0.28); border-radius: 3px;
+    padding: 32px 40px 34px; box-shadow: 0 28px 80px rgba(0,0,0,0.8);
   }
-  #settings-inner h2 { color: #b8a05c; font-size: 18px; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 20px; }
-  .setrow { margin-bottom: 20px; }
-  .setrow label { display: flex; justify-content: space-between; color: #e6ddc8; font-size: 14px; margin-bottom: 7px; }
-  .setrow label span.val { color: #b8a05c; font-family: monospace; }
-  .setrow input[type=range] { width: 100%; accent-color: #b8a05c; cursor: pointer; }
+  #settings-inner h2 {
+    color: var(--ash); font-size: 20px; letter-spacing: 0.3em; text-transform: uppercase;
+    font-weight: normal; margin-bottom: 4px;
+  }
+  #settings-inner .sub {
+    color: var(--ash-faint); font-size: 12px; font-style: italic; margin-bottom: 6px;
+  }
+  #settings-inner .rule { max-width: 100%; margin-bottom: 26px; }
+  .setgroup {
+    color: var(--gold); font-family: var(--mono); font-size: 10px; letter-spacing: 0.3em;
+    text-transform: uppercase; margin: 26px 0 14px; display: flex; align-items: center; gap: 10px;
+  }
+  .setgroup::after { content: ''; height: 1px; flex: 1; background: var(--line); }
+  .setgroup:first-of-type { margin-top: 0; }
+  .setrow { margin-bottom: 18px; }
+  .setrow label { display: flex; justify-content: space-between; align-items: baseline;
+    color: var(--ash); font-size: 14px; margin-bottom: 8px; gap: 16px; }
+  /* fixed-width numerals: the value must not shove the label as it changes */
+  .setrow label span.val { color: var(--gold); font-family: var(--mono); font-size: 13px;
+    font-variant-numeric: tabular-nums; min-width: 5ch; text-align: right; }
+  .setrow .hint { color: var(--ash-faint); font-size: 11.5px; margin-top: 6px; line-height: 1.5; }
+  .setrow input[type=range] { width: 100%; accent-color: var(--gold); cursor: pointer; }
+  .setrow input[type=range]:focus-visible { outline: 2px solid var(--ash); outline-offset: 4px; }
   .qbtns { display: flex; gap: 8px; }
   .qbtn {
-    flex: 1; padding: 8px 0; text-align: center; cursor: pointer; font-family: inherit; font-size: 13px;
-    color: rgba(230,221,200,0.65); background: rgba(0,0,0,0.3);
-    border: 1px solid rgba(230,221,200,0.16); border-radius: 3px;
+    flex: 1; padding: 9px 0; text-align: center; cursor: pointer; font-family: inherit;
+    font-size: 13px; letter-spacing: 0.04em; color: var(--ash-faint);
+    background: rgba(0,0,0,0.32); border: 1px solid var(--line); border-radius: 3px;
+    transition: color 0.16s, border-color 0.16s, background 0.16s;
   }
-  .qbtn.on { color: #f0e6cc; border-color: rgba(184,160,92,0.75); background: rgba(184,160,92,0.16); }
+  .qbtn:hover { color: var(--ash); border-color: rgba(184,160,92,0.45); }
+  .qbtn:focus-visible { outline: 2px solid var(--ash); outline-offset: 2px; }
+  .qbtn.on { color: #f0e6cc; border-color: rgba(184,160,92,0.8); background: rgba(184,160,92,0.16); }
+  /* switch: a labelled control, not a bare checkbox */
+  .switch { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    cursor: pointer; color: var(--ash); font-size: 14px; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .switch .track {
+    flex: 0 0 44px; height: 22px; border-radius: 11px; background: rgba(0,0,0,0.45);
+    border: 1px solid var(--line); position: relative; transition: background 0.18s, border-color 0.18s;
+  }
+  .switch .track::after {
+    content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+    border-radius: 50%; background: var(--ash-faint); transition: transform 0.18s, background 0.18s;
+  }
+  .switch input:checked + .track { background: rgba(184,160,92,0.24); border-color: rgba(184,160,92,0.7); }
+  .switch input:checked + .track::after { transform: translateX(22px); background: var(--gold-bright); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--ash); outline-offset: 3px; }
+  #settings-actions { display: flex; gap: 12px; margin-top: 30px; }
+
   #settings-close { margin-top: 8px; }
 
   /* ---------- Loading ---------- */
@@ -293,41 +355,164 @@
   #loading .msg { color: rgba(230,221,200,0.42); font-size: 12px; font-style: italic; margin-top: 14px; letter-spacing: 1px; }
 
   /* ---------- Screens ---------- */
+  /* One scrim per screen, not an opaque wall: the city keeps drifting behind the
+     title, which is the whole point of rendering it. Text sits on the dark side of
+     the gradient so it stays legible without hiding the game. */
   .screen {
-    position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; text-align: center;
-    background: radial-gradient(ellipse at 50% 30%, #17151c 0%, #08080a 75%);
-    transition: opacity 1s;
+    position: fixed; inset: 0; z-index: 50;
+    display: grid; grid-template-columns: minmax(0, 1fr);
+    align-content: center; justify-items: center; text-align: center;
+    padding: clamp(24px, 5vh, 64px) clamp(20px, 6vw, 96px);
+    transition: opacity 0.7s ease;
   }
   .screen.hidden { opacity: 0; pointer-events: none; }
-  .screen h1 {
-    color: #e6ddc8; font-size: clamp(44px, 8vw, 84px); font-weight: normal;
-    letter-spacing: 22px; text-transform: uppercase; margin-bottom: 4px; padding-left: 22px;
-    text-shadow: 0 2px 26px rgba(184,160,92,0.3);
-  }
-  .screen .tagline { color: #b8a05c; font-style: italic; font-size: 16px; margin-bottom: 38px; letter-spacing: 1px; }
-  .screen .body-text { color: rgba(230,221,200,0.82); font-size: 15px; line-height: 1.75; max-width: 580px; margin-bottom: 34px; padding: 0 24px; }
-  .btn {
-    color: #0b0b0d; background: #b8a05c; border: none; font-family: inherit;
-    font-size: 15px; letter-spacing: 2.5px; text-transform: uppercase; padding: 13px 44px;
-    cursor: pointer; border-radius: 2px; transition: background 0.2s, transform 0.1s;
-  }
-  .btn:hover { background: #d4bc74; transform: translateY(-1px); }
-  .controls-hint { margin-top: 40px; color: rgba(230,221,200,0.45); font-size: 12px; line-height: 2.1; font-family: monospace; max-width: 640px; }
-  .controls-hint b { color: #b8a05c; border: 1px solid rgba(184,160,92,0.45); border-radius: 3px; padding: 1px 6px; margin: 0 2px; }
-  #title-screen .ornament { color: rgba(184,160,92,0.55); font-size: 18px; letter-spacing: 14px; margin-bottom: 24px; }
-  .lang-toggle {
-    position: absolute; top: 22px; right: 26px; background: transparent;
-    color: rgba(230,221,200,0.7); border: 1px solid rgba(184,160,92,0.5);
-    border-radius: 3px; font-family: inherit; font-size: 13px; letter-spacing: 1px;
-    padding: 6px 16px; cursor: pointer; transition: background 0.2s, color 0.2s;
-  }
-  .lang-toggle:hover { background: rgba(184,160,92,0.2); color: #e6ddc8; }
-  .controls-hint b { display: inline-block; }
-  #loading-note { color: rgba(230,221,200,0.35); font-size: 12px; font-style: italic; margin-top: 18px; }
 
-  #death-screen { background: radial-gradient(ellipse at 50% 40%, #1c0d0b 0%, #070606 70%); }
-  #death-screen h1 { font-size: 40px; letter-spacing: 10px; color: #c8b8a0; }
+  /* film bars — frame the shot and give the type somewhere to sit */
+  .screen::before, .screen::after {
+    content: ''; position: absolute; left: 0; right: 0; height: 8vh; pointer-events: none;
+  }
+  .screen::before { top: 0; background: linear-gradient(180deg, rgba(4,4,6,0.92), transparent); }
+  .screen::after { bottom: 0; background: linear-gradient(0deg, rgba(4,4,6,0.94), transparent); }
+
+  #title-screen {
+    justify-items: start; text-align: left;
+    align-content: center;
+    background:
+      linear-gradient(100deg, rgba(5,5,7,0.94) 0%, rgba(5,5,7,0.88) 28%,
+                              rgba(5,5,7,0.44) 56%, rgba(5,5,7,0.16) 76%, rgba(5,5,7,0.48) 100%),
+      radial-gradient(140% 110% at 16% 55%, rgba(0,0,0,0) 0%, rgba(3,3,5,0.42) 74%);
+  }
+  #title-screen > * { max-width: 46ch; }
+  /* the action row and the key legend need their own width or they wrap mid-line */
+  #title-screen .actions,
+  #title-screen .keyline,
+  #title-screen .footnote { max-width: 74ch; }
+
+  .eyebrow {
+    color: var(--gold); font-family: var(--mono); font-size: 11px;
+    letter-spacing: 0.3em; text-transform: uppercase; opacity: 0.85;
+    display: flex; align-items: center; gap: 12px; margin-bottom: 20px;
+    white-space: nowrap; max-width: none;
+  }
+  .eyebrow::after {
+    content: ''; height: 1px; flex: 0 0 88px;
+    background: linear-gradient(90deg, var(--gold), transparent);
+  }
+
+  .screen h1 {
+    color: var(--ash); font-weight: normal; text-transform: uppercase;
+    font-size: clamp(52px, 9vw, 108px); line-height: 0.92;
+    letter-spacing: 0.16em; margin: 0 0 14px;
+    text-shadow: 0 2px 40px rgba(0,0,0,0.85), 0 0 70px rgba(184,160,92,0.16);
+  }
+  .screen .tagline {
+    color: var(--gold); font-style: italic; font-size: clamp(15px, 1.5vw, 18px);
+    letter-spacing: 0.06em; margin-bottom: 26px;
+  }
+  .rule {
+    width: 100%; max-width: 300px; height: 1px; margin: 0 0 26px;
+    background: linear-gradient(90deg, rgba(184,160,92,0.85), rgba(184,160,92,0.06));
+  }
+  .screen .body-text {
+    color: var(--ash-dim); font-size: clamp(14px, 1.15vw, 16px); line-height: 1.8;
+    margin-bottom: 34px; text-wrap: pretty;
+  }
+
+  /* ---------- buttons ---------- */
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 26px; }
+  .btn {
+    font-family: inherit; font-size: 14px; letter-spacing: 0.2em; text-transform: uppercase;
+    padding: 14px 34px; cursor: pointer; border-radius: 2px; position: relative;
+    transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease,
+                transform 0.12s ease, box-shadow 0.18s ease;
+    color: var(--ink); background: var(--gold); border: 1px solid var(--gold);
+    box-shadow: 0 2px 0 rgba(0,0,0,0.45);
+  }
+  .btn:hover { background: var(--gold-bright); border-color: var(--gold-bright); transform: translateY(-1px); }
+  .btn:active { transform: translateY(1px); box-shadow: 0 0 0 rgba(0,0,0,0.45); }
+  .btn:focus-visible { outline: 2px solid var(--ash); outline-offset: 3px; }
+  .btn[disabled] { opacity: 0.4; cursor: not-allowed; transform: none; }
+  /* secondary actions must not compete with the primary one */
+  .btn.ghost {
+    color: var(--ash-dim); background: transparent; border-color: var(--line);
+    box-shadow: none; padding: 14px 26px;
+  }
+  .btn.ghost:hover { color: var(--ash); border-color: rgba(184,160,92,0.6); background: rgba(184,160,92,0.08); }
+
+  /* ---------- controls reference ---------- */
+  /* Seventeen keycaps is a manual, not a title screen. The essentials stay visible;
+     the rest is one keystroke away and lives on the pause screen where you look it up. */
+  .keyline { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+  .keyline .pair { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+    color: var(--ash-faint); font-size: 12px; letter-spacing: 0.02em; }
+  kbd, .controls-hint b {
+    display: inline-block; font-family: var(--mono); font-size: 11px; line-height: 1.55;
+    color: var(--gold); background: rgba(184,160,92,0.07);
+    border: 1px solid rgba(184,160,92,0.36); border-bottom-color: rgba(184,160,92,0.6);
+    border-radius: 3px; padding: 1px 7px; letter-spacing: 0.06em;
+  }
+  .controls-hint {
+    color: var(--ash-faint); font-size: 12px; line-height: 2.3; font-family: var(--mono);
+    max-width: 660px; display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center;
+  }
+  .controls-hint .pair { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+  #title-screen .controls-hint { justify-content: flex-start; }
+  .disclosure {
+    background: none; border: 0; padding: 6px 0; cursor: pointer; font-family: var(--mono);
+    font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase;
+    color: var(--ash-faint); display: inline-flex; align-items: center; gap: 8px;
+    transition: color 0.18s ease;
+  }
+  .disclosure:hover { color: var(--gold); }
+  .disclosure:focus-visible { outline: 2px solid var(--ash); outline-offset: 3px; }
+  .disclosure .chev { transition: transform 0.22s ease; display: inline-block; }
+  .disclosure[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  #controls-panel { display: none; margin-top: 12px; }
+  #controls-panel.open { display: block; }
+
+  .footnote { color: rgba(230,221,200,0.3); font-size: 12px; font-style: italic; margin-top: 22px; }
+
+  .lang-toggle {
+    position: absolute; top: 26px; right: 30px; background: transparent;
+    color: var(--ash-faint); border: 0; border-bottom: 1px solid transparent;
+    font-family: var(--mono); font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase;
+    padding: 4px 2px; cursor: pointer; transition: color 0.18s ease, border-color 0.18s ease;
+    z-index: 2;
+  }
+  .lang-toggle:hover { color: var(--gold); border-bottom-color: rgba(184,160,92,0.6); }
+  .lang-toggle:focus-visible { outline: 2px solid var(--ash); outline-offset: 3px; }
+
+  /* ---------- pause ---------- */
+  /* Dim the frozen frame rather than replacing it — you should still see where you
+     were standing, and it makes resuming feel continuous. */
+  #pause-screen {
+    background: rgba(6,6,9,0.74); backdrop-filter: blur(3px) saturate(0.7);
+    -webkit-backdrop-filter: blur(3px) saturate(0.7);
+  }
+  #pause-screen h1 { font-size: clamp(30px, 4vw, 44px); letter-spacing: 0.3em; margin-bottom: 6px; }
+  #pause-screen .objective-card {
+    display: flex; flex-direction: column; gap: 6px; align-items: center;
+    padding: 14px 30px; margin-bottom: 30px; max-width: 58ch;
+    border-left: 2px solid var(--gold); border-right: 2px solid var(--gold);
+    background: linear-gradient(90deg, transparent, rgba(184,160,92,0.07), transparent);
+  }
+  #pause-screen .objective-card .label {
+    color: var(--gold); font-family: var(--mono); font-size: 10px;
+    letter-spacing: 0.32em; text-transform: uppercase;
+  }
+  #pause-screen .objective-card #pause-obj { color: var(--ash); font-style: italic; font-size: 15px; }
+  #pause-screen .actions { justify-content: center; }
+
+  #death-screen {
+    background:
+      radial-gradient(ellipse at 50% 44%, rgba(74,20,14,0.5) 0%, rgba(6,4,4,0.94) 62%),
+      rgba(6,4,4,0.86);
+    backdrop-filter: blur(2px) saturate(0.35);
+    -webkit-backdrop-filter: blur(2px) saturate(0.35);
+  }
+  #death-screen .eyebrow { color: var(--rust); }
+  #death-screen .eyebrow::after { background: linear-gradient(90deg, var(--rust), transparent); }
+  #death-screen h1 { font-size: clamp(30px, 4.4vw, 46px); letter-spacing: 0.22em; color: #c8b8a0; }
 
   #fade {
     position: fixed; inset: 0; background: #000; z-index: 40; pointer-events: none;
@@ -388,30 +573,52 @@
     <div class="msg" id="loading-msg" data-i18n="loadingBuild">building Porto…</div>
   </div>
 
-  <div id="settings">
+  <div id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div id="settings-inner">
-      <h2 data-i18n="settingsTitle">Settings</h2>
+      <h2 id="settings-title" data-i18n="settingsTitle">Settings</h2>
+      <div class="sub" data-i18n="settingsSub">Everything here is saved on this machine.</div>
+      <div class="rule"></div>
+
+      <div class="setgroup" data-i18n="setGroupInput">Input</div>
       <div class="setrow">
         <label><span data-i18n="setSensitivity">Mouse sensitivity</span><span class="val" id="val-sens">1.00</span></label>
         <input type="range" id="set-sens" min="0.2" max="3" step="0.05" value="1">
       </div>
+
+      <div class="setgroup" data-i18n="setGroupPicture">Picture</div>
       <div class="setrow">
         <label><span data-i18n="setBrightness">Brightness</span><span class="val" id="val-bright">1.00</span></label>
         <input type="range" id="set-bright" min="0.6" max="1.8" step="0.05" value="1">
-      </div>
-      <div class="setrow">
-        <label><span data-i18n="setVolume">Volume</span><span class="val" id="val-vol">100%</span></label>
-        <input type="range" id="set-vol" min="0" max="1.5" step="0.05" value="1">
+        <div class="hint" data-i18n="setBrightnessHint">Raise this if the shadowed streets are hard to read.</div>
       </div>
       <div class="setrow">
         <label><span data-i18n="setQuality">Graphics quality</span></label>
         <div class="qbtns">
-          <div class="qbtn" data-q="low" data-i18n="qLow">Low</div>
-          <div class="qbtn" data-q="medium" data-i18n="qMedium">Medium</div>
-          <div class="qbtn" data-q="high" data-i18n="qHigh">High</div>
+          <button type="button" class="qbtn" data-q="low" data-i18n="qLow">Low</button>
+          <button type="button" class="qbtn" data-q="medium" data-i18n="qMedium">Medium</button>
+          <button type="button" class="qbtn" data-q="high" data-i18n="qHigh">High</button>
         </div>
+        <div class="hint" id="quality-hint"></div>
       </div>
-      <button class="btn" id="btn-settings-close" data-i18n="setClose">Close</button>
+
+      <div class="setgroup" data-i18n="setGroupSound">Sound</div>
+      <div class="setrow">
+        <label><span data-i18n="setVolume">Volume</span><span class="val" id="val-vol">100%</span></label>
+        <input type="range" id="set-vol" min="0" max="1.5" step="0.05" value="1">
+      </div>
+
+      <div class="setgroup" data-i18n="setGroupComfort">Comfort</div>
+      <div class="setrow">
+        <label class="switch" for="set-motion">
+          <span data-i18n="setReducedMotion">Reduced motion</span>
+          <input type="checkbox" id="set-motion"><span class="track"></span>
+        </label>
+        <div class="hint" data-i18n="setReducedMotionHint">Turns off head bob, camera shake and film grain.</div>
+      </div>
+
+      <div id="settings-actions">
+        <button class="btn" id="btn-settings-close" data-i18n="setClose">Close</button>
+      </div>
     </div>
   </div>
 
@@ -438,8 +645,9 @@
 
   <div id="title-screen" class="screen">
     <button id="btn-lang" class="lang-toggle">Português</button>
-    <div class="ornament">✦ ✦ ✦</div>
+    <div class="eyebrow"><span data-i18n="eyebrow">Porto &middot; year eight of the ash</span></div>
     <h1>Cinza</h1>
+    <div class="rule"></div>
     <div class="tagline" data-i18n="tagline">uma história do Porto</div>
     <div class="body-text" data-i18n="intro">
       Eight years since the spores came up the river and the bridges closed.
@@ -448,32 +656,49 @@
       and what he asks of you weighs more than the city:
       his daughter, and a notebook that could end the plague.
     </div>
-    <button class="btn" id="btn-continue" data-i18n="continueRun" style="display:none">Continue</button>
-    <button class="btn" id="btn-start" data-i18n="begin">Begin</button>
-    <button class="btn" id="btn-settings" data-i18n="settingsTitle">Settings</button>
-    <div class="controls-hint" id="controls-hint-title"></div>
-    <div id="loading-note" data-i18n="loadingNote">Aim for the head. Take them silently from behind. Runners are loud; walkers live longer.</div>
+    <div class="actions">
+      <button class="btn" id="btn-continue" data-i18n="continueRun" style="display:none">Continue</button>
+      <button class="btn" id="btn-start" data-i18n="begin">Begin</button>
+      <button class="btn ghost" id="btn-settings" data-i18n="settingsTitle">Settings</button>
+    </div>
+    <div class="keyline" id="keyline-essential"></div>
+    <button class="disclosure" id="btn-controls" aria-expanded="false" aria-controls="controls-panel">
+      <span class="chev">&rsaquo;</span><span data-i18n="allControls">All controls</span>
+    </button>
+    <div id="controls-panel"><div class="controls-hint" id="controls-hint-title"></div></div>
+    <div class="footnote" id="loading-note" data-i18n="loadingNote">Aim for the head. Take them silently from behind. Runners are loud; walkers live longer.</div>
   </div>
 
   <div id="pause-screen" class="screen hidden">
-    <h1 style="font-size:32px;letter-spacing:8px" data-i18n="paused">Paused</h1>
-    <div class="tagline" id="pause-obj"></div>
-    <button class="btn" id="btn-resume" data-i18n="resume">Resume</button>
-    <button class="btn" id="btn-settings-pause" data-i18n="settingsTitle">Settings</button>
+    <h1 data-i18n="paused">Paused</h1>
+    <div class="objective-card">
+      <span class="label" data-i18n="objectiveLabel">Objective</span>
+      <span id="pause-obj"></span>
+    </div>
+    <div class="actions">
+      <button class="btn" id="btn-resume" data-i18n="resume">Resume</button>
+      <button class="btn ghost" id="btn-settings-pause" data-i18n="settingsTitle">Settings</button>
+      <button class="btn ghost" id="btn-quit" data-i18n="quitToTitle">Quit to title</button>
+    </div>
     <div class="controls-hint" id="controls-hint-pause"></div>
   </div>
 
   <div id="death-screen" class="screen hidden">
+    <div class="eyebrow" style="justify-content:center" data-i18n="youDied">You died</div>
     <h1 data-i18n="deathTitle">a cinza leva-te</h1>
     <div class="tagline" id="death-sub">the ash takes you</div>
-    <button class="btn" id="btn-respawn" data-i18n="tryAgain">Try Again</button>
+    <div class="actions">
+      <button class="btn" id="btn-respawn" data-i18n="tryAgain">Try Again</button>
+    </div>
+    <div class="footnote" id="death-tip"></div>
   </div>
 
   <div id="end-screen" class="screen hidden">
-    <div class="ornament">✦ ✦ ✦</div>
-    <h1 style="font-size:36px;letter-spacing:10px" data-i18n="epilogue">Epílogo</h1>
-    <div class="body-text" id="end-text" style="text-align:left"></div>
-    <button class="btn" id="btn-restart" data-i18n="playAgain">Play Again</button>
+    <div class="eyebrow" style="justify-content:center" data-i18n="epilogue">Epílogo</div>
+    <h1 style="font-size:clamp(28px,3.6vw,40px)" data-i18n="theEnd">Fim</h1>
+    <div class="rule" style="max-width:220px;margin-left:auto;margin-right:auto"></div>
+    <div class="body-text" id="end-text" style="text-align:left;max-width:60ch"></div>
+    <div class="actions"><button class="btn" id="btn-restart" data-i18n="playAgain">Play Again</button></div>
   </div>
 
   <script type="module" src="/src/main.js"></script>

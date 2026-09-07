@@ -7,6 +7,7 @@ export const Settings = {
   brightness: 1.0,    // multiplier on tone-mapping exposure
   volume: 1.0,        // multiplier on the audio master gain
   quality: 'high',    // high | medium | low
+  reducedMotion: false, // no head bob, camera shake or film grain
 };
 
 const BASE_EXPOSURE = 1.18;

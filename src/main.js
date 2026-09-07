@@ -50,11 +50,30 @@ function applyStaticLang() {
     (m, k, label) => `<span class="pair"><b>${k}</b> ${label.trim()}</span>`);
   if (th) th.innerHTML = pairs(CONTROLS.title[Lang.cur]);
   if (ph) ph.innerHTML = pairs(CONTROLS.pause[Lang.cur]);
+  // the six a player needs to start; everything else is one keystroke away
+  const kl = $('keyline-essential');
+  if (kl) {
+    kl.innerHTML = ESSENTIALS.map(([k, label]) =>
+      `<span class="pair"><kbd>${k}</kbd>${tr(label)}</span>`).join('');
+  }
+  const dt = $('death-tip');
+  if (dt) dt.textContent = tr(UI_TEXT.deathTip);
   const lb = document.getElementById('btn-lang');
   if (lb) lb.textContent = tr(UI_TEXT.langLabel);
   const wr = document.getElementById('weapon-reload');
   if (wr) wr.textContent = '[R] ' + tr(UI_TEXT.reload);
 }
+
+// What a player actually needs before the first door. The full reference is behind the
+// disclosure on the title screen and printed in full on the pause screen.
+const ESSENTIALS = [
+  ['W A S D', { en: 'move', pt: 'mover' }],
+  ['Shift', { en: 'run', pt: 'correr' }],
+  ['C', { en: 'crouch', pt: 'agachar' }],
+  ['V', { en: 'listen', pt: 'escutar' }],
+  ['E', { en: 'interact', pt: 'interagir' }],
+  ['Esc', { en: 'pause', pt: 'pausa' }],
+];
 
 const $ = (id) => document.getElementById(id);
 
@@ -115,7 +134,10 @@ const story = new Story(scene, world, ui, audio, player, follower, weapons);
 
 // ---------------------------------------------------------------- settings
 loadSettings();
-const applyAll = () => applySettings({ renderer, composer, audio, world, bloomPass: bloom, smaaPass: smaa });
+const applyAll = () => {
+  applySettings({ renderer, composer, audio, world, bloomPass: bloom, smaaPass: smaa });
+  applyReducedMotion();
+};
 applyAll();
 player.sensitivity = () => Settings.sensitivity;
 
@@ -123,15 +145,27 @@ function syncSettingsUI() {
   $('set-sens').value = Settings.sensitivity;
   $('set-bright').value = Settings.brightness;
   $('set-vol').value = Settings.volume;
+  $('set-motion').checked = !!Settings.reducedMotion;
   $('val-sens').textContent = Number(Settings.sensitivity).toFixed(2);
   $('val-bright').textContent = Number(Settings.brightness).toFixed(2);
   $('val-vol').textContent = Math.round(Settings.volume * 100) + '%';
   document.querySelectorAll('.qbtn').forEach((b) => b.classList.toggle('on', b.dataset.q === Settings.quality));
+  // say what the preset actually does, rather than making the player guess from a word
+  const qh = $('quality-hint');
+  if (qh) qh.textContent = tr(UI_TEXT[`qHint${Settings.quality[0].toUpperCase()}${Settings.quality.slice(1)}`] || '');
+}
+
+// Reduced motion is a comfort setting, not a graphics preset: it stops the camera
+// moving on its own (bob, shake) and stills the grain.
+function applyReducedMotion() {
+  player.reducedMotion = !!Settings.reducedMotion;
+  grade.uniforms.uGrain.value = Settings.reducedMotion ? 0 : GRAIN_BASE;
 }
 function openSettings(on) {
   $('settings').style.display = on ? 'block' : 'none';
   settingsOpen = on;
   if (on) syncSettingsUI();
+  syncOverlay?.();
 }
 let settingsOpen = false;
 
@@ -142,6 +176,9 @@ document.querySelectorAll('.qbtn').forEach((b) => b.addEventListener('click', ()
   Settings.quality = b.dataset.q; applyAll(); syncSettingsUI(); saveSettings();
   grade.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
 }));
+$('set-motion').addEventListener('change', (e) => {
+  Settings.reducedMotion = e.target.checked; applyAll(); saveSettings();
+});
 $('btn-settings').addEventListener('click', (e) => { e.currentTarget.blur(); openSettings(true); });
 $('btn-settings-pause').addEventListener('click', (e) => { e.currentTarget.blur(); openSettings(true); });
 $('btn-settings-close').addEventListener('click', (e) => { e.currentTarget.blur(); openSettings(false); });
@@ -244,6 +281,7 @@ story.onStageChange = (n) => {
 };
 story.onGameEnd = (text) => {
   ended = true;
+  syncOverlay();
   audio.setHeartbeat(false);
   document.exitPointerLock?.();
   $('end-text').innerHTML = text;
@@ -473,10 +511,17 @@ function autosave() {
   if (saveGame({ story, player, weapons, ui })) ui.toast(UI_TEXT.saved, 1800);
 }
 
+// A full-screen overlay owns the frame — the HUD steps out of the way rather than
+// printing the objective bar and the kit strip through the middle of the menu.
+function syncOverlay() {
+  document.body.classList.toggle('overlay', paused || dead || ended || settingsOpen);
+}
+
 function setPaused(on) {
   paused = on;
   if (on && craftOpen) craftOpen = ui.toggleCraft(player, false);  // Esc/blur closes the kit too
   $('pause-screen').classList.toggle('hidden', !on);
+  syncOverlay();
   if (!on) tryLockPointer();
 }
 
@@ -535,11 +580,20 @@ $('btn-start').addEventListener('click', (e) => {
   }
 });
 
+$('btn-controls').addEventListener('click', (e) => {
+  const b = e.currentTarget;
+  const open = b.getAttribute('aria-expanded') !== 'true';
+  b.setAttribute('aria-expanded', String(open));
+  $('controls-panel').classList.toggle('open', open);
+});
+
 $('btn-resume').addEventListener('click', (e) => { e.currentTarget.blur(); setPaused(false); });
+$('btn-quit').addEventListener('click', () => window.location.reload());
 $('btn-restart').addEventListener('click', () => window.location.reload());
 $('btn-respawn').addEventListener('click', (e) => {
   e.currentTarget.blur();
   dead = false;
+  syncOverlay();
   $('death-screen').classList.add('hidden');
   story.respawn();
   for (const en of enemies) en.reset();
@@ -551,6 +605,7 @@ $('btn-respawn').addEventListener('click', (e) => {
 function onPlayerDeath() {
   if (dead) return;
   dead = true;
+  syncOverlay();
   weapons.aiming = false;
   // drop focus mode cleanly
   listening = false; player.focusing = false;
@@ -783,6 +838,7 @@ installTestHooks({
     setPaused(pause);
     $('death-screen').classList.toggle('hidden', !death);
     dead = death;
+    syncOverlay();
   },
   setEnemiesActive: (on) => { combatArmed = on; for (const e of enemies) e.setActive(on); },
   setTestMode: (on) => { testMode = on; if (on) document.exitPointerLock?.(); },
@@ -799,6 +855,7 @@ installTestHooks({
     player.reducedMotion = on;
     grade.uniforms.uGrain.value = on ? 0 : GRAIN_BASE;
   },
+  applyReducedMotion,
   hideDebugUi: () => setFpsShown(false),
 });
 }
