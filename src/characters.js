@@ -435,6 +435,9 @@ export class Enemy {
       this.dead = true;
       this.state = 'dead';
       this.deathT = 0;
+      // a body going down releases what was living in it
+      const at = this.group.position.clone(); at.y += 1.0;
+      this.world.burst?.(this.type === 'corvo' ? 'blood' : 'spore', at, null, 2.4);
       this.audio?.play(this.type === 'corvo' ? 'manDown' : 'infectedDown', this.group.position);
       return true;
     } else {

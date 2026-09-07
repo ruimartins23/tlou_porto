@@ -343,7 +343,7 @@ export class WeaponSystem {
         if (to.normalize().dot(fwd) > 0.3 || d < 1.2) {
           const k = e.takeHit(w.dmg, flat, { stun: 0.42, melee: true });
           const impact = e.group.position.clone(); impact.y += 1.05;
-          this.spawnImpact(impact, true);       // blood burst at the strike
+          this.spawnImpact(impact, true, null, e.type);   // spores off the infected, blood off a Corvo
           hit = true; killed = killed || k;
         }
       }
@@ -447,32 +447,25 @@ export class WeaponSystem {
       let dmg = w.dmg * (this.active === 'shotgun' ? (1 - Math.min(1, bestT / w.range) * 0.5) : 1);
       if (bestHead) dmg *= 2.7;                    // headshots: skill-rewarding, often lethal
       best.takeHit(dmg, dir.clone().setY(0).normalize(), { stun: bestHead ? 1.2 : 0.5 });
-      this.spawnImpact(origin.clone().addScaledVector(dir, bestT), true);
+      this.spawnImpact(origin.clone().addScaledVector(dir, bestT), true, dir.clone().negate(), best.type);
       this.onHit?.(bestHead, best.dead);
     } else if (wallHits.length > 0) {
-      this.spawnImpact(wallHits[0].point, false, wallHits[0].face?.normal);
+      this.spawnImpact(wallHits[0].point, false, wallHits[0].face?.normal || dir.clone().negate());
     }
   }
 
-  spawnImpact(pos, flesh, normal) {
-    // brief spark/dust puff
-    const spr = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: this.flashTex, color: flesh ? 0x8a1a12 : 0xb0a890,
-      blending: flesh ? THREE.NormalBlending : THREE.AdditiveBlending,
-      depthWrite: false, transparent: true, opacity: 0.85,
-    }));
-    spr.scale.set(flesh ? 0.5 : 0.35, flesh ? 0.5 : 0.35, 1);
-    spr.position.copy(pos);
-    this.scene.add(spr);
-    let life = 0;
-    const fade = () => {
-      life += 0.05;
-      spr.material.opacity = Math.max(0, 0.85 - life * 3);
-      spr.scale.multiplyScalar(1.08);
-      if (spr.material.opacity > 0) requestAnimationFrame(fade);
-      else this.scene.remove(spr);
-    };
-    requestAnimationFrame(fade);
+  // Impacts go through the world's pooled particle system. This used to allocate a
+  // Sprite and a material per hit and start its own requestAnimationFrame loop, so the
+  // puffs kept animating through hitstop and through the pause screen.
+  spawnImpact(pos, flesh, normal, type = null) {
+    const n = normal ? new THREE.Vector3(normal.x, normal.y, normal.z).normalize() : null;
+    if (flesh) {
+      // the infected are a fungus wearing a person: they release spores, not blood
+      this.world.burst(type === 'corvo' ? 'blood' : 'spore', pos, n, 1);
+    } else {
+      this.world.burst('dust', pos, n, 1);
+      this.world.burst('spark', pos, n, 0.6);
+    }
   }
 
   showFlash(w) {

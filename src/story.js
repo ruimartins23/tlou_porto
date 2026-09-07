@@ -617,6 +617,7 @@ export class Story {
         when: () => this.stage >= n.stage && !this.props[n.id].taken,
         action: () => {
           this.props[n.id].taken = true;
+          this.world.burst?.('pickup', this.props[n.id].anchor, null, 1);
           this.scene.remove(this.props[n.id].mesh, this.props[n.id].glow);
           this.notesFound++;
           this.audio.play('pickup');
@@ -793,6 +794,8 @@ export class Story {
       action: () => {
         const p = this.props[id];
         p.taken = true;
+        // motes draw inward as the item is taken, so a pickup is felt and not only heard
+        this.world.burst?.('pickup', p.anchor, null, 1);
         this.scene.remove(p.mesh, p.glow);
         this.audio.play('pickup');
         onTake();

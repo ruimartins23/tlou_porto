@@ -94,6 +94,7 @@ export class World {
     this.buildWater();
     this.buildBridge();
     this.buildAsh();
+    this.buildParticles();
   }
 
   // ------------------------------------------------------------- helpers
@@ -1108,6 +1109,150 @@ export class World {
     });
   }
 
+  // ------------------------------------------------------------- particles
+  // One pooled Points object for every burst in the game: impacts, spore release,
+  // blood, pickups. The previous impact effect allocated a Sprite and a material per
+  // hit and drove its own requestAnimationFrame loop, so particles kept animating
+  // through hitstop and through the pause screen. This is one draw call, no allocation
+  // after startup, and it advances on the simulation clock like everything else.
+  buildParticles(max = 320) {
+    const g = new THREE.BufferGeometry();
+    this.pMax = max;
+    this.pPos = new Float32Array(max * 3);
+    this.pCol = new Float32Array(max * 3);
+    this.pSize = new Float32Array(max);
+    this.pAlpha = new Float32Array(max);
+    this.pVel = new Float32Array(max * 3);
+    this.pLife = new Float32Array(max);
+    this.pMaxLife = new Float32Array(max);
+    this.pGrav = new Float32Array(max);
+    this.pDrag = new Float32Array(max);
+    this.pPeak = new Float32Array(max);
+    this.pNext = 0;
+    g.setAttribute('position', new THREE.BufferAttribute(this.pPos, 3));
+    g.setAttribute('aColor', new THREE.BufferAttribute(this.pCol, 3));
+    g.setAttribute('aSize', new THREE.BufferAttribute(this.pSize, 1));
+    g.setAttribute('aAlpha', new THREE.BufferAttribute(this.pAlpha, 1));
+    g.setDrawRange(0, max);
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);   // never frustum-cull
+    this.pMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, fog: true,
+      // fog:true makes three inject the fog chunks, but the fog uniforms have to be
+      // merged in by hand on a raw ShaderMaterial
+      uniforms: THREE.UniformsUtils.merge([
+        THREE.UniformsLib.fog,
+        { uScale: { value: 320 } },
+      ]),
+      vertexShader: `
+        attribute vec3 aColor; attribute float aSize; attribute float aAlpha;
+        varying vec3 vCol; varying float vA;
+        uniform float uScale;
+        #include <fog_pars_vertex>
+        void main() {
+          vCol = aColor; vA = aAlpha;
+          // three's fog chunk reads a variable named mvPosition, so it must be called that
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * uScale / max(0.001, -mvPosition.z);
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `
+        varying vec3 vCol; varying float vA;
+        #include <fog_pars_fragment>
+        void main() {
+          vec2 d = gl_PointCoord - 0.5;
+          float r = dot(d, d) * 4.0;
+          if (r > 1.0) discard;
+          // a hard disc reads as a sticker; this falls off fast enough to look like mist
+          float a = vA * pow(1.0 - r, 2.6);
+          gl_FragColor = vec4(vCol, a);
+          #include <fog_fragment>
+        }`,
+    });
+    this.particles = new THREE.Points(g, this.pMat);
+    this.particles.frustumCulled = false;
+    this.particles.userData.dynamic = true;
+    this.particles.renderOrder = 5;
+    this.scene.add(this.particles);
+  }
+
+  // What each kind of burst looks like and how it behaves once it is in the air.
+  static get BURSTS() {
+    return {
+      // stone and wood take a pale dust puff that hangs, plus a little grit that falls
+      dust:   { n: 12, col: [0.72, 0.68, 0.60], size: 0.10, spd: 2.6, life: 0.6, grav: 2.2, drag: 3.4, spread: 0.8, a: 0.5 },
+      // the infected are fungal — they release spores, not blood
+      spore:  { n: 14, col: [0.78, 0.72, 0.42], size: 0.085, spd: 1.5, life: 1.3, grav: -0.25, drag: 1.5, spread: 1.0, a: 0.42 },
+      blood:  { n: 9,  col: [0.34, 0.05, 0.04], size: 0.055, spd: 3.0, life: 0.5, grav: 7.0, drag: 1.2, spread: 0.55, a: 0.85 },
+      spark:  { n: 6,  col: [1.0, 0.74, 0.36], size: 0.035, spd: 5.0, life: 0.26, grav: 9.0, drag: 2.0, spread: 0.9, a: 0.9 },
+      // a pickup collapses inward as motes rather than bursting outward
+      pickup: { n: 14, col: [0.86, 0.74, 0.40], size: 0.05, spd: -1.5, life: 0.6, grav: -0.8, drag: 2.6, spread: 1.0, a: 0.8 },
+      ash:    { n: 16, col: [0.62, 0.60, 0.56], size: 0.11, spd: 1.1, life: 1.6, grav: 0.5, drag: 1.1, spread: 1.0, a: 0.4 },
+    };
+  }
+
+  // Emit a burst at a world position. `normal` biases the spray off a surface.
+  burst(kind, pos, normal = null, scale = 1) {
+    if (!this.particles) return;
+    const b = (this._bursts || (this._bursts = World.BURSTS))[kind];
+    if (!b) return;
+    const n = Math.max(1, Math.round(b.n * scale));
+    for (let i = 0; i < n; i++) {
+      const k = this.pNext = (this.pNext + 1) % this.pMax;   // ring buffer: oldest recycles
+      const j = k * 3;
+      // a pickup pulls inward, so its particles start out on a shell and travel back
+      const inward = b.spd < 0;
+      let dx = (Math.random() - 0.5) * 2, dy = (Math.random() - 0.5) * 2, dz = (Math.random() - 0.5) * 2;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      dx /= len; dy /= len; dz /= len;
+      if (normal) {
+        dx = dx * b.spread + normal.x; dy = dy * b.spread + normal.y; dz = dz * b.spread + normal.z;
+      }
+      const sp = Math.abs(b.spd) * (0.55 + Math.random() * 0.9);
+      this.pPos[j] = pos.x + (inward ? dx * 0.55 : 0);
+      this.pPos[j + 1] = pos.y + (inward ? dy * 0.55 : 0);
+      this.pPos[j + 2] = pos.z + (inward ? dz * 0.55 : 0);
+      this.pVel[j] = (inward ? -dx : dx) * sp;
+      this.pVel[j + 1] = (inward ? -dy : dy) * sp;
+      this.pVel[j + 2] = (inward ? -dz : dz) * sp;
+      const tint = 0.82 + Math.random() * 0.36;
+      this.pCol[j] = b.col[0] * tint; this.pCol[j + 1] = b.col[1] * tint; this.pCol[j + 2] = b.col[2] * tint;
+      this.pSize[k] = b.size * (0.7 + Math.random() * 0.7) * scale;
+      this.pAlpha[k] = this.pPeak[k] = (b.a ?? 0.7);
+      this.pMaxLife[k] = this.pLife[k] = b.life * (0.7 + Math.random() * 0.6);
+      this.pGrav[k] = b.grav; this.pDrag[k] = b.drag;
+    }
+    this.pDirty = true;
+  }
+
+  updateParticles(dt) {
+    if (!this.particles || dt <= 0) return;
+    let live = false;
+    for (let k = 0; k < this.pMax; k++) {
+      if (this.pLife[k] <= 0) continue;
+      live = true;
+      this.pLife[k] -= dt;
+      const j = k * 3;
+      if (this.pLife[k] <= 0) { this.pAlpha[k] = 0; continue; }
+      const d = Math.max(0, 1 - this.pDrag[k] * dt);
+      this.pVel[j] *= d; this.pVel[j + 2] *= d;
+      this.pVel[j + 1] = this.pVel[j + 1] * d - this.pGrav[k] * dt;
+      this.pPos[j] += this.pVel[j] * dt;
+      this.pPos[j + 1] += this.pVel[j + 1] * dt;
+      this.pPos[j + 2] += this.pVel[j + 2] * dt;
+      const t = this.pLife[k] / this.pMaxLife[k];
+      this.pAlpha[k] = this.pPeak[k] * t * t;   // fade out, never fade in from nothing
+    }
+    if (live || this.pDirty) {
+      const g = this.particles.geometry;
+      g.attributes.position.needsUpdate = true;
+      g.attributes.aColor.needsUpdate = true;
+      g.attributes.aSize.needsUpdate = true;
+      g.attributes.aAlpha.needsUpdate = true;
+      this.pDirty = false;
+    }
+  }
+
   // ------------------------------------------------------------- static bake
   // The city is ~2600 individually-added meshes. Almost every one is its own draw call,
   // which is what actually costs frames here — the triangle count is tiny by comparison.
@@ -1176,6 +1321,7 @@ export class World {
 
   update(t, dt) {
     for (const a of this.animated) a.update(t, dt);
+    this.updateParticles(dt);
     if (this.skyMat) this.skyMat.uniforms.uTime.value = t;   // clouds drift
   }
 }

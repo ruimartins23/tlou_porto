@@ -195,6 +195,36 @@ check('a hit stops time for a beat', feel.free > 0.1 && feel.stopped < feel.free
 check('a hit shakes the camera', feel.roll > 0.0005 && feel.traumaAfter > 0,
   `roll ${feel.roll} rad, trauma ${feel.traumaAfter}`);
 check('camera trauma decays', feel.decayed === 0, `trauma after 0.9s: ${feel.decayed}`);
+// particles are pooled and event-driven; assert the events actually reach the pool
+const vfx = await page.evaluate(async () => {
+  const g = window.__game, w = g.world;
+  // this block stands still for four seconds beside the enemy it just shot; leave them
+  // armed and the player dies, the simulation stops, and every later check reads wrong
+  g.enemies.forEach((e) => e.setActive(false));
+  g.player.health = g.player.maxHealth;
+  const live = () => { let n = 0; for (let i = 0; i < w.pMax; i++) if (w.pLife[i] > 0) n++; return n; };
+  // let anything already in the air expire
+  const t0 = performance.now();
+  while (performance.now() - t0 < 1800) await new Promise((r) => requestAnimationFrame(r));
+  const idle = live();
+  const target = g.enemies.find((e) => !e.dead);
+  const at = target.group.position.clone(); at.y += 1;
+  g.weapons.spawnImpact(at, true, null, target.type);
+  await new Promise((r) => requestAnimationFrame(r));
+  const afterHit = live();
+  g.world.burst('dust', at, null, 1);
+  await new Promise((r) => requestAnimationFrame(r));
+  const afterDust = live();
+  // and they must expire rather than accumulate
+  const t1 = performance.now();
+  while (performance.now() - t1 < 2200) await new Promise((r) => requestAnimationFrame(r));
+  return { idle, afterHit, afterDust, settled: live(), pool: w.pMax };
+});
+check('a hit emits particles', vfx.afterHit > vfx.idle,
+  `${vfx.idle} live -> ${vfx.afterHit} after an impact (pool ${vfx.pool})`);
+check('particles expire rather than accumulate', vfx.settled === 0,
+  `${vfx.settled} still alive 2.2s later`);
+
 check('enemies punch on contact and recover', feel.punchSet === 1 && feel.punchScale > 1.01 && feel.punchRest === 1,
   `scale ${feel.punchScale} on impact, back to ${feel.punchRest}`);
 
