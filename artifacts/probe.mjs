@@ -20,7 +20,9 @@ const afterFile = get('after-file', null);
 const after = afterFile ? fs.readFileSync(afterFile, 'utf8') : get('after', null);
 const wait = Number(get('wait', '0'));
 
-const browser = await chromium.launch();
+// channel:'chromium' — the default headless shell ships no GPU backend and silently
+// falls back to SwiftShader, which makes every frame-time number meaningless.
+const browser = await chromium.launch({ channel: 'chromium' });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));

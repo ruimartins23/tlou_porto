@@ -609,7 +609,11 @@ export class Story {
     return notes.map((n) => {
       this.makeProp(n.id, n.pos, this.noteMesh());
       return {
-        id: n.id, pos: n.pos, radius: 2.2, prompt: tx('Read the writing', 'Ler o escrito'),
+        // makeProp may slide a buried note into the open — read the corrected anchor,
+        // not the authored one, or the mesh comes out of the wall and the prompt radius
+        // stays inside it.
+        id: n.id, pos: this.props[n.id].anchor, radius: 2.2,
+        prompt: tx('Read the writing', 'Ler o escrito'),
         when: () => this.stage >= n.stage && !this.props[n.id].taken,
         action: () => {
           this.props[n.id].taken = true;
@@ -762,6 +766,12 @@ export class Story {
       pos = pos.clone().set(out.x, pos.y, out.z);
       const gh = this.world.groundAt(out.x, out.z, pos.y + 3);
       if (gh !== null && Math.abs(gh + 0.15 - pos.y) < 3) pos.y = gh + 0.15;
+    }
+    // Clearing the prop's own height is not enough: the prompt needs the player to stand
+    // within its radius, and the player is 1.7m tall. Anchor to somewhere they fit.
+    const stand = this.world.nearestStandable(pos.x, pos.y - 0.15, pos.z);
+    if (stand && stand.moved > 0) {
+      pos = pos.clone().set(stand.x, stand.y + 0.15, stand.z);
     }
     mesh.position.copy(pos);
     mesh.castShadow = true;

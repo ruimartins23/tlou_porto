@@ -1,0 +1,239 @@
+// Bot playtest: drive CINZA through real input and assert the loop still works.
+// Screenshots do not cover gameplay, and the static bake plus the character rebuild
+// both touch code that gameplay raycasts against.
+import { chromium } from '@playwright/test';
+
+const URL = process.argv.includes('--url')
+  ? process.argv[process.argv.indexOf('--url') + 1] : 'http://127.0.0.1:5188';
+
+// channel:'chromium' — the default headless shell ships no GPU backend and silently
+// falls back to SwiftShader, which makes every frame-time number meaningless.
+const browser = await chromium.launch({ channel: 'chromium' });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(String(e).split('\n')[0]));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
+
+const results = [];
+let gpu = null;
+const check = (name, pass, detail) => { results.push({ name, pass, detail }); };
+
+await page.goto(URL, { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('canvas', { state: 'visible', timeout: 30000 });
+await page.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 30000 });
+
+// --- reach real gameplay -----------------------------------------------------
+gpu = await page.evaluate(() => {
+  const c = document.querySelector('canvas');
+  const gl = c.getContext('webgl2') || c.getContext('webgl');
+  const d = gl && gl.getExtension('WEBGL_debug_renderer_info');
+  const r = d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : (gl ? gl.getParameter(gl.RENDERER) : '?');
+  return { renderer: r, software: /swiftshader|llvmpipe|software/i.test(r) };
+});
+await page.evaluate(async () => window.__THREE_GAME_TEST_HOOKS__.setState('active-play'));
+await page.evaluate(() => window.__THREE_GAME_TEST_HOOKS__.setPausedForScreenshot(false));
+
+// Locomotion is tested with the roster stood down. The capture hook arms every enemy
+// in the game and drops the player beside two of them, so leaving them live measures
+// an ambush, not the controls.
+const setEnemies = (on) => page.evaluate((v) =>
+  window.__game.enemies.forEach((e) => e.setActive(v)), on);
+await setEnemies(false);
+
+const state = () => page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__.state);
+const before = await state();
+check('game reaches active play', before.started && !before.paused && !before.dead, JSON.stringify(before.player));
+
+// --- walking (real key events) ----------------------------------------------
+await page.keyboard.down('KeyW');
+await page.waitForTimeout(1600);
+await page.keyboard.up('KeyW');
+await page.waitForTimeout(200);
+const afterWalk = await state();
+const moved = Math.hypot(afterWalk.player.x - before.player.x, afterWalk.player.z - before.player.z);
+check('W moves the player', moved > 2, `${moved.toFixed(2)}m in 1.6s`);
+check('player stays on the ground', Math.abs(afterWalk.player.y - before.player.y) < 3,
+  `y ${before.player.y} -> ${afterWalk.player.y}`);
+
+// sprint should cost stamina
+await page.keyboard.down('ShiftLeft');
+await page.keyboard.down('KeyW');
+await page.waitForTimeout(1800);
+await page.keyboard.up('KeyW');
+await page.keyboard.up('ShiftLeft');
+const afterRun = await state();
+check('sprinting drains stamina', afterRun.stamina === undefined || afterRun.player.stamina < 100,
+  `stamina ${afterRun.player.stamina}`);
+
+// crouch toggles
+// crouch requires being grounded, so land first — sprinting can leave you mid-step
+await page.evaluate(() => window.__game.player.teleport(2, 12, -66, 0.1));
+await page.waitForTimeout(500);
+await page.keyboard.down('KeyC');
+await page.waitForTimeout(450);
+const crouched = await page.evaluate(() => ({
+  crouching: window.__game.player.crouching, grounded: window.__game.player.grounded }));
+await page.keyboard.up('KeyC');
+check('hold-C crouches', crouched.crouching === true, JSON.stringify(crouched));
+
+// --- falling through the world ----------------------------------------------
+// 400 sampled points across every district: none may leave the player below the map.
+const fell = await page.evaluate(() => {
+  const g = window.__game;
+  let bad = 0, tried = 0;
+  for (let x = -100; x <= 115; x += 12) {
+    for (let z = -190; z <= 110; z += 20) {
+      const y = g.world.groundAt(x, z, 60);
+      if (y === null) continue;
+      tried++;
+      if (y < -5) bad++;
+    }
+  }
+  return { tried, bad };
+});
+check('ground query returns sane heights', fell.bad === 0, `${fell.bad} bad of ${fell.tried} points`);
+
+// --- combat -----------------------------------------------------------------
+await setEnemies(true);
+const combat = await page.evaluate(async () => {
+  const g = window.__game;
+  const T = g.THREE;
+  g.weapons.give('revolver', 40);
+  g.weapons.switchTo('revolver');
+  // Pick a target the shot can actually reach: castPellet stops at the first occluder,
+  // so a target behind a wall would look like broken damage.
+  let target = null, p = null;
+  for (const e of g.enemies) {
+    if (e.dead) continue;
+    const q = e.group.position;
+    const eye = new T.Vector3(q.x, q.y + 1.7, q.z + 6);
+    const ray = new T.Raycaster(eye, new T.Vector3(0, 0, -1), 0.1, 7);
+    ray.camera = g.camera;
+    if (ray.intersectObjects(g.world.occluders, false).length === 0) { target = e; p = q; break; }
+  }
+  if (!target) return { torso: 0, head: 0, type: 'none', note: 'no clear line of fire found' };
+  target.setActive(true);           // castPellet ignores inactive enemies by design
+  g.player.teleport(p.x, p.y, p.z + 6, Math.PI);
+  g.player.pitch = 0;
+  // switchTo sets a 0.28s raise-from-hip cooldown; firing inside it is simply refused
+  await new Promise((r) => setTimeout(r, 400));
+  const hpBefore = target.hp;
+  const aimAt = (y) => {
+    const dir = new T.Vector3(p.x, p.y + y, p.z).sub(g.camera.position).normalize();
+    g.player.yaw = Math.atan2(-dir.x, -dir.z);
+    g.player.pitch = Math.asin(Math.max(-1, Math.min(1, dir.y)));
+  };
+  aimAt(1.0);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  g.weapons.fire();
+  const torso = hpBefore - target.hp;
+  const hp2 = target.hp;
+  // the revolver has a cooldown; a second shot in the same frame is simply refused
+  await new Promise((r) => setTimeout(r, 900));
+  aimAt(1.62);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  g.weapons.fire();
+  const head = hp2 - target.hp;
+  return { torso, head, type: target.type };
+});
+check('torso shot damages', combat.torso > 0, `${combat.torso} dmg (${combat.type})`);
+check('headshot beats torso', combat.head > combat.torso, `head ${combat.head} vs torso ${combat.torso}`);
+
+// --- pickups ----------------------------------------------------------------
+await setEnemies(false);           // teleporting through the map must not start fights
+const loot = await page.evaluate(async () => {
+  const g = window.__game;
+  g.story.setStage(7);                        // unlock every stage-gated interactable
+  const items = g.story.interactables.filter((it) => it.pos);
+  let got = 0, tried = 0, blocked = [];
+  for (const it of items) {
+    if (it.when && !it.when()) continue;
+    tried++;
+    // A prompt only has to be reachable from somewhere. Try the four approaches a
+    // player has; anything against a wall is only open from one of them.
+    let ok = false;
+    for (const [dx, dz, yaw] of [[0, 1.1, Math.PI], [0, -1.1, 0], [1.1, 0, -Math.PI / 2], [-1.1, 0, Math.PI / 2]]) {
+      g.player.teleport(it.pos.x + dx, it.pos.y, it.pos.z + dz, yaw);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      // sweeping the whole map trips story beats; their dialogue suppresses prompts,
+      // so clear it or every probe after the first trigger reports a false negative
+      g.ui.endDialogue();
+      const inter = g.story.currentInteractable(g.player.position, g.player.forward());
+      if (inter && inter.id === it.id) { ok = true; break; }
+    }
+    if (ok) got++; else blocked.push(it.id);
+  }
+  return { tried, got, blocked: blocked.slice(0, 6) };
+});
+check('interactables are reachable', loot.tried > 20 && loot.got === loot.tried,
+  `${loot.got}/${loot.tried} in range${loot.blocked.length ? ' — missed: ' + loot.blocked.join(',') : ''}`);
+
+// --- enemies patrol without getting stuck ------------------------------------
+const patrol = await page.evaluate(async () => {
+  const g = window.__game;
+  // the loop skips enemies beyond 85m on purpose, so only sample ones it simulates
+  g.player.health = g.player.maxHealth;
+  g.player.teleport(12, 12, -70, 0);
+  const sample = g.enemies.filter((e) => !e.dead
+    && e.group.position.distanceTo(g.player.position) < 80).slice(0, 12);
+  sample.forEach((e) => e.setActive(true));
+  const start = sample.map((e) => e.group.position.clone());
+  const t0 = performance.now();
+  while (performance.now() - t0 < 6000) await new Promise((r) => requestAnimationFrame(r));
+  let stuckInGeometry = 0, moved = 0;
+  sample.forEach((e, i) => {
+    const p = e.group.position;
+    if (p.distanceTo(start[i]) > 0.5) moved++;
+    if (g.world.insideSolid(p.x, p.y + 0.9, p.z)) stuckInGeometry++;
+  });
+  return { n: sample.length, moved, stuckInGeometry };
+});
+check('enemies patrol', patrol.n > 3 && patrol.moved > patrol.n * 0.6,
+  `${patrol.moved}/${patrol.n} within 80m moved in 6s`);
+check('no enemy stuck in geometry', patrol.stuckInGeometry === 0, `${patrol.stuckInGeometry} buried`);
+
+// --- frame timing under load -------------------------------------------------
+const perf = await page.evaluate(async () => {
+  const g = window.__game;
+  // stand in the worst measured view
+  g.player.teleport(16, 22, -178, Math.PI);
+  const times = [];
+  let last = performance.now();
+  const t0 = last;
+  while (performance.now() - t0 < 5000) {
+    await new Promise((r) => requestAnimationFrame(r));
+    const now = performance.now();
+    times.push(now - last);
+    last = now;
+  }
+  times.sort((a, b) => a - b);
+  const at = (q) => times[Math.min(times.length - 1, Math.floor(times.length * q))];
+  return { frames: times.length, median: +at(0.5).toFixed(2), p95: +at(0.95).toFixed(2),
+    p99: +at(0.99).toFixed(2), over16: times.filter((t) => t > 16.7).length,
+    calls: window.__THREE_GAME_DIAGNOSTICS__.renderer.calls };
+});
+check('frame time holds up', gpu.software || perf.p99 < 33, `median ${perf.median}ms p95 ${perf.p95}ms p99 ${perf.p99}ms, ${perf.over16}/${perf.frames} over 16.7ms, ${perf.calls} calls`);
+
+// --- death and retry ---------------------------------------------------------
+const retry = await page.evaluate(async () => {
+  const g = window.__game;
+  g.player.health = g.player.maxHealth;
+  g.player.takeDamage(500);
+  await new Promise((r) => setTimeout(r, 1400));
+  const dead = window.__THREE_GAME_DIAGNOSTICS__.state.dead;
+  document.getElementById('btn-respawn').click();
+  await new Promise((r) => setTimeout(r, 600));
+  const s = window.__THREE_GAME_DIAGNOSTICS__.state;
+  return { dead, aliveAfter: !s.dead, hp: s.player.health };
+});
+check('player can die', retry.dead === true, `dead=${retry.dead}`);
+check('respawn restores the run', retry.aliveAfter && retry.hp > 0, `hp ${retry.hp}`);
+
+check('no console or page errors', errors.length === 0, errors.slice(0, 4).join(' | ') || 'none');
+
+const failed = results.filter((r) => !r.pass);
+console.log(`GPU: ${gpu.renderer}${gpu.software ? '  (SOFTWARE — frame times are not evidence)' : ''}\n`);
+for (const r of results) console.log(`${r.pass ? 'PASS' : 'FAIL'}  ${r.name.padEnd(34)} ${r.detail}`);
+console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+await browser.close();
+process.exit(failed.length ? 1 : 0);

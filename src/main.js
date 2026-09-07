@@ -105,7 +105,8 @@ buildDistricts(world);
 // was never the problem. Originals stay in the graph (hidden) so ground and line-of-sight
 // raycasts, which hold direct mesh references, keep working.
 // ?nobake disables the merge so a run can be A/B'd against the unmerged scene
-const bakeStats = new URLSearchParams(location.search).has('nobake') ? null : world.bakeStatic();
+const _q = new URLSearchParams(location.search);
+const bakeStats = _q.has('nobake') ? null : world.bakeStatic({ cell: +(_q.get('cell') || 56) });
 const ui = new UI(audio);
 const player = new Player(camera, world, audio);
 const follower = new Follower(scene, world);
@@ -576,6 +577,7 @@ let simT = 0;
 
 function frame() {
   requestAnimationFrame(frame);
+  const cpu0 = performance.now();
   // one frame = several renderer.render calls (shadow map, scene, post quads). Let the
   // counters accumulate across all of them and reset once, so the diagnostics report
   // the real per-frame cost instead of whatever the last fullscreen quad happened to be.
@@ -682,6 +684,11 @@ function frame() {
 
   grade.uniforms.uTime.value = t;
   composer.render();
+  // Work actually done this frame. Frame *delta* is pinned to the display refresh, so
+  // it looks identical at 60fps whether there is 2ms of headroom or none; this is the
+  // number that says how close the game is to missing a frame.
+  cpuTimes.push(performance.now() - cpu0);
+  if (cpuTimes.length > 180) cpuTimes.shift();
 
   // rolling FPS + worst-frame tracking (the counter reports both — an average alone
   // hides the stutter that actually gets noticed)
@@ -719,6 +726,7 @@ try { renderer.compile(scene, camera); } catch (e) { /* non-fatal */ }
 
 let fpsFrames = 0, fpsLast = performance.now(), fpsValue = 0, fpsShown = false;
 const frameTimes = [];
+const cpuTimes = [];
 
 // FPS counter toggle (P) — remembered between sessions
 function setFpsShown(on) {
@@ -729,7 +737,13 @@ function setFpsShown(on) {
 try { if (localStorage.getItem('cinza.fps') === '1') setFpsShown(true); } catch (e) { /* ignore */ }
 frame();
 
-// Debug/testing hooks
+// Debug/testing hooks. Present in dev, and in a production build only when the URL asks
+// for them (?qa), so release verification can drive the real built artifact while the
+// player-facing build exposes no console shortcuts.
+const QA_HOOKS = import.meta.env.DEV || new URLSearchParams(location.search).has('qa');
+if (QA_HOOKS) installQaHooks();
+
+function installQaHooks() {
 window.__settings = Settings;
 window.__game = { THREE, player, story, world, enemies, follower, weapons, ui, camera, scene, audio, grade, renderer, composer, getFps: () => fpsValue };
 
@@ -747,6 +761,9 @@ installDiagnostics({
     enemies: { total: enemies.length, alive: enemies.filter((e) => !e.dead).length,
       active: enemies.filter((e) => e.active && !e.dead).length },
     fps: fpsValue,
+    cpuMs: (() => { const a = [...cpuTimes].sort((x, y) => x - y);
+      return a.length ? { median: +a[a.length >> 1].toFixed(2),
+        p95: +a[Math.floor(a.length * 0.95)].toFixed(2) } : null; })(),
     quality: Settings.quality,
     bake: bakeStats,
   }),
@@ -782,3 +799,4 @@ installTestHooks({
   },
   hideDebugUi: () => setFpsShown(false),
 });
+}

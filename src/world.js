@@ -313,6 +313,29 @@ export class World {
   }
 
   // pick a spot in the rect that is clear of geometry and actually has floor under it
+  // Can a player actually stand here? Solids are tested at body height, not at a prop's
+  // own height — a note can sit in a gap under a beam that the player's chest cannot
+  // enter, which leaves it visible, glowing, and impossible to pick up.
+  standable(x, z, groundY) {
+    return !this.insideSolid(x, groundY + 0.9, z) && !this.insideSolid(x, groundY + 1.6, z);
+  }
+
+  // Nearest spot the player can stand, searched outward in rings. Returns null when
+  // nothing within maxR works, so the caller can decide rather than silently accept it.
+  nearestStandable(x, y, z, maxR = 3.2) {
+    if (this.standable(x, z, y)) return { x, y, z, moved: 0 };
+    for (let r = 0.45; r <= maxR; r += 0.35) {
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2 + r;        // rotate each ring so samples stagger
+        const nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r;
+        const gh = this.groundAt(nx, nz, y + 3);
+        if (gh === null || Math.abs(gh - y) > 2.2) continue;
+        if (this.standable(nx, nz, gh)) return { x: nx, y: gh, z: nz, moved: r };
+      }
+    }
+    return null;
+  }
+
   freeSpot(x1, x2, z1, z2, y, tries = 12) {
     for (let i = 0; i < tries; i++) {
       const x = x1 + rand() * (x2 - x1), z = z1 + rand() * (z2 - z1);
