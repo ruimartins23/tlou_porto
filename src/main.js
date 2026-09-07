@@ -492,8 +492,17 @@ document.addEventListener('mouseup', (e) => {
 });
 document.addEventListener('contextmenu', (e) => { if (started) e.preventDefault(); });
 
-// hit feedback: crosshair pip on a hit, red + heavier on a headshot
-weapons.onHit = (headshot, killed) => ui.hitMarker(headshot, killed);
+// Hit feedback: crosshair pip, plus a beat of hitstop. Freezing the simulation for a
+// few frames on contact is what makes a hit land — without it a kill is bookkeeping.
+// Scaled so the strongest event is unmistakable and a body shot stays subtle.
+player.onDeath = () => onPlayerDeath();
+
+let hitstopT = 0;
+const hitstop = (sec) => { hitstopT = Math.max(hitstopT, Settings.reducedMotion ? sec * 0.4 : sec); };
+weapons.onHit = (headshot, killed) => {
+  ui.hitMarker(headshot, killed);
+  hitstop(headshot ? 0.085 : (killed ? 0.065 : 0.03));
+};
 
 document.addEventListener('wheel', (e) => {
   if (!started || ended || paused || dead || ui.dialogueActive) return;
@@ -605,7 +614,7 @@ $('btn-respawn').addEventListener('click', (e) => {
 });
 
 function onPlayerDeath() {
-  if (dead) return;
+  if (dead || !started || ended) return;
   dead = true;
   syncOverlay();
   weapons.aiming = false;
@@ -639,8 +648,11 @@ function frame() {
   // counters accumulate across all of them and reset once, so the diagnostics report
   // the real per-frame cost instead of whatever the last fullscreen quad happened to be.
   renderer.info.reset();
-  const dt = frozen ? 0 : Math.min(clock.getDelta(), 0.05);
+  let dt = frozen ? 0 : Math.min(clock.getDelta(), 0.05);
   if (frozen) clock.getDelta();           // keep the clock from banking a huge delta
+  // Hitstop scales the simulation only; the frame keeps rendering and the timer runs
+  // on real time, or the freeze would extend itself.
+  if (hitstopT > 0) { hitstopT = Math.max(0, hitstopT - dt); dt *= 0.14; }
   simT += dt;
   const t = simT;
 
@@ -828,6 +840,8 @@ installDiagnostics({
     enemies: { total: enemies.length, alive: enemies.filter((e) => !e.dead).length,
       active: enemies.filter((e) => e.active && !e.dead).length },
     fps: fpsValue,
+    simT: +simT.toFixed(3),
+    hitstop: +hitstopT.toFixed(3),
     cpuMs: (() => { const a = [...cpuTimes].sort((x, y) => x - y);
       return a.length ? { median: +a[a.length >> 1].toFixed(2),
         p95: +a[Math.floor(a.length * 0.95)].toFixed(2) } : null; })(),

@@ -131,14 +131,20 @@ export class Player {
   addComponent(kind, n = 1) { this.components[kind] = (this.components[kind] || 0) + n; }
 
   // a jolt to the camera — call on impacts, damage, nearby blasts
-  shake(mag) { this.shakeMag = Math.min(0.32, this.shakeMag + mag); }
+  // Trauma, not amplitude. Shake is trauma squared, so small events barely register
+  // while heavy ones snap — and the cap means three hits at once cannot fling the view.
+  shake(mag) { this.trauma = Math.min(1, (this.trauma || 0) + mag * 3.1); }
 
+  // Damage owns the death signal. It used to be the caller's job, so the only path that
+  // could actually kill you was an enemy's melee callback — any other source (fire, a
+  // fall, bleed-out) would have left you alive on zero health.
   takeDamage(dmg) {
     if (this.health <= 0) return;
     this.health -= dmg;
     this.hurtT = 0.5;
     this.shake(0.14);
     this.audio?.play('hurt');
+    if (this.health <= 0) this.onDeath?.();
   }
 
   throwBrick(scene) {
@@ -423,11 +429,15 @@ export class Player {
     }
     const hurt = this.hurtT > 0 ? Math.sin(this.hurtT * 60) * 0.02 * this.hurtT : 0;
     this._shakeOsc += dt * 46;
-    this.shakeMag = Math.max(0, this.shakeMag - dt * 1.5);
+    this.trauma = Math.max(0, (this.trauma || 0) - dt * 1.7);
+    const sh = this.trauma * this.trauma;
+    this.shakeMag = sh * 0.24;                       // exposed for anything reading it
     let shx = hurt + Math.sin(this._shakeOsc) * this.shakeMag;
     let shy = Math.cos(this._shakeOsc * 1.27) * this.shakeMag;
+    // a little roll as well — pure translation reads as a rattle, not as impact
+    this.camera.rotation.z = sh * 0.05 * Math.sin(this._shakeOsc * 0.83);
     // reduced motion (accessibility, and stable screenshot baselines): no bob, no shake
-    if (this.reducedMotion) { bob = 0; shx = 0; shy = 0; }
+    if (this.reducedMotion) { bob = 0; shx = 0; shy = 0; this.camera.rotation.z = 0; }
     const crouchDip = this.crouchBlend * 0.52;
     this.camera.position.set(this.position.x + shx, this.position.y + bob - crouchDip + shy, this.position.z);
 

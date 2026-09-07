@@ -428,6 +428,7 @@ export class Enemy {
     this.stunT = Math.max(this.stunT, stun);
     this.group.position.addScaledVector(fromDir, melee ? 0.32 : (silent ? 0.12 : 0.45));
     this.flinchT = 0.18;          // visible recoil (read in update)
+    this.hitPunch = 1;            // squash on contact — impact you can see, not just hear
     this.releaseCover?.();
     if (!silent) this.audio?.play(melee ? 'meleeHit' : 'hitFlesh', this.group.position);
     if (this.hp <= 0) {
@@ -472,6 +473,21 @@ export class Enemy {
     if (!this.active) return;
     const p = this.group.position;
     const sx = p.x, sz = p.z; // frame start — for footstep cadence
+
+    // Contact punch: a quick squash and recover on the frame a hit lands. It runs ahead
+    // of the dead/stun returns on purpose — a hit staggers an enemy, and if the feedback
+    // waited for that stagger to finish the impact would land a third of a second late.
+    if (this.hitPunch > 0) {
+      this.hitPunch = Math.max(0, this.hitPunch - dt * 7);
+      const k = this.hitPunch * this.hitPunch;
+      this.group.scale.x = 1 + k * 0.17;
+      this.group.scale.z = 1 + k * 0.17;
+      this.group.scale.y = (1 - this.crouch * 0.32) * (1 - k * 0.14);
+    } else if (this.group.scale.x !== 1) {
+      this.group.scale.x = 1;
+      this.group.scale.z = 1;
+      this.group.scale.y = 1 - this.crouch * 0.32;
+    }
 
     if (this.dead) {
       this.deathT += dt;

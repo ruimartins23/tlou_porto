@@ -139,6 +139,65 @@ const combat = await page.evaluate(async () => {
 check('torso shot damages', combat.torso > 0, `${combat.torso} dmg (${combat.type})`);
 check('headshot beats torso', combat.head > combat.torso, `head ${combat.head} vs torso ${combat.torso}`);
 
+// --- impact feel -------------------------------------------------------------
+// Hitstop and camera trauma are invisible in a screenshot, so assert them directly:
+// a hit must both slow the simulation for a beat and disturb the camera.
+const feel = await page.evaluate(async () => {
+  const g = window.__game;
+  const D = () => window.__THREE_GAME_DIAGNOSTICS__.state;
+  // The loop skips enemies past 85m, so stand next to the one being tested or its
+  // update never runs and the punch looks broken when it is only out of range.
+  const target = g.enemies.find((e) => !e.dead);
+  target.setActive(true);
+  const tp = target.group.position;
+  g.player.teleport(tp.x, tp.y, tp.z + 4, Math.PI);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  // Hitstop scales the simulation clock, so measure that directly rather than watching
+  // some other entity that may not even be inside the simulation radius.
+  const settle = async () => {
+    while (window.__THREE_GAME_DIAGNOSTICS__.state.hitstop > 0) {
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+  };
+  const advance = async (hit) => {
+    await settle();                 // an earlier shot must not slow the free baseline
+    if (hit) g.weapons.onHit(true, false);
+    const s0 = D().simT;
+    const t0 = performance.now();
+    while (performance.now() - t0 < 200) await new Promise((r) => requestAnimationFrame(r));
+    return +(D().simT - s0).toFixed(3);
+  };
+  const free = await advance(false);
+  const stopped = await advance(true);
+  // trauma
+  const restRoll = g.camera.rotation.z;
+  g.player.trauma = 0;
+  g.player.shake(0.17);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const roll = Math.abs(g.camera.rotation.z - restRoll);
+  const traumaAfter = g.player.trauma;
+  await new Promise((r) => setTimeout(r, 900));
+  const decayed = g.player.trauma;
+  // the contact punch decays in about 0.14s, so it has to be read on the next frame
+  target.hitPunch = 0;
+  target.takeHit(1, new g.THREE.Vector3(0, 0, 1), {});
+  const punchSet = target.hitPunch;
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const punchScale = target.group.scale.x;
+  await new Promise((r) => setTimeout(r, 400));
+  const punchRest = target.group.scale.x;
+  return { free, stopped, roll: +roll.toFixed(4), traumaAfter: +traumaAfter.toFixed(3),
+    decayed: +decayed.toFixed(3), punchSet, punchScale: +punchScale.toFixed(3),
+    punchRest: +punchRest.toFixed(3) };
+});
+check('a hit stops time for a beat', feel.free > 0.1 && feel.stopped < feel.free * 0.9,
+  `sim advanced ${feel.stopped}s during a hit vs ${feel.free}s free (200ms wall clock)`);
+check('a hit shakes the camera', feel.roll > 0.0005 && feel.traumaAfter > 0,
+  `roll ${feel.roll} rad, trauma ${feel.traumaAfter}`);
+check('camera trauma decays', feel.decayed === 0, `trauma after 0.9s: ${feel.decayed}`);
+check('enemies punch on contact and recover', feel.punchSet === 1 && feel.punchScale > 1.01 && feel.punchRest === 1,
+  `scale ${feel.punchScale} on impact, back to ${feel.punchRest}`);
+
 // --- pickups ----------------------------------------------------------------
 await setEnemies(false);           // teleporting through the map must not start fights
 const loot = await page.evaluate(async () => {

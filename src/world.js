@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  mossyCobbleTexture, cobbleBumpTexture, graniteTexture, graniteBumpTexture, roofTexture,
+  mossyCobbleTexture, cobbleBumpTexture, graniteTexture, graniteBumpTexture, roofTexture, withSeed,
   woodTexture, stoneFloorTexture, azulejoMuralTexture, ivyTexture,
   azulejoTexture, grassBladeTexture, metalTexture, rand, resetSeed
 } from './textures.js';
@@ -60,7 +60,10 @@ export class World {
 
     const cobble = mossyCobbleTexture(26, 8);
     const cobbleBump = cobbleBumpTexture(26, 8);
-    this.mats = {
+    // Texture generators draw from the same seeded stream as world layout, so building
+    // them here used to mean that editing a texture reshuffled the city. Isolated: the
+    // materials get their own reproducible randomness and hand the stream back untouched.
+    this.mats = withSeed(90210, () => ({
       cobble: new THREE.MeshStandardMaterial({ map: cobble, bumpMap: cobbleBump, bumpScale: 3, roughness: 0.95 }),
       cobbleSmall: new THREE.MeshStandardMaterial({ map: mossyCobbleTexture(10, 10), bumpMap: cobbleBumpTexture(10, 10), bumpScale: 3, roughness: 0.95 }),
       cobbleStreet: new THREE.MeshStandardMaterial({ map: mossyCobbleTexture(1, 1), bumpMap: cobbleBumpTexture(1, 1), bumpScale: 3, roughness: 0.95 }),
@@ -82,7 +85,7 @@ export class World {
       rubbleRock: new THREE.MeshStandardMaterial({ map: graniteTexture(2, 2), roughness: 1 }),
       metal: new THREE.MeshStandardMaterial({ map: metalTexture(6, 2), roughness: 0.62, metalness: 0.55 }),
       metalWide: new THREE.MeshStandardMaterial({ map: metalTexture(14, 3), roughness: 0.62, metalness: 0.55 }),
-    };
+    }));
 
     this.buildLightRig();
     this.buildSky();

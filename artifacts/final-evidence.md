@@ -18,6 +18,8 @@ The player-facing build exposes no `__game`, `__settings`, or `__THREE_GAME_*` g
 | `artifacts/groundcheck.mjs` | A/B the ground and line-of-sight queries against an unmerged scene. |
 | `artifacts/perfcompare.mjs` | CPU cost per frame and worst-case draw calls, merged vs unmerged. |
 | `artifacts/cellbench.mjs` | Does the merge cell size change anything measurable? |
+| `artifacts/shots.mjs` | Screen states (title, pause, settings) at chosen viewports. |
+| `artifacts/gatecheck.mjs` | Are the QA hooks actually absent from the shipping build? |
 
 `window.__THREE_GAME_TEST_HOOKS__` implements the canvas-inspector contract for real:
 `setState` (11 states, throws on unknown), `setPausedForScreenshot` (stops simulation on
@@ -31,32 +33,35 @@ renderer counters, per-frame CPU cost, and full game state.
 
 ```bash
 node tools/inspect-threejs-canvas.mjs \
-  --url "http://127.0.0.1:5199/?qa" --state active-play --run-id final-1 --seed 7 \
-  --out artifacts/inspect/final
+  --url "http://127.0.0.1:5199/?qa" --state active-play --run-id ship-1 --seed 7 \
+  --out artifacts/inspect/ship
 ```
 
 | state | entropy | edge | lum mean | contrast | dominant | calls | tris | geo | tex |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| active-play | 5.17 | 0.469 | 50.4 | 86.7 | 0.131 | 656 | 81 392 | 785 | 121 |
-| bolhao | 4.99 | 0.370 | 83.6 | 99.7 | 0.098 | 1202 | 118 602 | 1051 | 127 |
-| bridge | 5.09 | 0.379 | 90.1 | 221.8 | 0.211 | 393 | 55 324 | 872 | 126 |
-| combat | 5.47 | 0.519 | 94.5 | 186.7 | 0.092 | 457 | 68 580 | 884 | 126 |
-| figures | 5.28 | 0.420 | 54.4 | 185.4 | 0.159 | 1023 | 114 406 | 1000 | 127 |
+| active-play | 4.99 | 0.442 | 44.2 | 80.2 | 0.128 | 663 | 82 972 | 790 | 117 |
+| bolhao | 4.81 | 0.483 | 76.6 | 95.8 | 0.107 | 1194 | 117 174 | 1045 | 122 |
+| bridge | 5.04 | 0.431 | 85.1 | 221.7 | 0.219 | 385 | 55 110 | 871 | 121 |
+| combat | 5.58 | 0.517 | 88.8 | 190.2 | 0.087 | 453 | 68 628 | 885 | 120 |
+| figures | 5.18 | 0.379 | 54.8 | 191.2 | 0.145 | 1016 | 115 760 | 996 | 121 |
 
 Zero console or page errors in every state.
 
-Against the visual-quality thresholds we track: entropy ≥ 3.0 (worst 4.99),
-edge ≥ 0.04 (worst 0.370), contrast ≥ 60 (worst 86.7), dominant share ≤ 0.6 (worst 0.211).
-All clear.
+Thresholds: entropy ≥ 3.0 (worst 4.81), edge ≥ 0.04 (worst 0.379), contrast ≥ 60
+(worst 80.2), dominant share ≤ 0.6 (worst 0.219). All clear.
 
 ### Before / after (same states, same tool)
 
 | | entropy | edge | lum mean | dominant | draw calls |
 | --- | --- | --- | --- | --- | --- |
 | Largo, before | 3.64 | 0.200 | 27.8 | 0.354 | 2825 |
-| Largo, after | 5.17 | 0.469 | 50.4 | 0.131 | 656 |
+| Largo, after | 4.99 | 0.442 | 44.2 | 0.128 | 663 |
 | Bolhão, before | 3.11 | 0.220 | 26.1 | 0.506 | 4536 |
-| Bolhão, after | 4.99 | 0.370 | 83.6 | 0.098 | 1202 |
+| Bolhão, after | 4.81 | 0.483 | 76.6 | 0.107 | 1194 |
+
+Edge density is the detail signal, and it is where the texture pass shows: rebuilding
+granite, roof tiles and window reveals took Bolhão from 0.370 to 0.483 with no change
+in draw calls.
 
 ## Over-budget rows and why
 
@@ -77,13 +82,14 @@ correct direction here — triangles run at 15% of their own budget.
 **Textures (121–127 vs 60).** Every house gets its own procedurally generated facade so
 the row doesn't read as wallpaper. They are small canvases (256×128·floors), not 2K maps.
 
-## Bot playtest — 15/15
+## Bot playtest — 19/19
 
 ```bash
 node artifacts/playtest.mjs --url "http://127.0.0.1:5199/?qa"
 ```
 
-Passes identically against dev and the production build.
+Passes identically against dev and the production build, and was run three times in a
+row to confirm it is stable rather than lucky.
 
 | check | result |
 | --- | --- |
@@ -95,10 +101,14 @@ Passes identically against dev and the production build.
 | ground query returns sane heights | 0 bad of 129 points |
 | torso shot damages | 62 dmg |
 | headshot beats torso | 167.4 vs 62 |
+| a hit stops time for a beat | sim advanced 0.130 s during a hit vs 0.200 s free, over the same 200 ms |
+| a hit shakes the camera | 0.0105 rad of roll, trauma 0.47 |
+| camera trauma decays | 0 after 0.9 s |
+| enemies punch on contact and recover | scale 1.10 on impact, back to 1 |
 | interactables are reachable | 52/52 |
 | enemies patrol | 12/12 within the 80 m sim radius moved in 6 s |
 | no enemy stuck in geometry | 0 buried |
-| frame time holds up | median 16.7 ms, p99 20.2 ms, 402 calls |
+| frame time holds up | median 16.7 ms, p99 17.6 ms |
 | player can die | yes |
 | respawn restores the run | hp 100 |
 | console / page errors | none |
@@ -106,6 +116,9 @@ Passes identically against dev and the production build.
 Locomotion is measured with the roster stood down: the capture hook arms all 37 enemies
 and places the player beside two of them, so leaving them live measures an ambush rather
 than the controls.
+
+Hitstop and camera trauma are invisible in a screenshot, so they are asserted directly
+against the simulation clock rather than inferred from a still.
 
 ## Regression: the static merge is behaviour-preserving
 
@@ -115,7 +128,7 @@ queries silently. `?nobake` disables the merge for an A/B.
 
 ```
 1485 ground samples across every district — 0 mismatches, worst delta 0.000
-occluder ray hits — 395 baked vs 395 unbaked
+occluder ray hits — 392 baked vs 392 unbaked
 solids / walkables / occluders counts — identical
 ```
 
@@ -149,6 +162,14 @@ production build, ?qa               __game true   hooks true   diag true   setti
 No console errors either way. Build: `dist/index.html` 26.8 kB (6.7 kB gzip),
 `dist/assets/index-*.js` 1.03 MB (305 kB gzip) — dominated by three.js. No external
 assets, no API keys; every texture is generated procedurally at runtime.
+
+## Determinism
+
+Texture generators draw from the same seeded stream as world layout, so reseeding inside
+one silently reshuffled the city — editing the granite texture moved buildings. All
+texture generation now borrows the stream through `withSeed` and hands it back untouched,
+so a texture edit cannot move the world. Checkpoint positions are authored constants, not
+generated, so saves were never at risk either way.
 
 ## Not covered
 

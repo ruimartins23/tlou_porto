@@ -1,7 +1,7 @@
 // CINZA — districts: ruined Ribeira, largo shops, São Bento station, the Sé,
 // Gaia cellars, backdrop hills and landmarks.
 import * as THREE from 'three';
-import { ruinFacadeTexture, empenaTexture, rand } from './textures.js';
+import { ruinFacadeTexture, empenaTexture, rand, withSeed } from './textures.js';
 
 // One gable texture repeated down a whole street reads as wallpaper. Four variants,
 // picked per house, break the row up for the cost of three extra 128x256 canvases.
@@ -10,7 +10,8 @@ const empenaTexes = [];
 const EMPENA_MATS = new Map();
 function empenaMaterial(baseColor, variant = 0) {
   const v = ((variant % EMPENA_VARIANTS) + EMPENA_VARIANTS) % EMPENA_VARIANTS;
-  if (!empenaTexes[v]) empenaTexes[v] = empenaTexture();
+  // seed-isolated: a gable's own randomness must not shift the street it stands on
+  if (!empenaTexes[v]) empenaTexes[v] = withSeed(7100 + v * 977, () => empenaTexture());
   const key = `${baseColor}|${v}`;
   let m = EMPENA_MATS.get(key);
   if (!m) {
@@ -33,7 +34,10 @@ function facadeMaterial(color, floors, cols, azulejo) {
   let m = FACADE_MATS.get(key);
   if (!m) {
     m = new THREE.MeshStandardMaterial({
-      map: ruinFacadeTexture(color, floors, cols, azulejo),
+      // same isolation: the facade is reproducible from its own key, and building it
+      // leaves the world-generation stream exactly where it found it
+      map: withSeed(5300 + key.length * 131 + floors * 17 + cols,
+        () => ruinFacadeTexture(color, floors, cols, azulejo)),
       roughness: azulejo ? 0.5 : 0.95,
     });
     FACADE_MATS.set(key, m);

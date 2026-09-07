@@ -57,6 +57,15 @@ export function rand() {
 }
 export function resetSeed(s = 1234) { seed = s; }
 
+// Texture generators need their own reproducible randomness, but rand() is the same
+// stream world generation draws from — reseeding inside a texture silently reshuffles
+// the city. Borrow the stream and hand it back exactly as it was.
+export function withSeed(s, fn) {
+  const saved = seed;
+  seed = s;
+  try { return fn(); } finally { seed = saved; }
+}
+
 function noiseOverlay(ctx, w, h, alpha, count = 900) {
   for (let i = 0; i < count; i++) {
     const g = Math.floor(rand() * 255);
@@ -305,17 +314,16 @@ function paintGranite(ctx, W, H, L, height) {
 
 export function graniteTexture(repeatX = 4, repeatY = 2) {
   const W = 512, H = 256;
-  const seed = 4400 + repeatX * 31 + repeatY * 7;
-  resetSeed(seed);
-  const L = graniteLayout(W, H);
+  const s0 = 4400 + repeatX * 31 + repeatY * 7;
   const [c, ctx] = makeCanvas(W, H);
-  resetSeed(seed + 1);
-  paintGranite(ctx, W, H, L, false);
-  // weathering rides on top of the stone and must not reach the height map
-  resetSeed(seed + 2);
-  grimeStreaks(ctx, W, H, 18, 0.9);
-  mossPatches(ctx, W, H, 22, 0.3, 0.85);
-  noiseOverlay(ctx, W, H, 0.025, 2200);
+  withSeed(s0, () => {
+    const L = graniteLayout(W, H);
+    paintGranite(ctx, W, H, L, false);
+    // weathering rides on top of the stone and must not reach the height map
+    grimeStreaks(ctx, W, H, 18, 0.9);
+    mossPatches(ctx, W, H, 22, 0.3, 0.85);
+    noiseOverlay(ctx, W, H, 0.025, 2200);
+  });
   // damp rises from the base of every wall
   const damp = ctx.createLinearGradient(0, H - 46, 0, H);
   damp.addColorStop(0, 'rgba(38,44,34,0)');
@@ -328,12 +336,10 @@ export function graniteTexture(repeatX = 4, repeatY = 2) {
 // Height for the wall above. Same layout, same call signature, so the two always line up.
 export function graniteBumpTexture(repeatX = 4, repeatY = 2) {
   const W = 512, H = 256;
-  const seed = 4400 + repeatX * 31 + repeatY * 7;
-  resetSeed(seed);
-  const L = graniteLayout(W, H);
+  const s0 = 4400 + repeatX * 31 + repeatY * 7;
   const [c, ctx] = makeCanvas(W, H);
-  resetSeed(seed + 1);
-  paintGranite(ctx, W, H, L, true);
+  // same seed as the diffuse, so the two layouts are identical and the joints line up
+  withSeed(s0, () => paintGranite(ctx, W, H, graniteLayout(W, H), true));
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
