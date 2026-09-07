@@ -23,3 +23,7 @@ npm-debug.log*
 # QA captures (regenerate with artifacts/probe.mjs)
 artifacts/*.png
 artifacts/inspect/
+
+# playwright run output (snapshots under tests/ are committed)
+test-results/
+playwright-report/
