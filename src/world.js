@@ -1095,6 +1095,8 @@ export class World {
       sizeAttenuation: true, depthWrite: false,
     });
     const points = new THREE.Points(geo, mat);
+    points.userData.dynamic = true;
+    this.ashGeo = geo; this.ashPos = pos; this.ashCount = count;
     this.scene.add(points);
     this.animated.push({
       update: (t, dt) => {
@@ -1317,6 +1319,28 @@ export class World {
     }
     this.bakeStats = { merged, hidden, failed, groups: groups.size };
     return this.bakeStats;
+  }
+
+  // Freeze the world into a repeatable frame. Stopping the simulation is not enough for
+  // a pixel baseline: the states settle by running live frames, so the ash, the crows and
+  // the sky's own clock all land somewhere slightly different on every run, and the
+  // comparison is then against noise rather than against the render.
+  stabilise(seed = 1234) {
+    resetSeed(seed);
+    if (this.ashPos) {
+      const p = this.ashPos, n = this.ashCount;
+      for (let i = 0; i < n; i++) {
+        p[i * 3] = -120 + rand() * 260;
+        p[i * 3 + 1] = rand() * 45;
+        p[i * 3 + 2] = -160 + rand() * 310;
+      }
+      this.ashGeo.attributes.position.needsUpdate = true;
+    }
+    for (let i = 0; i < this.pMax; i++) this.pLife[i] = this.pAlpha[i] = 0;
+    if (this.particles) {
+      this.particles.geometry.attributes.aAlpha.needsUpdate = true;
+    }
+    for (const f of this.stabilisers || []) f();
   }
 
   update(t, dt) {

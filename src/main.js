@@ -889,7 +889,12 @@ installTestHooks({
       .filter((h) => h.object.isMesh && h.object.visible && !inCam(h.object))[0];
     return hit ? hit.distance : 60;
   },
-  setFrozen: (on) => { frozen = on; },
+  setFrozen: (on) => {
+    frozen = on;
+    // freezing for a capture also pins the clock and re-poses everything that drifts,
+    // so the same state renders the same frame on every run
+    if (on) { simT = 120; world.stabilise(); world.update(simT, 0); grade.uniforms.uTime.value = simT; }
+  },
   setReducedMotion: (on) => {
     player.reducedMotion = on;
     grade.uniforms.uGrain.value = on ? 0 : GRAIN_BASE;

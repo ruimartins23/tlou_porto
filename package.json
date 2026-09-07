@@ -7,7 +7,11 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test:visual": "playwright test tests/visual.spec.js",
+    "test:visual:update": "playwright test tests/visual.spec.js --update-snapshots",
+    "playtest": "node artifacts/playtest.mjs",
+    "audiotest": "node artifacts/audiocheck.mjs",
+    "inspect:canvas": "node tools/inspect-threejs-canvas.mjs"
   },
   "keywords": [],
   "author": "",

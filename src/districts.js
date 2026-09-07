@@ -322,6 +322,9 @@ function buildBoats(world) {
         boat.position.y = -2 + 0.5 - sunk + Math.sin(t * 0.6 + bx) * 0.08;
       },
     });
+    (world.stabilisers || (world.stabilisers = [])).push(() => {
+      boat.position.y = -2 + 0.5 - sunk;
+    });
   }
 }
 
@@ -818,6 +821,15 @@ function buildBackdrop(world) {
       speed: 0.2 + rand() * 0.25, phase: rand() * Math.PI * 2,
     });
   }
+  // a repeatable pose for pixel baselines
+  (world.stabilisers || (world.stabilisers = [])).push(() => {
+    for (const b of crows) {
+      const a = b.phase;
+      b.crow.position.set(b.cx + Math.cos(a) * b.r, b.h, b.cz + Math.sin(a) * b.r);
+      b.crow.rotation.y = -a - Math.PI / 2;
+      b.wings.rotation.z = 0;
+    }
+  });
   world.animated.push({
     update: (t) => {
       for (const b of crows) {
