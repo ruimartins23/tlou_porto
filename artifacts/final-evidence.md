@@ -13,17 +13,28 @@ The player-facing build exposes no `__game`, `__settings`, or `__THREE_GAME_*` g
 | Script | What it answers |
 | --- | --- |
 | `artifacts/probe.mjs` | Reach a named state, optionally run JS in the page, screenshot. For A/B-ing a render question instead of guessing. |
-| `artifacts/playtest.mjs` | Bot playtest: 15 assertions driven through real keyboard input. |
-| `artifacts/reachcheck.mjs` | Can the player stand inside every interactable's prompt radius? |
+| `artifacts/playtest.mjs` | Bot playtest: 27 assertions driven through real keyboard input. |
+| `artifacts/progression.mjs` | Can the story actually be finished, stage by stage. |
+| `artifacts/verbcheck.mjs` | Every player verb: takedown, throwables, heal, torch, reload, craft. |
+| `artifacts/savecheck.mjs` | Save, reload the page, continue — does every field come back. |
+| `artifacts/followercheck.mjs` | Does Beatriz keep up, stay above the floor, stay out of walls. |
+| `artifacts/chasecheck.mjs` | Do chases get round corners, or wedge on geometry. |
+| `artifacts/stuckcheck.mjs` | Is there anywhere the player cannot walk out of. |
+| `artifacts/falltest.mjs` | Walk into every hole in the map; does anyone leave the world. |
+| `artifacts/holecheck.mjs` | Where is the walkable surface missing, on a 0.5m grid. |
+| `artifacts/floatcheck.mjs` | Any mesh isolated in mid-air with nothing supporting it. |
+| `artifacts/audiocheck.mjs` | Does every cue make a sound, and does ambience follow the player. |
 | `artifacts/groundcheck.mjs` | A/B the ground and line-of-sight queries against an unmerged scene. |
 | `artifacts/perfcompare.mjs` | CPU cost per frame and worst-case draw calls, merged vs unmerged. |
-| `artifacts/cellbench.mjs` | Does the merge cell size change anything measurable? |
-| `artifacts/shots.mjs` | Screen states (title, pause, settings) at chosen viewports. |
-| `artifacts/gatecheck.mjs` | Are the QA hooks actually absent from the shipping build? |
-| `artifacts/tour.mjs` | Walk all 22 vantage points across six districts and photograph each. |
-| `artifacts/floatcheck.mjs` | Any mesh isolated in mid-air with nothing supporting it. |
-| `artifacts/audiocheck.mjs` | Does every cue make a sound, and does ambience follow the player? |
+| `artifacts/cellbench.mjs` | Does the merge cell size change anything measurable. |
+| `artifacts/pointblank.mjs` | Damage across the whole range, from contact outward. |
+| `artifacts/tour.mjs` | Walk 22 vantage points across six districts and photograph each. |
+| `artifacts/shots.mjs` | Screen states at chosen viewports. |
+| `artifacts/gatecheck.mjs` | Are the QA hooks actually absent from the shipping build. |
 | `tests/visual.spec.js` | Pixel baselines plus measured-frame bands for seven states. |
+
+Runnable as `npm run playtest / progression / verbtest / savetest / followertest /
+chasetest / stucktest / falltest / audiotest / test:visual / inspect:canvas`.
 
 `window.__THREE_GAME_TEST_HOOKS__` implements the canvas-inspector contract for real:
 `setState` (11 states, throws on unknown), `setPausedForScreenshot` (stops simulation on
@@ -248,6 +259,22 @@ Running: 2.6s before, 3.0s now. This is still the ambush the capture hook create
 teleports the player beside two already-chasing enemies — so it is a worst case, not
 normal play. The simultaneous double hit still exists when two commit together; the
 damage numbers were left alone deliberately.
+
+## Gameplay checks
+
+| check | result |
+| --- | --- |
+| progression | prologue, stages 1–7, finale, `ended` true |
+| player verbs | 11/11 — takedown, shiv, brick, molotov, bandage, torch, switch, reload, auto-reload, all three recipes |
+| save / load | 19/19 fields restore, Continue offered, resumes on solid ground |
+| follower | 21 stops across every district: never buried, never sunk, worst gap 4.2m |
+| chases | 8/8 routes reach the player, none wedged |
+| stuck | 62 tight spots beside walls, none inescapable |
+| falling | 137 walk-ins to every hole in the map, worst drop 1.5m (was 23m) |
+| contact range | revolver 167 dmg at 0.15m–16m; shotgun 549 → 419 with distance |
+
+Enemy avoidance costs nothing measurable: with all 37 enemies active in the densest
+district at 1600×900, chasing runs at 4.1ms of CPU per frame against 4.2ms patrolling.
 
 ## Not covered
 
