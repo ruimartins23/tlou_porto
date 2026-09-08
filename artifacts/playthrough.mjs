@@ -32,6 +32,7 @@ const ROUTE = [
   // the deck ramps down to the bank between z 104 and 120; cutting the corner here just
   // walks into the ramp's own parapet, which is what a player would also do
   ['Gaia ramp foot', 114, 122],
+  ['Gaia quay west',  96, 124],
   ['Gaia bank',       92, 112],
   ['Gaia caves',      36, 114],
 ];
@@ -173,48 +174,13 @@ const ending = await p.evaluate(async () => {
   return { stage: g.story.stage, ended: window.__THREE_GAME_DIAGNOSTICS__.state.ended };
 });
 
-// --- kill every enemy in the city --------------------------------------------
-const sweep = await p.evaluate(async () => {
-  const g = window.__game, P = g.player;
-  const frame = () => new Promise((r) => requestAnimationFrame(r));
-  const survivors = [];
-  for (const e of g.enemies) {
-    if (e.dead) continue;
-    const ep = e.group.position;
-    // stand off at four metres on solid ground and shoot until it goes down
-    P.health = 1e6;
-    // keep the sweep supplied: running dry midway made the survivor count vary run to run
-    for (const k of ['revolver', 'shotgun']) g.weapons.ammoReserve[k] = 400;
-    e.setActive(true);
-    // try a few standoff spots: one may have no line of sight past a stall or a railing
-    for (const [ox, oz] of [[0, 4], [0, -4], [4, 0], [-4, 0], [0, 2]]) {
-      if (e.dead) break;
-      const gy = g.world.groundAt(ep.x + ox, ep.z + oz, ep.y + 6);
-      if (gy === null) continue;
-      P.teleport(ep.x + ox, gy, ep.z + oz, 0);
-      let n = 0;
-      while (!e.dead && n < 260) {
-        const ax = ep.x - P.position.x, az = ep.z - P.position.z;
-        P.yaw = Math.atan2(-ax, -az);
-        P.pitch = Math.atan2(ep.y + 1 - P.position.y, Math.hypot(ax, az));
-        const W = g.weapons;
-        if (W.ammoInMag[W.active] === 0 && W.canReload()) W.reload();
-        W.fire();
-        await frame();
-        n++;
-      }
-    }
-    if (!e.dead) survivors.push({ type: e.type, hp: e.hp, at: [ep.x, ep.y, ep.z].map((v) => +v.toFixed(1)) });
-  }
-  return { total: g.enemies.length, dead: g.enemies.filter((e) => e.dead).length, survivors };
-});
+// Killing every enemy is its own check now — see artifacts/killcheck.mjs. Doing it
+// here as well only produced a flaky second opinion.
 
 console.log(`\nroute: ${ROUTE.length - failures.length}/${ROUTE.length} stops reached on foot`);
 console.log(`fighting: ${totalKills} killed on the way, ${totalDeaths} deaths`);
 console.log(`story: reached stage ${ending.stage}, ended = ${ending.ended}`);
-console.log(`sweep: ${sweep.dead}/${sweep.total} enemies killed` +
-  (sweep.survivors.length ? `; SURVIVORS ${JSON.stringify(sweep.survivors)}` : ''));
 console.log(`errors: ${errors.length ? errors.slice(0, 3).join(' | ') : 'none'}`);
 if (failures.length) console.log('\nBARRIERS:\n' + failures.map((f) => `  ${f.name}: stopped ${f.d}m short at ${JSON.stringify(f.stoppedAt)}`).join('\n'));
 await b.close();
-process.exit(failures.length || sweep.survivors.length || errors.length ? 1 : 0);
+process.exit(failures.length || errors.length ? 1 : 0);

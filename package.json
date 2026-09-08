@@ -18,6 +18,7 @@
     "savetest": "node artifacts/savecheck.mjs",
     "followertest": "node artifacts/followercheck.mjs",
     "inputtest": "node artifacts/inputcheck.mjs",
+    "killtest": "node artifacts/killcheck.mjs",
     "reachtest": "node artifacts/reachcheck.mjs",
     "walkthrough": "node artifacts/playthrough.mjs",
     "playstory": "node artifacts/playstory.mjs",

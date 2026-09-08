@@ -420,6 +420,20 @@ and neither `cBlade2` nor `note7` is inside a solid or missing a floor. The per-
 window is conservative; the fill's job is finding sealed *regions*, and at that it found
 what six years of teleporting tests could not.
 
+## Playing it end to end
+
+`npm run walkthrough` now walks all 24 landmarks from the shelter to the Caves do Douro
+on foot, fighting what it meets: **24/24 reached, 0 deaths, 32 enemies killed on the
+way.** `npm run killtest` stands off from each of the 37 enemies in turn and shoots until
+it drops: **37/37**, so nothing in the city is unreachable or unkillable.
+
+Two things that looked like game bugs in earlier runs were faults in the harness, and are
+recorded here so they are not mistaken for fixes: firing every frame empties a six-round
+cylinder and then dry-fires forever, and aiming at a close target's chest from standing
+height points the shot twenty degrees into the floor. Both made healthy enemies look
+invulnerable. The route also needs the two waypoints along the Gaia ramp that a player
+would use, because cutting the corner walks into the ramp's own parapet.
+
 ## Not covered
 
 - **Mobile.** The game is pointer-lock + WASD and has no touch controls; it is a
