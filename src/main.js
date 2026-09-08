@@ -845,8 +845,11 @@ function frame() {
       story.infectedKilled = deadInfected;
       story.corvosKilled = deadCorvos;
       ui.setDetection(maxSuspicion, !!hunter);
-      // a committed hunter, or a hit taken in the last half second, holds story beats back
-      story.combatHot = !!hunter || player.hurtT > 0;
+      // A hunter close enough to actually be on you, or a hit taken in the last half
+      // second, holds story beats back. Any chase within 46m was too wide: a corvo
+      // across the terrace could keep a beat suppressed forever and the stage could
+      // never advance.
+      story.combatHot = (!!hunter && hunterD < 14) || player.hurtT > 0;
       // Point at the nearest hunter while it is off screen. Something sprinting at your
       // back with no cue is what "it appeared out of nowhere" actually means.
       if (hunter) {

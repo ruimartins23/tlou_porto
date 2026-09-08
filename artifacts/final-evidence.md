@@ -434,6 +434,32 @@ height points the shot twenty degrees into the floor. Both made healthy enemies 
 invulnerable. The route also needs the two waypoints along the Gaia ramp that a player
 would use, because cutting the corner walks into the ramp's own parapet.
 
+## The game finished, start to end, by playing it
+
+`npm run playstory` presses Begin on the title screen and then plays: it walks to the
+objective marker along an A* path through the same walkability graph `reachtest` builds,
+takes what it is offered, answers dialogue, fights, bandages and respawns — until the
+game says it has ended.
+
+**Title screen to the ending in 181 seconds**, all eight stages, one death, 18 enemies
+killed on the way. That had never been demonstrated before: the progression test proved
+the story *fires* when you teleport onto each trigger, not that a player can get there.
+
+Five progression defects came out of doing it, one of them able to kill a save outright:
+
+| defect | why it mattered |
+| --- | --- |
+| the praça card is the only beat that ends stage 3, at radius 8 in a very large square | walking the natural line from Rua das Flores to the station door misses it, and stage 3 then never ends — the run is unfinishable. Now covers the approach, radius 16 |
+| a beat crossed during a fight was discarded, not deferred | introduced by this project's own "no cutscenes mid-fight" fix. If the lost beat was the one advancing the stage, the game could not be completed. Beats are now postponed and played when the fight clears |
+| combat suppressed beats at any chase within 46m, indefinitely | a corvo across the terrace could hold a stage closed forever. Now 14m, with a 12s release so a fight that never ends cannot stop the game |
+| five stages pointed the marker at a routing waypoint short of the beat that ends them | you arrive at the marker with the objective unmet and nowhere to go. The marker now hands over on arrival, latched so it cannot flicker between the two |
+| a mid-stage waypoint stayed the marker after you reached it | it hid the stage's real goal; it is cleared once reached |
+
+Full suite after the changes: playtest 27/27, progression 5/5, verbs 11/11, save, follower
+5/5, chases, stuck, falls, audio 9/9, input 8/8, mechanics, integrity 10/10, raised floors
+4/4, z-fighting, kill sweep 37/37, visual 7/7, tour, and the walkthrough at 24/24 stops on
+foot with no deaths.
+
 ## Not covered
 
 - **Mobile.** The game is pointer-lock + WASD and has no touch controls; it is a

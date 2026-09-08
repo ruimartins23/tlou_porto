@@ -269,7 +269,11 @@ export class Story {
         this.ui.areaCard('Rua das Flores', tx('street of flowers', 'a rua das flores'));
         if (this.stage === 2) this.setStage(3);
       }),
-      this.trig('cardPlaza', new THREE.Vector3(24, 22, -124), 8, () => this.stage >= 3, () => {
+      // This is the only beat that ends stage 3, and at radius 8 it was a small island in
+      // a very large square: walking straight from the Rua das Flores mouth to the
+      // station door passes it by, and the stage can then never advance. Cover the
+      // approach instead of one spot on it.
+      this.trig('cardPlaza', new THREE.Vector3(30, 22, -124), 16, () => this.stage >= 3, () => {
         this.ui.areaCard('Praça de Almeida Garrett', tx('before the station', 'diante da estação'));
         if (this.stage === 3) this.setStage(4);
       }),
@@ -849,17 +853,35 @@ export class Story {
 
   markerTarget() {
     if (this.subMarker) return this.subMarker;
+    const q = this.player.position;
     const L = this.world.locations;
+    // Three stages route you through a waypoint — the station exit, the top of the
+    // Codeçal, the far end of the bridge — but the beat that actually ends the stage is
+    // somewhere past it. Pointing only at the waypoint leaves you standing on the marker
+    // with the objective still unmet and no idea where to go; hand over as you arrive.
+    const hand = this._handover || (this._handover = {
+      1: [L.saoJoaoFoot, new THREE.Vector3(11, 3, -30)],      // up the São João ramp
+      4: [L.stationExit, new THREE.Vector3(65, 28, -80)],     // the Sé terrace
+      5: [L.codecalTop, new THREE.Vector3(102, 22, -17)],     // foot of the Escadas
+      6: [L.bridgeSouth, new THREE.Vector3(116, 0, 118)],     // the Gaia bank
+      7: [L.cavesDoor, L.amelia],                             // the doctors, past the door
+    });
+    const h = hand[this.stage];
+    if (h) {
+      const [wp, goal] = h;
+      if (!wp || this._handedOver === this.stage) return goal;
+      const dWp = Math.hypot(q.x - wp.x, q.z - wp.z);
+      const dGoal = Math.hypot(q.x - goal.x, q.z - goal.z);
+      // latch the handover: sitting exactly on the threshold made the marker flicker
+      // between the two targets, which is worse guidance than either one alone
+      if (dWp < 8 || dGoal < dWp) { this._handedOver = this.stage; return goal; }
+      return wp;
+    }
     switch (this.stage) {
       case -1: return this.rui.position;   // the opening: guide the player to turn around
       case 0: return null;
-      case 1: return L.saoJoaoFoot;
       case 2: return new THREE.Vector3(27, 12, -90);
       case 3: return L.stationDoor;
-      case 4: return L.stationExit;
-      case 5: return L.codecalTop;
-      case 6: return L.bridgeSouth;
-      case 7: return L.cavesDoor;
       default: return null;
     }
   }
@@ -1064,11 +1086,34 @@ export class Story {
     }
     // A story beat takes the controls away, so it must never open in the middle of a
     // fight: crossing a trigger line while a runner was on you dropped you into a
-    // conversation you could not answer. The beat waits until the fight is settled.
-    if (!this.ui.dialogueActive && !this.player.frozen && !this.combatHot) {
+    // conversation you could not answer. The beat waits until the fight is settled —
+    // but only for a while. Waiting indefinitely means a fight that never ends is a
+    // game that never continues, which is a worse bug than the one this prevents.
+    // A mid-stage waypoint has done its job once you are standing on it. Left in place
+    // it hides the stage's real goal — the bridge crossing ended with the marker on the
+    // deck underfoot and the beat that ends the stage eighteen metres further on. Clear
+    // it once, rather than comparing distance every frame, or the marker flickers
+    // between the two and the guidance is worse than either.
+    if (this.subMarker &&
+        Math.hypot(playerPos.x - this.subMarker.x, playerPos.z - this.subMarker.z) < 6) {
+      this.subMarker = null;
+    }
+    if (this.combatHot) this.combatHoldSince = this.combatHoldSince ?? t;
+    else this.combatHoldSince = null;
+    const held = this.combatHot && (t - this.combatHoldSince) < 12;
+    if (!this.ui.dialogueActive && !this.player.frozen) {
+      // A beat the fight held back is postponed, never cancelled. Crossing a trigger
+      // during a chase used to lose it for the rest of the run — and if it was the beat
+      // that advances the stage, the game could not be finished at all.
+      if (!held && this.pendingBeat) {
+        const b = this.pendingBeat;
+        this.pendingBeat = null;
+        if (b.when()) { b.action(); return; }
+      }
       for (const trig of this.triggers) {
         const dx = playerPos.x - trig.pos.x, dz = playerPos.z - trig.pos.z;
         if (trig.when() && Math.hypot(dx, dz) < trig.radius && Math.abs(playerPos.y - trig.pos.y) < 6) {
+          if (held) { this.pendingBeat = trig; break; }
           trig.action();
           break;
         }
