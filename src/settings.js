@@ -27,11 +27,22 @@ export function saveSettings() {
 
 // Quality presets trade resolution and post-processing for frame time, so the game
 // stays playable on integrated graphics without punishing a fast machine.
+// pixelBudget caps the rendered pixel count, not just the ratio: a 2x ratio on a 5K
+// display is 14.7 million pixels through bloom, SMAA and the grade, and measured 46 fps
+// on an M4 Pro where a laptop screen at the same ratio ran at 130. The ratio is scaled
+// so the frame never exceeds the budget — a laptop keeps its full sharpness, a 5K
+// monitor renders at about 1.1x and still looks crisp under SMAA.
 const PRESETS = {
-  high:   { pixelCap: 2,   shadow: 2048, bloom: true,  smaa: true,  shadows: true },
-  medium: { pixelCap: 1.5, shadow: 1024, bloom: true,  smaa: false, shadows: true },
-  low:    { pixelCap: 1,   shadow: 512,  bloom: false, smaa: false, shadows: false },
+  high:   { pixelCap: 2,   pixelBudget: 4.6e6, shadow: 2048, bloom: true,  smaa: true,  shadows: true },
+  medium: { pixelCap: 1.5, pixelBudget: 2.6e6, shadow: 1024, bloom: true,  smaa: false, shadows: true },
+  low:    { pixelCap: 1,   pixelBudget: 1.5e6, shadow: 512,  bloom: false, smaa: false, shadows: false },
 };
+
+export function pixelRatioFor(preset, width = window.innerWidth, height = window.innerHeight) {
+  const p = PRESETS[preset] || PRESETS.high;
+  const byBudget = Math.sqrt(p.pixelBudget / Math.max(1, width * height));
+  return Math.max(0.75, Math.min(window.devicePixelRatio || 1, p.pixelCap, byBudget));
+}
 
 export function applySettings({ renderer, composer, audio, world, bloomPass, smaaPass }) {
   // brightness
@@ -42,7 +53,7 @@ export function applySettings({ renderer, composer, audio, world, bloomPass, sma
 
   const p = PRESETS[Settings.quality] || PRESETS.high;
   if (renderer) {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, p.pixelCap));
+    renderer.setPixelRatio(pixelRatioFor(Settings.quality));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = p.shadows;
     if (composer) composer.setSize(window.innerWidth, window.innerHeight);

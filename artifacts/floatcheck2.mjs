@@ -1,0 +1,52 @@
+// An infected under the Bolhão gallery snapped up onto it and fought from overhead.
+// Put bodies under every raised floor and require them to stay on the street.
+import { chromium } from '@playwright/test';
+const b = await chromium.launch({ channel: 'chromium' });
+const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+const errors = [];
+p.on('pageerror', (e) => errors.push(String(e).split('\n')[0]));
+await p.goto('http://127.0.0.1:5188', { waitUntil: 'domcontentloaded' });
+await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 40000 });
+await p.evaluate(() => window.__THREE_GAME_TEST_HOOKS__.setState('bolhao'));
+const r = await p.evaluate(async () => {
+  const g = window.__game, T = g.THREE;
+  const frames = (n) => new Promise((res) => { let k = n; const s = () => (k-- <= 0 ? res() : requestAnimationFrame(s)); s(); });
+  // places with a walkable floor above the street: [x, z, streetY, name]
+  const spots = [[-8, -186, 22, 'under the Bolhão gallery'], [0, -180, 22, 'Bolhão hall centre'], [112, 22, 0.0, 'quay under the bridge deck (north)'], [112, 100, 0.0, 'under the bridge deck (south)']];
+  const out = [];
+  for (const [x, z, sy, name] of spots) {
+    // every walkable floor at this column, top-down
+    const rc = new T.Raycaster(new T.Vector3(x, 60, z), new T.Vector3(0, -1, 0));
+    const floors = rc.intersectObjects(g.world.walkables, false).map((h) => +h.point.y.toFixed(2));
+    if (floors.length < 2) { out.push({ name, floors, skipped: 'no raised floor here' }); continue; }
+    const street = floors[floors.length - 1];
+    g.player.teleport(x + 2.5, street, z, 0);
+    // only the body under test may be awake: any other errante would walk up at street
+    // level and land the hit this check blames on the one overhead
+    g.enemies.forEach((en) => en.setActive(false));
+    const e = g.enemies.find((en) => !en.dead && en.type === 'errante');
+    e.setActive(true); e.state = 'chase';
+    e.group.position.set(x, street + 0.05, z);
+    g.follower.teleportTo(new T.Vector3(x - 1.5, street + 0.05, z));
+    await frames(90);
+    const ey = e.group.position.y, fy = g.follower.group.position.y;
+    // an attack must not land from a floor above either: raise the enemy and count hits
+    e.group.position.set(x, floors[0], z);
+    const hp0 = g.player.health; g.player.health = 100;
+    await frames(180);
+    out.push({ name, floors, enemyY: +ey.toFixed(2), followerY: +fy.toFixed(2), enemyStayedDown: Math.abs(ey - street) < 0.6, followerStayedDown: Math.abs(fy - street) < 0.6,
+      raisedEnemyDamage: 100 - g.player.health, raisedEnemyYAfter: +e.group.position.y.toFixed(2) });
+    g.player.health = hp0;
+  }
+  return out;
+});
+let fail = 0;
+for (const s of r) {
+  if (s.skipped) { console.log(`SKIP  ${s.name}: ${s.skipped} (floors ${s.floors})`); continue; }
+  const ok = s.enemyStayedDown && s.followerStayedDown && s.raisedEnemyDamage === 0;
+  if (!ok) fail++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${s.name.padEnd(36)} floors ${JSON.stringify(s.floors)} enemy ${s.enemyY} follower ${s.followerY}; raised enemy dealt ${s.raisedEnemyDamage}, settled at ${s.raisedEnemyYAfter}`);
+}
+console.log(`\n${r.length - fail}/${r.length} raised-floor checks passed; errors: ${errors.length ? errors.join(' | ') : 'none'}`);
+await b.close();
+process.exit(fail ? 1 : 0);

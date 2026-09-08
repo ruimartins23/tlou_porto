@@ -16,7 +16,7 @@ import { WeaponSystem } from './weapons.js';
 import { GameAudio } from './audio.js';
 import { UI } from './ui.js';
 import { Lang, setLang, tr, UI_TEXT } from './lang.js';
-import { Settings, loadSettings, saveSettings, applySettings } from './settings.js';
+import { Settings, loadSettings, saveSettings, applySettings, pixelRatioFor } from './settings.js';
 import { hasSave, saveGame, loadGame, clearSave } from './save.js';
 import { Tutorial } from './tutorial.js';
 import { installTestHooks, installDiagnostics } from './testhooks.js';
@@ -94,6 +94,23 @@ scene.add(camera); // weapon view-models are parented to the camera
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
+// The weapon in hand is drawn in a second pass on its own layer, after the depth buffer
+// is cleared: pressed against a wall the shotgun barrel used to vanish into the plaster.
+// Lights enable the layer too, so the hands are lit by the same world.
+export const VIEWMODEL_LAYER = 1;
+class ViewmodelPass extends RenderPass {
+  constructor(scene, camera) {
+    super(scene, camera);
+    this.clear = false;
+    this.clearDepth = true;
+  }
+  render(renderer, writeBuffer, readBuffer, deltaTime, maskActive) {
+    this.camera.layers.set(VIEWMODEL_LAYER);
+    super.render(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
+    this.camera.layers.set(0);
+  }
+}
+composer.addPass(new ViewmodelPass(scene, camera));
 // subtle HDR bloom for embers, sky glow, muzzle flash — tuned low so it never blows out
 const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.5, 0.55, 1.0);   // only over-white blooms: sun, flame, muzzle, lamps
 composer.addPass(bloom);
@@ -110,6 +127,7 @@ const GRAIN_BASE = grade.uniforms.uGrain.value;   // restored when reduced motio
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  renderer.setPixelRatio(pixelRatioFor(Settings.quality) * resScale);   // the pixel budget follows the window
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
   grade.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
@@ -668,6 +686,30 @@ const clock = new THREE.Clock();
 let frozen = false;
 let simT = 0;
 
+// Dynamic resolution. The presets pick a pixel ratio for the display, but the display
+// is not the machine: a 5K monitor on integrated graphics, or a browser without the
+// fast paths, still drops under 60. Watch the real frame delta and trade pixels for
+// frames — down a notch when a second averages worse than 17.5ms, back up when it
+// averages under 10 — never below 60% of the preset, never above it. The capture
+// harness runs on a fixed step and keeps its exact resolution.
+let resScale = 1, resEma = 16.7, resHold = 0;
+function adaptResolution(delta) {
+  if (testMode || frozen || paused || !started) return;
+  resEma += (delta * 1000 - resEma) * 0.05;
+  resHold += delta;
+  if (resHold < 1) return;
+  resHold = 0;
+  let next = resScale;
+  if (resEma > 17.5 && resScale > 0.6) next = Math.max(0.6, resScale * 0.88);
+  else if (resEma < 10 && resScale < 1) next = Math.min(1, resScale * 1.08);
+  if (next === resScale) return;
+  resScale = next;
+  renderer.setPixelRatio(pixelRatioFor(Settings.quality) * resScale);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  grade.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
+}
+
 function frame() {
   requestAnimationFrame(frame);
   const cpu0 = performance.now();
@@ -814,6 +856,7 @@ function frame() {
 
   grade.uniforms.uTime.value = t;
   composer.render();
+  adaptResolution(raw);
   // Work actually done this frame. Frame *delta* is pinned to the display refresh, so
   // it looks identical at 60fps whether there is 2ms of headroom or none; this is the
   // number that says how close the game is to missing a frame.
@@ -865,6 +908,9 @@ function setFpsShown(on) {
   try { localStorage.setItem('cinza.fps', on ? '1' : '0'); } catch (e) { /* private mode */ }
 }
 try { if (localStorage.getItem('cinza.fps') === '1') setFpsShown(true); } catch (e) { /* ignore */ }
+// every light placed at build time also lights the weapon layer (lights added later go
+// through world.addCullableLight, which does the same)
+scene.traverse((o) => { if (o.isLight) o.layers.enable(VIEWMODEL_LAYER); });
 frame();
 
 // Debug/testing hooks. Present in dev, and in a production build only when the URL asks
@@ -897,6 +943,7 @@ installDiagnostics({
       return a.length ? { median: +a[a.length >> 1].toFixed(2),
         p95: +a[Math.floor(a.length * 0.95)].toFixed(2) } : null; })(),
     quality: Settings.quality,
+    resScale: +resScale.toFixed(2),
     bake: bakeStats,
   }),
 });

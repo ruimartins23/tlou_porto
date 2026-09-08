@@ -18,6 +18,9 @@
     "savetest": "node artifacts/savecheck.mjs",
     "followertest": "node artifacts/followercheck.mjs",
     "inputtest": "node artifacts/inputcheck.mjs",
+    "raisedtest": "node artifacts/floatcheck2.mjs",
+    "zfighttest": "node artifacts/zfightscan.mjs",
+    "perfprobe": "node artifacts/perfprobe.mjs",
     "mechtest": "node artifacts/mechcheck.mjs",
     "stucktest": "node artifacts/stuckcheck.mjs",
     "chasetest": "node artifacts/chasecheck.mjs"

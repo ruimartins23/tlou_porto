@@ -516,7 +516,7 @@ export class Enemy {
     }
     // ground snap — cast from well above for the same reason as the follower: a ray
     // starting below the floor cannot find it, and the body never recovers
-    const g = this.world.groundAt(p.x, p.z, p.y + 8);
+    const g = this.world.groundNear(p.x, p.z, p.y);
     if (g !== null) {
       const dy = g - p.y;
       if (dy > 0.4) p.y = g;
@@ -702,7 +702,8 @@ export class Enemy {
         const canTrack = this.cfg.sightRange > 0 ? (seen > 0 || this.lastSeenT < 4) : false;
         if (canTrack || d < 2.6) this.noiseTarget = playerPos.clone();
         const arrived = this.moveToward(this.noiseTarget || playerPos, this.cfg.chaseSpeed, dt);
-        this.beginAttack(d, onAttack);
+        // a strike needs the body on the player's level, not on a gallery over their head
+        if (Math.abs((playerPos.y - EYE) - p.y) < 1.6) this.beginAttack(d, onAttack);
         if (arrived && d > 3.5 && this.lastSeenT > 4) {
           this.suspicion = 0.4;
           this.state = 'investigate';
@@ -793,8 +794,9 @@ export class Enemy {
     this.group.rotation.x = -0.16 * Math.sin(k * Math.PI);   // coil and release
     if (this.windT <= 0) {
       const d = Math.hypot(this.group.position.x - playerPos.x, this.group.position.z - playerPos.z);
+      const level = Math.abs((playerPos.y - EYE) - this.group.position.y) < 1.6;
       // step out of reach during the wind-up and it misses
-      if (d < this.cfg.attackRange + 0.45) this._pendingAttack?.(this.cfg.damage, this);
+      if (d < this.cfg.attackRange + 0.45 && level) this._pendingAttack?.(this.cfg.damage, this);
       this.cancelAttack();
     }
     return true;
@@ -981,7 +983,7 @@ export class Follower {
     // Ground snap. The ray used to start 1.7m above her, so once she slipped further
     // than that below a floor — easy on the Flores ramp at 6.6 m/s — it began underneath
     // the floor, found nothing, and she stayed under the world permanently.
-    const g = this.world.groundAt(p.x, p.z, p.y + 8);
+    const g = this.world.groundNear(p.x, p.z, p.y);
     if (g !== null) {
       const dy = g - p.y;
       if (dy > 0.4) p.y = g;                                  // never leave her under it

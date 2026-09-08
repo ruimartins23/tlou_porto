@@ -141,6 +141,7 @@ export class World {
   // Register a light as a *source*. The light object itself is detached from rendering;
   // existing flicker code can keep writing to its .intensity and the rig will pick it up.
   addCullableLight(light, priority = 0) {
+    light.layers.enable(1);   // the weapon in hand renders on layer 1 and wants this light too
     light.visible = false;                 // never rendered directly
     light.userData.priority = priority;
     this.lightSources.push(light);
@@ -209,15 +210,29 @@ export class World {
     const sun = this.sun;
     if (!sun) return;
     const R = 48;
-    // slide the rig along the *original* sun direction so the angle is bit-for-bit unchanged
-    sun.target.position.set(focus.x, focus.y - 1.2, focus.z);
-    sun.position.copy(sun.target.position).addScaledVector(this.sunDir, -this.sunDist);
     const cam = sun.shadow.camera;
     if (cam.left !== -R) {
       cam.left = -R; cam.right = R; cam.top = R; cam.bottom = -R;
       cam.near = 1; cam.far = this.sunDist + 120;
       cam.updateProjectionMatrix();
     }
+    // Slide the rig along the *original* sun direction so the angle is bit-for-bit
+    // unchanged — and move it in whole shadow-map texels. Following the player by any
+    // fraction of a texel re-rasterises every shadow edge on a new grid each frame, and
+    // the edges crawl and shimmer as you walk; snapped, the map only shifts by exact
+    // pixels and the edges hold still.
+    if (!this._shadowBasis) {
+      this._shadowBasis = new THREE.Matrix4().lookAt(new THREE.Vector3(), this.sunDir, new THREE.Vector3(0, 1, 0));
+      this._shadowBasisInv = this._shadowBasis.clone().invert();
+      this._shadowTmp = new THREE.Vector3();
+    }
+    const texel = (2 * R) / sun.shadow.mapSize.width;
+    const t = this._shadowTmp.set(focus.x, focus.y - 1.2, focus.z).applyMatrix4(this._shadowBasisInv);
+    t.x = Math.round(t.x / texel) * texel;
+    t.y = Math.round(t.y / texel) * texel;
+    t.applyMatrix4(this._shadowBasis);
+    sun.target.position.copy(t);
+    sun.position.copy(t).addScaledVector(this.sunDir, -this.sunDist);
   }
 
   box(w, h, d, mat, x, y, z, { shadow = true, solid = true, occlude = false } = {}) {
@@ -266,6 +281,29 @@ export class World {
     this.downRay.set(new THREE.Vector3(x, fromY + 0.1, z), new THREE.Vector3(0, -1, 0));
     const hits = this.downRay.intersectObjects(this.walkables, false);
     return hits.length > 0 ? hits[0].point.y : null;
+  }
+
+  // The floor for a body whose feet are at y. groundAt from eight metres up returns the
+  // first surface the ray meets, which under the Bolhão gallery or the bridge deck is the
+  // gallery, not the street — an infected below it snapped up onto the walkway and
+  // fought the player from five metres overhead. Take the highest floor no more than a
+  // step above the feet; only when every floor is above them (the body has slipped
+  // under the world) take the lowest one to climb back out.
+  // A floor just overhead (under 1.6m) with the feet clearly below it is the body
+  // sunk into that floor — the Flores ramp at running speed — and it climbs back out.
+  // A floor further overhead is a different storey and is ignored.
+  groundNear(x, z, y, stepUp = 0.6, reach = 8) {
+    this.downRay.set(new THREE.Vector3(x, y + reach, z), new THREE.Vector3(0, -1, 0));
+    const hits = this.downRay.intersectObjects(this.walkables, false);
+    if (hits.length === 0) return null;
+    let above = null, below = null;
+    for (const h of hits) {
+      if (h.point.y <= y + stepUp) { below = h.point.y; break; }
+      above = h.point.y;   // lowest floor over the feet so far
+    }
+    if (below === null) return above;
+    if (above !== null && above - y < 1.6 && y - below > 0.3) return above;
+    return below;
   }
 
   ivyPatch(x, y, z, w, h, rotY, depthOffset = 0.06) {
@@ -797,7 +835,7 @@ export class World {
     this.rampQuad(108, 126, 0, 12, 16, 16, 6, 6, M.granite, 6);
     // muralha masses under/around the stairs
     this.box(30, 26, 34, M.graniteBig, 111, 0.5, -14, { solid: false, shadow: false });
-    this.box(18, 14, 12, M.graniteBig, 117, -1, 6, { solid: false, shadow: false });
+    this.box(18, 14, 12, M.graniteBig, 117, -1.02, 6, { solid: false, shadow: false });   // 2cm under the deck: same-height tops fought
     // Sé terrace south parapet, open at the stairs (x 96..108)
     this.box(41, 1.2, 1, M.granite, 75.5, 28.6, -28.1, { solid: false });
     this.solid(55, 96, 27.8, 29.4, -28.7, -27.6);
@@ -848,8 +886,10 @@ export class World {
     this.hillMass(-16, 42, -199, -164, 22 - T);
     this.hillMass(60, 70, -153, -112, 22 - T);   // north of the Sé-alley ramp foot
     // flanks of the Flores + alley street cuts
-    this.hillMass(20.5, 22.3, -118, -88, 22 - T);
-    this.hillMass(31.7, 33.5, -118, -88, 22 - T);
+    // the kerbs only fill the 0.3m slots between the ramp and the masses; wider, their
+    // tops overlapped the masses' tops and the two faces flickered against each other
+    this.hillMass(22, 22.3, -118, -88, 22 - T);
+    this.hillMass(31.7, 32, -118, -88, 22 - T);
     this.hillMass(58, 60.2, -112, -84, 28 - T);
     this.hillMass(69.8, 72, -112, -84, 28 - T);
     // under L3 Terreiro da Sé (y28) — carries the cathedral

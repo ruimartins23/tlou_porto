@@ -31,7 +31,9 @@ const r = await p.evaluate(async () => {
     const f = g.follower.group.position;
     const pp = g.player.position;
     const d = Math.hypot(f.x - pp.x, f.z - pp.z);
-    const gy = g.world.groundAt(f.x, f.z, f.y + 3);
+    // her floor is the one nearest her feet, not the topmost: at the Flores top the
+    // Almeida Garrett plaza plane runs 2.7m over the ramp she is actually standing on
+    const gy = g.world.groundNear(f.x, f.z, f.y);
     const sink = gy === null ? 0 : gy - f.y;          // positive means she is under the floor
     if (g.world.insideSolid(f.x, f.y + 0.9, f.z)) bad.buried++;
     if (gy === null || sink > 0.6) bad.sunk++;

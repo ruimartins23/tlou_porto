@@ -291,6 +291,44 @@ Portuguese and at 1024×600 (`artifacts/ui/`).
 | pause-row primary button sat 5px above its neighbours | stacked-button margin no longer applies inside a row |
 | a dialogue took the controls away while runners kept closing | infected hold while a line plays or the player is frozen |
 | an enemy's wound-up swing survived a checkpoint reset | reset clears the attack |
+| the gun barrel vanished into any wall closer than half a metre | the weapon draws in its own pass after a depth clear (`artifacts/ui/wall-shotgun.png`) |
+| every shot whited out the whole frame for four frames | muzzle light 26 → 8 (13 shotgun), flash sprite sized to the muzzle (`artifacts/ui/fire-frame.png`) |
+
+## Second player report: a floating attacker, a laggy feel, visual glitches
+
+**Floating enemy.** Enemies and the follower snapped to the *first* floor a ray from
+eight metres up could find. Under the Bolhão gallery that is the gallery, so an infected
+on the hall floor snapped 3.6m up onto the walkway and attacked with horizontal range
+checks only. `world.groundNear` now takes the floor nearest the feet (a floor overhead
+counts only within 1.6m, which is the sunk-into-the-ramp case), and a strike requires
+the bodies to be on the same level. `npm run raisedtest` places bodies under every raised
+floor and requires them to stay down and a raised body to deal nothing.
+
+**Frame time.** Measured with vsync off (`npm run perfprobe`), all enemies active:
+
+| window | ratio | render size | frame |
+| --- | --- | --- | --- |
+| 1440×900 @2x | 1.88 | 2712×1695 | 7.4ms |
+| 1440×900 @2x | 1.0 | 1440×900 | 7.2ms |
+
+The game itself is not the cost on this machine; a 5K-class surface is (headless
+Chromium spends ~17ms compositing a 5120×2880 backing regardless of what is drawn, so
+that size cannot be measured here). Two defences shipped anyway: the presets now cap the
+*rendered pixel count* (a 5K display renders at ~1.1x, a laptop keeps full sharpness),
+and the loop scales resolution dynamically — down a notch when a second averages worse
+than 17.5ms, back up under 10ms, never below 60% of the preset. `resScale` is in the
+diagnostics state.
+
+**Visual glitches.** Two systematic causes found and fixed:
+
+- *Shadow shimmer.* The shadow camera followed the player by fractional texels, so every
+  shadow edge re-rasterised on a new grid each frame and crawled as you walked. The rig
+  now moves in whole texels along the fixed sun basis.
+- *Z-fighting.* `npm run zfighttest` casts a ray down every 2m of the city and reports
+  two faces within 4mm on the same plane. Found and fixed: the entire Bolhão north
+  gallery (floor plane laid exactly on the underside boxes), the Flores kerb tops
+  overlapping the hill masses, the bridge abutment top level with the deck, and any two
+  neighbouring houses with the same floor count sharing an exact roof height.
 
 ## Not covered
 

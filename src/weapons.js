@@ -225,6 +225,12 @@ export class WeaponSystem {
     };
     for (const k in this.models) {
       this.models[k].visible = false;
+      this.models[k].traverse((o) => {
+        if (o.isLight) o.layers.enable(1); else o.layers.set(1);
+        // the gun metal mirrored the whole bright sky as a flat cream slab across its
+        // top face whenever the barrel pointed at a wall; a duller sheen reads as steel
+        if (o.isMesh && o.material.metalness > 0.5) o.material.envMapIntensity = 0.45;
+      });
       camera.add(this.models[k]);
     }
 
@@ -234,6 +240,7 @@ export class WeaponSystem {
     }));
     this.flash.scale.set(0.5, 0.5, 1);
     this.flash.visible = false;
+    this.flash.layers.set(1);   // drawn with the weapon, over the world
     camera.add(this.flash);
 
 
@@ -481,12 +488,16 @@ export class WeaponSystem {
   showFlash(w) {
     const muzzle = this.models[this.active].userData.muzzle || new THREE.Vector3(0, 0, -0.35);
     this.flash.position.copy(muzzle);
-    this.flash.scale.setScalar(this.active === 'shotgun' ? 0.75 : 0.5);
+    // at 0.35m from the eye a 0.5m sprite filled the frame; the world flash light carries
+    // the punch, the sprite only needs to sit on the muzzle
+    this.flash.scale.setScalar(this.active === 'shotgun' ? 0.11 : 0.075);
     this.flash.material.opacity = 1;
     this.flash.material.rotation = Math.random() * Math.PI;
     this.flash.visible = true;
     this.flash.getWorldPosition(this._flashWorld || (this._flashWorld = new THREE.Vector3()));
-    this.world.flashAt(this._flashWorld, this.active === 'shotgun' ? 40 : 26);
+    // 26 here, a third of a metre from the eye, whited out the whole frame for four
+    // frames on every shot; the flash should light the wall beside you, not blind you
+    this.world.flashAt(this._flashWorld, this.active === 'shotgun' ? 13 : 8);
     this.flashDecay = 1;
   }
 

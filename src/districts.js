@@ -78,7 +78,10 @@ function signTexture(text, fg = '#c8bd9e', bg = '#241f18', ruined = true) {
 function ruinHouse(world, x, width, floors, colorIdx, {
   z = 12, faceDir = 1, depth = 11, groundY = 0, azulejo = false, gutted = false,
 } = {}) {
-  const height = gutted ? floors * 3.1 * 0.45 : floors * 3.1;
+  // Two neighbours with the same floor count share an exact roof height, and where
+  // their footprints overlap the two roof faces fight for the same pixels. A few
+  // centimetres of seeded variation settles it without a visible step.
+  const height = (gutted ? floors * 3.1 * 0.45 : floors * 3.1) + rand() * 0.08;
   const facadeMat = facadeMaterial(
     RUIN_COLORS[colorIdx % RUIN_COLORS.length], gutted ? 1 : floors, Math.max(2, Math.round(width / 2.6)), azulejo);
   const sideCol = empenaMaterial(RUIN_COLORS[colorIdx % RUIN_COLORS.length], colorIdx + floors + (x | 0));
@@ -905,10 +908,11 @@ function buildBolhao(world) {
     [0.16, 1.0, GN - GS, X2 - 6, GY + 0.5, (GN + GS) / 2],
   ]) world.box(w, h, d, M.iron, x, y, z, { solid: false });
 
-  // gallery undersides + support columns
-  world.box(X2 - X1 - 2, 0.5, 5, M.granite, (X1 + X2) / 2, GY - 0.25, Z1 + 3.5, { solid: false });
-  world.box(5, 0.5, GN - GS, M.granite, X1 + 3.5, GY - 0.25, (GN + GS) / 2, { solid: false });
-  world.box(5, 0.5, GN - GS, M.granite, X2 - 3.5, GY - 0.25, (GN + GS) / 2, { solid: false });
+  // gallery undersides + support columns — their tops sit 1cm under the floor planes:
+  // at exactly GY the two faces fought and the whole north gallery flickered
+  world.box(X2 - X1 - 2, 0.5, 5, M.granite, (X1 + X2) / 2, GY - 0.26, Z1 + 3.5, { solid: false });
+  world.box(5, 0.5, GN - GS, M.granite, X1 + 3.5, GY - 0.26, (GN + GS) / 2, { solid: false });
+  world.box(5, 0.5, GN - GS, M.granite, X2 - 3.5, GY - 0.26, (GN + GS) / 2, { solid: false });
   // columns sit under the gallery arms only — never in the stair runs, which must stay clear
   for (const [cx, cz] of [[X1 + 6, GN], [X2 - 6, GN], [X1 + 6, GS - 2], [X2 - 6, GS - 2]]) {
     const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, GY - FY, 10), M.iron);
