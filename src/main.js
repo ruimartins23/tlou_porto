@@ -885,6 +885,8 @@ installDiagnostics({
   }),
 });
 
+window.__save = () => saveGame({ story, player, weapons, ui });
+
 installTestHooks({
   player, story, world, enemies, follower, weapons, ui, camera, scene, audio,
   start: async () => {

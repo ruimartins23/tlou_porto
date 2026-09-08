@@ -14,7 +14,8 @@
     "inspect:canvas": "node tools/inspect-threejs-canvas.mjs",
     "verbtest": "node artifacts/verbcheck.mjs",
     "falltest": "node artifacts/falltest.mjs",
-    "progression": "node artifacts/progression.mjs"
+    "progression": "node artifacts/progression.mjs",
+    "savetest": "node artifacts/savecheck.mjs"
   },
   "keywords": [],
   "author": "",
