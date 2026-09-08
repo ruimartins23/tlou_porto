@@ -739,8 +739,10 @@ export class World {
 
     // L0 — quay + praça
     this.floorPlane(-115, 100, -20, 30, 0, M.cobble);
-    // quay stone edge along the water
-    this.box(215, 1.6, 1.6, M.granite, -7, -0.8, 30.4, { solid: false });
+    // quay stone edge along the water — its top stands 3cm proud of the cobbles: level
+    // with them, the 0.4m where it overlapped the floor plane flickered along the whole
+    // river front, a line between the mooring posts that never sat still
+    this.box(215, 1.6, 1.6, M.granite, -7, -0.77, 30.4, { solid: false });
     // mooring posts
     const postGeo = new THREE.CylinderGeometry(0.22, 0.28, 0.9, 8);
     for (let x = -100; x <= 90; x += 12) {
@@ -815,8 +817,12 @@ export class World {
     this.solid(37, 42, 20, 40, -199, -164);
     this.solid(-16, 42, 20, 40, -201, -197);
 
-    // alley to the Sé — climbs south from the station's flank
-    this.rampQuad(60, 70, -112, -84, 22, 22, 28, 28, M.cobbleStreet, 8);
+    // Alley to the Sé — climbs south from the station's flank. The climb finishes at
+    // z=-86 and the last three metres are a flat landing: the Sé terrace floor starts at
+    // 28 around z=-85.5, so a ramp still climbing there met it as a 0.43m lip. With no
+    // jump in the game and a 0.25m step limit, that lip sealed the route to the Sé.
+    this.rampQuad(60, 70, -112, -86, 22, 22, 28, 28, M.cobbleStreet, 8);
+    this.rampQuad(60, 70, -86.5, -83, 28, 28, 28, 28, M.cobbleStreet, 8);
     this.stepUnderfill(60, 70, -112, -84, 22, 28);
     this.solid(56, 60, 21, 36, -112, -84);  // alley west wall
     this.solid(70, 74, 21, 36, -112, -84);  // alley east wall

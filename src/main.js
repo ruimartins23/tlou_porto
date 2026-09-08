@@ -289,6 +289,53 @@ weapons.enemies = enemies;
 weapons.onNoise = (pos, radius) => { for (const e of enemies) e.hearNoise(pos, radius); };
 weapons.onHudChange = () => ui.setWeapon(weapons);
 
+// Nothing may materialise inside the player's view. Arming the city switches every
+// enemy's mesh visible in one frame, and any of them already in your sightline simply
+// appeared out of thin air in front of you — the "monsters out of nowhere" the player
+// kept hitting on the walk out of the shelter. Enemies in view are held back, frozen
+// and hidden, and each is revealed the frame it is out of sight.
+const pendingReveal = new Set();
+let forcedReveals = 0;
+const _revFrustum = new THREE.Frustum();
+const _revMat = new THREE.Matrix4();
+const _revPos = new THREE.Vector3();
+const _revDir = new THREE.Vector3();
+const _revRay = new THREE.Raycaster();
+
+function seenByPlayer(pos) {
+  _revPos.set(pos.x, pos.y + 1.0, pos.z);          // chest height, not the feet
+  const dist = _revPos.distanceTo(camera.position);
+  if (dist > 90) return false;                      // too far for a pop to register
+  _revMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  _revFrustum.setFromProjectionMatrix(_revMat);
+  if (!_revFrustum.containsPoint(_revPos)) return false;
+  _revDir.copy(_revPos).sub(camera.position).normalize();
+  _revRay.set(camera.position, _revDir);
+  _revRay.far = dist - 0.4;
+  return _revRay.intersectObjects(world.occluders, false).length === 0;
+}
+
+function armEnemy(e) {
+  if (e.dead) return;
+  if (seenByPlayer(e.group.position)) pendingReveal.add(e);   // stays frozen and hidden
+  else { pendingReveal.delete(e); e.setActive(true); }
+}
+
+function updateReveals() {
+  if (pendingReveal.size === 0) return;
+  for (const e of pendingReveal) {
+    const d = e.group.position.distanceTo(player.position);
+    // A body you could walk into is worse than a pop, so there is a close-range valve.
+    // It is counted: in a normal run it should never fire.
+    const forced = d < 12;
+    if (forced || !seenByPlayer(e.group.position)) {
+      if (forced) forcedReveals++;
+      pendingReveal.delete(e);
+      e.setActive(true);
+    }
+  }
+}
+
 story.onCheckpoint = () => autosave();
 story.onStageChange = (n) => {
   audio.setDrone(n === 4 || n === 6);
@@ -296,7 +343,7 @@ story.onStageChange = (n) => {
   // arm the city the moment you leave the shelter — no cheap deaths mid-prologue
   if (n >= 1 && !combatArmed) {
     combatArmed = true;
-    for (const e of enemies) if (!e.dead) e.setActive(true);
+    for (const e of enemies) armEnemy(e);
   }
 };
 story.onGameEnd = (text) => {
@@ -381,7 +428,7 @@ function findLootTarget() {
 }
 
 function doLoot(target) {
-  target.looted = true;
+  target.markLooted();   // also puts out the unsearched-body glow
   audio.play('pickup');
   const got = [];
   const roll = () => Math.random();
@@ -609,7 +656,7 @@ $('btn-start').addEventListener('click', (e) => {
   if (pendingLoad) {
     pendingLoad = false;
     const ok = loadGame({ story, player, weapons, ui, follower, enemies,
-      onStage: (n) => { combatArmed = n >= 1; for (const en of enemies) en.setActive(n >= 1); } });
+      onStage: (n) => { combatArmed = n >= 1; for (const en of enemies) { if (n >= 1) armEnemy(en); else en.setActive(false); } } });
     if (ok) {
       ui.setHealth(player.health, player.maxHealth);
       ui.setSupplies(player.bandages, player.bricks, player.molotovs);
@@ -753,6 +800,8 @@ function frame() {
       ui.setWeapon(weapons); // keep reload/ammo readout live
       audio.setHeartbeat(player.health > 0 && player.health <= 30);
 
+      updateReveals();
+
       // enemies
       let maxSuspicion = 0;
       let hunter = null, hunterD = Infinity;
@@ -796,6 +845,8 @@ function frame() {
       story.infectedKilled = deadInfected;
       story.corvosKilled = deadCorvos;
       ui.setDetection(maxSuspicion, !!hunter);
+      // a committed hunter, or a hit taken in the last half second, holds story beats back
+      story.combatHot = !!hunter || player.hurtT > 0;
       // Point at the nearest hunter while it is off screen. Something sprinting at your
       // back with no cue is what "it appeared out of nowhere" actually means.
       if (hunter) {
@@ -921,7 +972,7 @@ if (QA_HOOKS) installQaHooks();
 
 function installQaHooks() {
 window.__settings = Settings;
-window.__game = { THREE, player, story, world, enemies, follower, weapons, ui, camera, scene, audio, grade, renderer, composer, getFps: () => fpsValue };
+window.__game = { THREE, player, story, world, enemies, follower, weapons, ui, camera, scene, audio, grade, renderer, composer, armEnemy, seenByPlayer, getFps: () => fpsValue };
 
 // Canvas-inspector / visual-harness contract. Real implementations only: a no-op
 // hook captures a live animating scene and then every rerun diffs against noise.
@@ -944,6 +995,8 @@ installDiagnostics({
         p95: +a[Math.floor(a.length * 0.95)].toFixed(2) } : null; })(),
     quality: Settings.quality,
     resScale: +resScale.toFixed(2),
+    pendingReveal: pendingReveal.size,
+    forcedReveals,
     bake: bakeStats,
   }),
 });

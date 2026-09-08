@@ -9,8 +9,8 @@ const STEPS = [
   {
     id: 'crouch',
     when: (c) => c.stage >= 1,
-    hint: tx('Hold [C] to crouch — upright footsteps carry',
-             'Mantém [C] para te agachares — passos em pé ouvem-se ao longe'),
+    hint: tx('Press [C] to crouch — upright footsteps carry',
+             'Carrega [C] para te agachares — passos em pé ouvem-se ao longe'),
     done: (c) => c.crouchHeld > 0.6,
     praise: tx('Good. Crouched, you are almost silent.', 'Boa. Agachada, és quase silenciosa.'),
     patience: 75,

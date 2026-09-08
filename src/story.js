@@ -915,6 +915,7 @@ export class Story {
 
   // called by main when the player dies
   onDeath() {
+    this.combatHot = false;
     this.timesDied++;
     this.audio.play('death');
     this.audio.setHeartbeat(false);
@@ -1061,7 +1062,10 @@ export class Story {
         p.glow.material.opacity = 0.45 + Math.sin(t * 2.6 + p.baseY * 2) * 0.2;
       }
     }
-    if (!this.ui.dialogueActive && !this.player.frozen) {
+    // A story beat takes the controls away, so it must never open in the middle of a
+    // fight: crossing a trigger line while a runner was on you dropped you into a
+    // conversation you could not answer. The beat waits until the fight is settled.
+    if (!this.ui.dialogueActive && !this.player.frozen && !this.combatHot) {
       for (const trig of this.triggers) {
         const dx = playerPos.x - trig.pos.x, dz = playerPos.z - trig.pos.z;
         if (trig.when() && Math.hypot(dx, dz) < trig.radius && Math.abs(playerPos.y - trig.pos.y) < 6) {

@@ -330,6 +330,37 @@ diagnostics state.
   overlapping the hill masses, the bridge abutment top level with the deck, and any two
   neighbouring houses with the same floor count sharing an exact roof height.
 
+## Third player report: pop-in, a sealed route, and geometry that made no sense
+
+Nine defects, found from six player reports in one session. `npm run integritytest`
+covers all of them.
+
+**Every enemy carried a NaN transform for the whole run.** `windT` was never
+initialised, and `updateWindup`'s guard `windT <= 0` does not reject `undefined`
+(`undefined <= 0` is false), so the first frame computed `undefined - dt = NaN` and the
+enemy's `rotation.x` stayed NaN for the rest of the session. A NaN world matrix does not
+disappear — the GPU rasterises it as stray shards, which is the "random vertical pole"
+the player photographed crossing the Largo de São Domingos, where six NaN errantes were
+patrolling. Nothing in the suite could see this; the integrity check now scans every
+node in the scene graph for a non-finite position, rotation, scale or world matrix,
+after combat has exercised the code that writes them.
+
+**The route to the Sé was sealed.** The alley ramp was still climbing when it met the Sé
+terrace at y=28, leaving a 0.43m lip. The player can climb 0.25m and the game has no
+jump, so the objective was unreachable. The ramp now finishes its climb at z=-86 with a
+flat landing over the join; worst step on the whole alley is 0.17m.
+
+| defect | cause | fix |
+| --- | --- | --- |
+| monsters appear out of nowhere | arming the city switched every enemy's mesh visible in one frame, some of them in the player's sightline | enemies in view are held frozen and hidden, revealed the frame they are out of sight; a 12m valve stops an invisible body being walkable-into, and is counted in diagnostics |
+| bodies vanish on death | the death fall pushed the corpse 0.42m *down* while it rotated flat, burying it | the fall lifts by what the rotation costs; measured to rest on the floor |
+| no way to tell which bodies are unsearched | nothing marked them | unsearched bodies carry the same faint glow as every other pickup, put out on searching |
+| a cutscene opened mid-fight | story triggers only checked dialogue and freeze state | a beat waits while a hunter is committed or a hit landed in the last half second |
+| roofs upside down | the slab tilt sign was inverted, lifting both eaves and dropping the ridge — a valley, not a gable | sign flipped; the eaves now land exactly on the wall top, which is what the existing height offset was written for |
+| floating stones in São Bento | fungal growths were scattered up to 2.6m above the floor with nothing under them | they sit on the floor |
+| a flickering line along the river | the quay edge top was exactly level with the cobbles | raised 3cm |
+| crouch had to be held | — | crouch toggles, Shift stands you up, and the pose holds through a takedown instead of standing and dropping mid-kill |
+
 ## Not covered
 
 - **Mobile.** The game is pointer-lock + WASD and has no touch controls; it is a

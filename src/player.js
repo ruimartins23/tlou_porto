@@ -58,6 +58,7 @@ export class Player {
     this.stepAccum = 0;
     this.running = false;
     this.crouching = false;
+    this.crouchToggle = false;
     this.crouchBlend = 0;
     // sprint stamina
     this.stamina = 100;
@@ -87,7 +88,13 @@ export class Player {
       this.pitch -= e.movementY * sens;
       this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch));
     });
-    document.addEventListener('keydown', (e) => { this.keys[e.code] = true; });
+    document.addEventListener('keydown', (e) => {
+      // Crouch toggles: press to go down, press again to stand. Holding a key down for
+      // the length of a district is not a thing to ask of anyone's hand. The guard on
+      // the previous key state is what stops auto-repeat flickering it every frame.
+      if (e.code === 'KeyC' && !this.keys.KeyC && this.canControl) this.crouchToggle = !this.crouchToggle;
+      this.keys[e.code] = true;
+    });
     document.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
     window.addEventListener('blur', () => { this.keys = {}; });
   }
@@ -363,11 +370,17 @@ export class Player {
 
     this.hurtT = Math.max(0, this.hurtT - dt);
     this.running = false;
-    this.crouching = false;
+    // Hold the crouch pose through anything that takes the controls away — a takedown
+    // freezes you for a third of a second, and popping upright and dropping back down
+    // in the middle of a stealth kill read as a glitch. Recomputed below when you have
+    // control again.
+    this.crouching = this.crouchToggle && this.grounded && !this.canControl;
 
     if (this.canControl) {
       // crouch is bound to C, not Ctrl — Ctrl+W would close the browser tab
-      const crouchKey = this.keys['KeyC'];
+      // asking to run stands you up, rather than Shift silently doing nothing
+      if (this.crouchToggle && (this.keys['ShiftLeft'] || this.keys['ShiftRight'])) this.crouchToggle = false;
+      const crouchKey = this.crouchToggle;
       const wantRun = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) && !crouchKey && !this.focusing;
       const run = wantRun && !this.staminaLock && this.stamina > 0;   // no sprint on an empty tank
       this.crouching = !!crouchKey && this.grounded && !run;
@@ -483,6 +496,7 @@ export class Player {
   }
 
   teleport(x, y, z, yaw = null) {
+    this.crouchToggle = false;      // never respawn crouched
     this.position.set(x, y + EYE_HEIGHT, z);
     this.velY = 0;
     if (yaw !== null) this.yaw = yaw;

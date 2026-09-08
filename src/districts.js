@@ -122,7 +122,11 @@ function ruinHouse(world, x, width, floors, colorIdx, {
       }
       const slab = new THREE.Mesh(new THREE.BoxGeometry(width + 0.6, 0.25, depth / 2 + 0.7), world.mats.roof);
       slab.position.set(x, groundY + height + Math.sin(slope) * depth / 4, zc + s * depth / 4);
-      slab.rotation.x = -s * slope;
+      // The sign was inverted: both slabs lifted their outer edges and dropped the
+      // ridge, so every house wore a valley instead of a gable — roofs pointing the
+      // wrong way up across the whole skyline. With this, the eaves land exactly on
+      // the wall top (which is what the height offset above was written for).
+      slab.rotation.x = s * slope;
       slab.castShadow = true;
       world.scene.add(slab);
     }
@@ -441,7 +445,9 @@ function buildSaoBento(world) {
   for (const [fx, fz, fs] of [[62, -146, 1.6], [76, -145, 2.2], [88.5, -134, 1.8], [70, -113.5, 1.4], [52, -128, 1.5]]) {
     for (let b = 0; b < 5; b++) {
       const blob = new THREE.Mesh(new THREE.SphereGeometry(0.3 + rand() * fs * 0.35, 8, 6), fungal);
-      blob.position.set(fx + (rand() - 0.5) * fs, FY + 0.2 + rand() * 2.4, fz + (rand() - 0.5) * 1.2);
+      // Growths sit on the floor. Scattered up to 2.6m they read as pale stones hanging
+      // in mid-air in the middle of the concourse, which is what they looked like.
+      blob.position.set(fx + (rand() - 0.5) * fs, FY + 0.12 + rand() * 0.5, fz + (rand() - 0.5) * 1.2);
       blob.scale.y = 0.55;
       blob.castShadow = true;
       world.scene.add(blob);

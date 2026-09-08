@@ -295,6 +295,12 @@ export class Enemy {
     this.active = true;
     this.dead = false;
     this.deathT = 0;
+    // Wind-up state must start as real numbers. Left undefined, updateWindup's
+    // `windT <= 0` guard did not catch it (undefined <= 0 is false), so the first frame
+    // computed undefined - dt = NaN and every enemy carried a NaN rotation for the rest
+    // of the run — a NaN world matrix rasterises as stray poles and flickering shards.
+    this.windT = 0;
+    this.windMax = this.cfg.windup ?? 0.36;
     this.looted = false;   // bodies can be searched once
     this.ray = new THREE.Raycaster();
 
@@ -351,6 +357,11 @@ export class Enemy {
     this.ghost.scale.copy(this.group.scale);
     this.ghostMat.color.setHex(color);
     this.ghostMat.opacity = 0.28 + 0.18 * pulse;
+  }
+
+  markLooted() {
+    this.looted = true;
+    if (this.lootGlow) this.lootGlow.visible = false;
   }
 
   reset() {
@@ -606,10 +617,31 @@ export class Enemy {
 
     if (this.dead) {
       if (this.windT > 0) this.cancelAttack();
+      // A body you have not searched yet carries the same faint glow every other
+      // pickup in the city does. Without it there is no way to tell, at a glance,
+      // which of the dead still has something in their pockets.
+      if (!this.lootGlow && this.world.glowTex) {
+        this.lootGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: this.world.glowTex, color: 0xc8b06a, transparent: true,
+          blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.34,
+        }));
+        this.lootGlow.scale.set(1.5, 1.5, 1);
+        this.lootGlow.userData.dynamic = true;
+        this.world.scene.add(this.lootGlow);
+      }
+      if (this.lootGlow) {
+        this.lootGlow.visible = !this.looted;
+        this.lootGlow.position.set(p.x, p.y + 0.55, p.z);
+        this.lootGlow.material.opacity = 0.22 + Math.sin(t * 2.4) * 0.12;
+      }
       this.deathT += dt;
       const k = Math.min(1, this.deathT / 0.6);
       this.group.rotation.x = -k * Math.PI / 2 * 0.94;
-      if (this.deathT < 0.7) p.y -= dt * 0.6;
+      // Lying flat, the body hangs about 0.15m below the group origin at its feet. The
+      // fall used to push it a further 0.42m DOWN, so a corpse settled underneath the
+      // cobbles: you could stand on a kill and never see the body to search it. Lift it
+      // by what the rotation costs instead, so it comes to rest on the ground.
+      if (this.deathT < 0.7) p.y += dt * 0.55;   // measured: lifts the body clear of the floor
       return;
     }
     if (this.stunT > 0) {
@@ -780,9 +812,9 @@ export class Enemy {
   }
 
   updateWindup(dt, playerPos) {
-    if (this.windT <= 0) return false;
+    if (!(this.windT > 0)) return false;   // also rejects undefined and NaN
     this.windT -= dt;
-    const k = 1 - Math.max(0, this.windT) / this.windMax;   // 0 -> 1 across the wind-up
+    const k = 1 - Math.max(0, this.windT) / (this.windMax || 0.36);   // 0 -> 1 across the wind-up
     const L = this.group.userData.limbs;
     if (L) {
       // arms rise and hold, then snap through on the last quarter
