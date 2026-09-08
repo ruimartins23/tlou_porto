@@ -1,7 +1,7 @@
 // CINZA — districts: ruined Ribeira, largo shops, São Bento station, the Sé,
 // Gaia cellars, backdrop hills and landmarks.
 import * as THREE from 'three';
-import { ruinFacadeTexture, empenaTexture, backdropFacadeTexture, rand, withSeed } from './textures.js';
+import { ruinFacadeTexture, empenaTexture, backdropFacadeTexture, woodTexture, rand, withSeed } from './textures.js';
 
 // One gable texture repeated down a whole street reads as wallpaper. Four variants,
 // picked per house, break the row up for the cost of three extra 128x256 canvases.
@@ -388,8 +388,11 @@ function buildSaoBento(world) {
   world.box(X2 - 70, H, 1, wall, (70 + X2) / 2, FY + H / 2, Z2 - 0.5, { occlude: true });
   world.box(10, H - 4.2, 1, wall, 65, FY + 4.2 + (H - 4.2) / 2, Z2 - 0.5, { solid: false, occlude: true });
   // ceiling + roof
+  // boarded ceiling lost in the gloom — a plain near-black plane read as a hole in
+  // the render, not as a roof
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(X2 - X1, Z2 - Z1),
-    new THREE.MeshStandardMaterial({ color: 0x1c1a17, side: THREE.DoubleSide, roughness: 1 }));
+    new THREE.MeshStandardMaterial({ map: withSeed(7001, () => woodTexture('#4a3c2c', 10, 5)),
+      emissive: 0x100d0a, side: THREE.DoubleSide, roughness: 1 }));
   ceil.rotation.x = Math.PI / 2;
   ceil.position.set((X1 + X2) / 2, FY + H, (Z1 + Z2) / 2);
   world.scene.add(ceil);
@@ -643,7 +646,8 @@ function buildGaia(world) {
   world.box(0.8, H, Z2 - Z1, wall, X2, H / 2, (Z1 + Z2) / 2, { occlude: true });
   world.box(X2 - X1, H, 0.8, wall, (X1 + X2) / 2, H / 2, Z2, { occlude: true });
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(X2 - X1, Z2 - Z1),
-    new THREE.MeshStandardMaterial({ color: 0x18150f, side: THREE.DoubleSide, roughness: 1 }));
+    new THREE.MeshStandardMaterial({ map: withSeed(7002, () => woodTexture('#3e3224', 8, 4)),
+      emissive: 0x0c0a08, side: THREE.DoubleSide, roughness: 1 }));
   ceil.rotation.x = Math.PI / 2;
   ceil.position.set((X1 + X2) / 2, H, (Z1 + Z2) / 2);
   world.scene.add(ceil);

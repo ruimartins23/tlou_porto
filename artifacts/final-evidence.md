@@ -276,6 +276,22 @@ damage numbers were left alone deliberately.
 Enemy avoidance costs nothing measurable: with all 37 enemies active in the densest
 district at 1600×900, chasing runs at 4.1ms of CPU per frame against 4.2ms patrolling.
 
+## Input and interface
+
+Driven with real key and mouse events (`npm run inputtest`, 8 checks), plus captures in
+Portuguese and at 1024×600 (`artifacts/ui/`).
+
+| found | fix |
+| --- | --- |
+| HUD stayed hidden after closing the notebook or the kit | overlay state now read from the DOM, not a flag assigned after the toggle ran |
+| number keys, F and J worked behind the pause screen | only Escape reaches the game while paused or in settings |
+| a click with the kit sheet open fired the gun | mouse ignores clicks when the player has no control |
+| Settings' Close button sat below a 720-tall screen | sheet compacted, short-viewport media query; Close bottom 654/720 and 595/600 |
+| a "Progress saved" toast landed on the dialogue choices | toast lifts while talking |
+| pause-row primary button sat 5px above its neighbours | stacked-button margin no longer applies inside a row |
+| a dialogue took the controls away while runners kept closing | infected hold while a line plays or the player is frozen |
+| an enemy's wound-up swing survived a checkpoint reset | reset clears the attack |
+
 ## Not covered
 
 - **Mobile.** The game is pointer-lock + WASD and has no touch controls; it is a
@@ -284,5 +300,5 @@ district at 1600×900, chasing runs at 4.1ms of CPU per frame against 4.2ms patr
   52 damage in one frame with no grace window (100 → 48 → dead in under two seconds).
   The lethality looks deliberate — `characters.js` carries an explicit balance note that
   fleeing should rarely work — so this was left alone and is flagged rather than changed.
-- **Visual regression baselines.** The capture set exists and is deterministic
-  (seeded + frozen), but no Playwright snapshot suite was committed.
+- **Difficulty tuning** beyond the dialogue hold above is still a judgement call left
+  to the designer.

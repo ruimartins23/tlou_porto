@@ -350,7 +350,7 @@
     overflow-y: auto; padding: 6vh 20px;
   }
   .sheet-inner {
-    max-width: 560px; margin: 0 auto; padding: 32px 40px 34px;
+    max-width: 560px; margin: 0 auto; padding: 26px 40px 28px;
     background: linear-gradient(180deg, #16141c, #100f14);
     border-radius: 3px;
     box-shadow: 0 22px 44px rgba(0,0,0,0.66), 0 2px 0 rgba(184,160,92,0.22) inset;
@@ -430,17 +430,17 @@
   .hintkey { color: var(--ash-faint); }
   .setgroup {
     color: var(--gold); font-family: var(--mono); font-size: 11px; letter-spacing: 0.26em;
-    text-transform: uppercase; margin: 26px 0 14px; display: flex; align-items: center; gap: 10px;
+    text-transform: uppercase; margin: 18px 0 10px; display: flex; align-items: center; gap: 10px;
   }
   .setgroup::after { content: ''; height: 1px; flex: 1; background: var(--line); }
   .setgroup:first-of-type { margin-top: 0; }
-  .setrow { margin-bottom: 18px; }
+  .setrow { margin-bottom: 14px; }
   .setrow label { display: flex; justify-content: space-between; align-items: baseline;
     color: var(--ash); font-size: 14px; margin-bottom: 8px; gap: 16px; }
   /* fixed-width numerals: the value must not shove the label as it changes */
   .setrow label span.val { color: var(--gold); font-family: var(--mono); font-size: 13px;
     font-variant-numeric: tabular-nums; min-width: 5ch; text-align: right; }
-  .setrow .hint { color: var(--ash-faint); font-size: 12.5px; margin-top: 6px; line-height: 1.55; }
+  .setrow .hint { color: var(--ash-faint); font-size: 12.5px; margin-top: 4px; line-height: 1.5; }
   .setrow input[type=range] { width: 100%; accent-color: var(--gold); cursor: pointer; }
   .setrow input[type=range]:focus-visible { outline: 2px solid var(--ash); outline-offset: 4px; }
   .qbtns { display: flex; gap: 8px; }
@@ -468,7 +468,14 @@
   .switch input:checked + .track { background: rgba(184,160,92,0.24); border-color: rgba(184,160,92,0.7); }
   .switch input:checked + .track::after { transform: translateX(22px); background: var(--gold-bright); }
   .switch input:focus-visible + .track { outline: 2px solid var(--ash); outline-offset: 3px; }
-  #settings-actions { display: flex; gap: 12px; margin-top: 30px; }
+  #settings-actions { display: flex; gap: 12px; margin-top: 20px; }
+  /* a 720-tall laptop screen is the common case, and Close sat below its bottom edge */
+  @media (max-height: 700px) {
+    .sheet { padding: 3vh 20px; }
+    .sheet-inner { padding: 22px 32px 24px; }
+    .setgroup { margin: 12px 0 8px; }
+    .setrow { margin-bottom: 10px; }
+  }
 
   #settings-close { margin-top: 8px; }
 
@@ -550,6 +557,9 @@
 
   /* ---------- buttons ---------- */
   .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 26px; }
+  /* the stacked-button rule below gave every button but the first a top margin, so the
+     primary sat 5px above its neighbours in the row */
+  .screen .actions .btn + .btn { margin-top: 0; }
   .btn {
     font-family: inherit; font-size: 14px; letter-spacing: 0.2em; text-transform: uppercase;
     padding: 14px 34px; cursor: pointer; border-radius: 2px; position: relative;

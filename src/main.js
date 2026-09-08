@@ -715,8 +715,13 @@ function frame() {
       let maxSuspicion = 0;
       let hunter = null, hunterD = Infinity;
       let deadInfected = 0, deadCorvos = 0;
+      // A line of dialogue takes the controls away, so nothing may close on the player
+      // while it plays: a runner mid-chase when a trigger fired was a death you could
+      // only watch. The infected hold their pose for the sentence and resume after.
+      const holdEnemies = ui.dialogueActive || player.frozen;
       for (const e of enemies) {
         const d = e.group.position.distanceTo(player.position);
+        if (holdEnemies && !e.dead) { e.setGhost(false); continue; }
         if (e.dead) {
           if (e.type === 'corvo') deadCorvos++; else deadInfected++;
           if (e.deathT < 2) e.update(dt, t, player.position, false, false, () => {});
