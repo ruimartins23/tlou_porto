@@ -52,6 +52,7 @@
   /* During dialogue the kit readout is not the decision being made, and it sat inside
      the subtitle's own gradient. It steps back for the duration. */
   body.talking #vitals, body.talking #stance { opacity: 0.18; transition: opacity 0.3s ease; }
+  body.talking #tutorial.show { opacity: 0; }
 
   #objective {
     position: absolute; top: 24px; left: 50%; transform: translateX(-50%);
@@ -210,8 +211,11 @@
   #detect.hot { animation: alertPulse 0.55s ease-in-out infinite; }
   @keyframes alertPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 
+  /* The lesson line sat at 62%, directly under the interact prompt at 56%, and the two
+     stacked in the middle of the screen. It lives low now, above the toast, and steps
+     aside for dialogue. */
   #tutorial {
-    position: absolute; top: 62%; left: 50%; transform: translateX(-50%);
+    position: absolute; bottom: 150px; left: 50%; transform: translateX(-50%);
     color: #e9e0c8; font-size: 15px; letter-spacing: 0.4px; text-align: center;
     background: rgba(8,8,10,0.72); padding: 9px 22px; border-radius: 2px;
     border: 1px solid rgba(184,160,92,0.45); text-shadow: 0 1px 4px #000;

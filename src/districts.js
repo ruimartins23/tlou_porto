@@ -1,7 +1,7 @@
 // CINZA — districts: ruined Ribeira, largo shops, São Bento station, the Sé,
 // Gaia cellars, backdrop hills and landmarks.
 import * as THREE from 'three';
-import { ruinFacadeTexture, empenaTexture, rand, withSeed } from './textures.js';
+import { ruinFacadeTexture, empenaTexture, backdropFacadeTexture, rand, withSeed } from './textures.js';
 
 // One gable texture repeated down a whole street reads as wallpaper. Four variants,
 // picked per house, break the row up for the cost of three extra 128x256 canvases.
@@ -724,6 +724,8 @@ function buildGaia(world) {
 }
 
 // ------------------------------------------------------------------ backdrop
+const SKYLINE_GREY = new THREE.Color(0x9a948a);
+
 function buildBackdrop(world) {
   const M = world.mats;
   // north hillside city rising behind everything
@@ -732,7 +734,12 @@ function buildBackdrop(world) {
   hill.position.set(0, 42, -225);
   world.scene.add(hill);
   const houseGeo = new THREE.BoxGeometry(1, 1, 1);
-  const inst = new THREE.InstancedMesh(houseGeo, new THREE.MeshStandardMaterial({ roughness: 0.98 }), 220);
+  // one shared window-grid texture for the whole skyline; the per-instance colour tints
+  // it, so the row still varies without two hundred materials
+  const skylineTex = withSeed(6100, () => backdropFacadeTexture());
+  skylineTex.repeat.set(2, 3);
+  const inst = new THREE.InstancedMesh(houseGeo,
+    new THREE.MeshStandardMaterial({ map: skylineTex, roughness: 0.98 }), 220);
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
   for (let k = 0; k < 220; k++) {
@@ -745,7 +752,10 @@ function buildBackdrop(world) {
     dummy.rotation.y = (rand() - 0.5) * 0.4;
     dummy.updateMatrix();
     inst.setMatrixAt(k, dummy.matrix);
-    col.set(RUIN_COLORS[Math.floor(rand() * RUIN_COLORS.length)]).multiplyScalar(0.45 + rand() * 0.35);
+    // the paint has been fading for years and sits behind a hundred metres of haze:
+    // full-strength Ribeira colours out there read as candy, not a city
+    col.set(RUIN_COLORS[Math.floor(rand() * RUIN_COLORS.length)]).lerp(SKYLINE_GREY, 0.45)
+      .multiplyScalar(0.55 + rand() * 0.3);
     inst.setColorAt(k, col);
   }
   inst.instanceMatrix.needsUpdate = true;
@@ -783,7 +793,7 @@ function buildBackdrop(world) {
   gHill.rotation.x = -Math.PI / 2 - 0.24;
   gHill.position.set(0, 12, 210);
   world.scene.add(gHill);
-  const gInst = new THREE.InstancedMesh(houseGeo, new THREE.MeshStandardMaterial({ roughness: 0.98 }), 120);
+  const gInst = new THREE.InstancedMesh(houseGeo, inst.material, 120);
   for (let k = 0; k < 120; k++) {
     const hx = -200 + rand() * 400;
     const hz = 154 + rand() * 90;
@@ -794,7 +804,8 @@ function buildBackdrop(world) {
     dummy.rotation.y = (rand() - 0.5) * 0.4;
     dummy.updateMatrix();
     gInst.setMatrixAt(k, dummy.matrix);
-    col.set(RUIN_COLORS[Math.floor(rand() * RUIN_COLORS.length)]).multiplyScalar(0.4 + rand() * 0.3);
+    col.set(RUIN_COLORS[Math.floor(rand() * RUIN_COLORS.length)]).lerp(SKYLINE_GREY, 0.45)
+      .multiplyScalar(0.5 + rand() * 0.3);
     gInst.setColorAt(k, col);
   }
   gInst.instanceMatrix.needsUpdate = true;

@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   mossyCobbleTexture, cobbleBumpTexture, graniteTexture, graniteBumpTexture, roofTexture, withSeed,
+  renderTexture, earthTexture,
   woodTexture, stoneFloorTexture, azulejoMuralTexture, ivyTexture,
   azulejoTexture, grassBladeTexture, metalTexture, rand, resetSeed
 } from './textures.js';
@@ -75,13 +76,13 @@ export class World {
       iron: new THREE.MeshStandardMaterial({ color: 0x2e3236, roughness: 0.6, metalness: 0.7 }),
       rust: new THREE.MeshStandardMaterial({ color: 0x5e4030, roughness: 0.85, metalness: 0.3 }),
       dark: new THREE.MeshStandardMaterial({ color: 0x181614, roughness: 0.95 }),
-      plaster: new THREE.MeshStandardMaterial({ color: 0x9a9284, roughness: 0.95 }),
+      plaster: (() => { const t = renderTexture(2, 2); return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 0.6, roughness: 0.96 }); })(),
       leaves: new THREE.MeshStandardMaterial({ color: 0x2e4224, roughness: 1 }),
       grass: new THREE.MeshStandardMaterial({ color: 0x4d5c33, roughness: 1 }),
       stoneFloor: (() => { const t = stoneFloorTexture(); return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 1.2, roughness: 0.9 }); })(),
       mural: new THREE.MeshStandardMaterial({ map: azulejoMuralTexture(), roughness: 0.4 }),
       azulejo: new THREE.MeshStandardMaterial({ map: azulejoTexture(3, 3), roughness: 0.4 }),
-      hillside: new THREE.MeshStandardMaterial({ color: 0x46423a, roughness: 1 }),
+      hillside: (() => { const t = earthTexture(6, 6); return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 0.9, roughness: 1 }); })(),
       rubbleRock: new THREE.MeshStandardMaterial({ map: graniteTexture(2, 2), roughness: 1 }),
       metal: new THREE.MeshStandardMaterial({ map: metalTexture(6, 2), roughness: 0.62, metalness: 0.55 }),
       metalWide: new THREE.MeshStandardMaterial({ map: metalTexture(14, 3), roughness: 0.62, metalness: 0.55 }),
@@ -619,10 +620,15 @@ export class World {
           col += vec3(0.20, 0.16, 0.11) * rim * pow(s, 1.2);
 
           // sun: a soft disc with a wide halo, dimmed where cloud covers it
+          col += vec3(1.0, 0.78, 0.5) * pow(s, 26.0) * 0.20 * (1.0 - cloud * 0.6);
+          col += vec3(0.95, 0.66, 0.4) * pow(s, 5.0) * 0.08;
+          // Only the sun itself may bloom. Bloom thresholds at 0.9 in linear light and the
+          // clear sky sat above that, so any window onto it became a white blot with the
+          // pass's mip rings showing — the whole Bolhão skylight went out. Hold everything
+          // but the disc under the threshold; the tone map still renders it bright.
+          col = min(col, vec3(0.82));
           float disc = smoothstep(0.9975, 0.9995, s);
-          col += vec3(1.0, 0.86, 0.6) * disc * (1.0 - cloud * 0.85) * 1.4;
-          col += vec3(1.0, 0.78, 0.5) * pow(s, 26.0) * 0.35 * (1.0 - cloud * 0.6);
-          col += vec3(0.95, 0.66, 0.4) * pow(s, 5.0) * 0.10;
+          col += vec3(1.0, 0.86, 0.6) * disc * (1.0 - cloud * 0.85) * 0.85;
 
           // dirty haze sitting on the skyline
           col = mix(col, vec3(0.88, 0.80, 0.70), smoothstep(0.10, -0.10, h) * 0.75);

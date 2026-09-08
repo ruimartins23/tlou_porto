@@ -661,6 +661,96 @@ export function ruinFacadeTexture(baseColor, floors, cols, azulejo = false) {
   return toTexture(c, 1, 1);
 }
 
+// Plain weathered render, for the walls that are just walls: the shelter, the Gaia
+// cellar lodge, the building masses framing the Sé alley. These were a flat colour with
+// no texture at all — the last untextured surfaces in the game, and they read as
+// placeholder boxes next to everything else.
+export function renderTexture(repeatX = 2, repeatY = 2) {
+  const W = 256, H = 256;
+  const [c, ctx] = makeCanvas(W, H);
+  ctx.fillStyle = '#a89f8e';
+  ctx.fillRect(0, 0, W, H);
+  // uneven coats of limewash
+  for (let i = 0; i < 40; i++) {
+    ctx.fillStyle = `rgba(${150 + rand() * 60},${142 + rand() * 55},${125 + rand() * 50},${0.06 + rand() * 0.12})`;
+    ctx.fillRect(rand() * W, rand() * H, 10 + rand() * 60, 10 + rand() * 70);
+  }
+  // A few faint hairline cracks. This tile repeats eight times along a warehouse wall,
+  // so anything bold enough to be recognised is recognised again a stride later — the
+  // first cut had nine dark cracks and twenty streaks and read as wallpaper.
+  for (let i = 0; i < 3; i++) {
+    ctx.strokeStyle = `rgba(52,48,42,${0.10 + rand() * 0.12})`;
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    let cx = rand() * W, cy = rand() * H * 0.5;
+    ctx.moveTo(cx, cy);
+    for (let k = 0; k < 5; k++) { cx += (rand() - 0.5) * 18; cy += 8 + rand() * 16; ctx.lineTo(cx, cy); }
+    ctx.stroke();
+  }
+  for (let i = 0; i < 2; i++) plasterSpall(ctx, 10 + rand() * (W - 20), 20 + rand() * (H - 40), 3 + rand() * 4, 2.5 + rand() * 3);
+  grimeStreaks(ctx, W, H, 5, 0.5);
+  mossPatches(ctx, W, H, 8, 0.18, 0.5);
+  // no damp band at the foot: this tiles vertically on tall walls, and a gradient at the
+  // bottom of every tile printed a hard seam across the shelter at head height
+  noiseOverlay(ctx, W, H, 0.05, 1600);
+  return toTexture(c, repeatX, repeatY);
+}
+
+// The skyline. Two hundred instanced boxes share one material, so they share one
+// texture: a plain storey-and-window grid, tinted per instance. At a hundred metres in
+// haze that is all a facade is — but without it they were solid coloured blocks.
+export function backdropFacadeTexture() {
+  const S = 128;
+  const [c, ctx] = makeCanvas(S, S);
+  ctx.fillStyle = '#cfc6b4';
+  ctx.fillRect(0, 0, S, S);
+  noiseOverlay(ctx, S, S, 0.08, 500);
+  const cols = 3, rows = 3, ww = 16, wh = 24;
+  for (let r = 0; r < rows; r++) {
+    for (let k = 0; k < cols; k++) {
+      const x = (k + 0.5) * (S / cols) - ww / 2, y = (r + 0.5) * (S / rows) - wh / 2;
+      ctx.fillStyle = '#b8b0a0';
+      ctx.fillRect(x - 3, y - 3, ww + 6, wh + 6);
+      ctx.fillStyle = rand() < 0.2 ? '#3a3a3a' : '#1d222a';
+      ctx.fillRect(x, y, ww, wh);
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(x, y, ww, 4);
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    ctx.fillRect(0, (r + 1) * (S / rows) - 2, S, 2);
+  }
+  return toTexture(c, 1, 1);
+}
+
+// Hillside and embankment: packed earth with stone breaking through. Another surface
+// that was a single flat colour and read as a grey slab beside the bridge and the caves.
+export function earthTexture(repeatX = 6, repeatY = 6) {
+  // One material dresses the 500 m backdrop hills, a 46 m bluff, the 12 m banks beside
+  // Rua de São João and the rubble fills, so nothing in it may have a recognisable size.
+  // Stones drawn in here came out as boulders on the São João banks; this is tone only.
+  const S = 256;
+  const [c, ctx] = makeCanvas(S, S);
+  ctx.fillStyle = '#4c4739';
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 70; i++) {
+    const g = 62 + rand() * 30;
+    ctx.fillStyle = `rgba(${g + 8},${g + 2},${g - 10},${0.10 + rand() * 0.14})`;
+    ctx.beginPath();
+    ctx.ellipse(rand() * S, rand() * S, 14 + rand() * 40, 8 + rand() * 22, rand() * 3.14, 0, 6.283);
+    ctx.fill();
+  }
+  for (let i = 0; i < 260; i++) {
+    const g = 55 + rand() * 40;
+    ctx.fillStyle = `rgba(${g + 6},${g},${g - 10},${0.10 + rand() * 0.16})`;
+    ctx.beginPath();
+    ctx.ellipse(rand() * S, rand() * S, 2 + rand() * 5, 1.5 + rand() * 3.5, rand() * 3.14, 0, 6.283);
+    ctx.fill();
+  }
+  mossPatches(ctx, S, S, 26, 0.28, 0.8);
+  noiseOverlay(ctx, S, S, 0.04, 1800);
+  return toTexture(c, repeatX, repeatY);
+}
+
 // Bare gable-end wall (empena): weathered plaster, cracks, grime — no windows.
 // Rendered near-white so materials can tint it per house.
 export function empenaTexture() {
