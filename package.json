@@ -16,7 +16,8 @@
     "falltest": "node artifacts/falltest.mjs",
     "progression": "node artifacts/progression.mjs",
     "savetest": "node artifacts/savecheck.mjs",
-    "followertest": "node artifacts/followercheck.mjs"
+    "followertest": "node artifacts/followercheck.mjs",
+    "stucktest": "node artifacts/stuckcheck.mjs"
   },
   "keywords": [],
   "author": "",
