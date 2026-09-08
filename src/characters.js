@@ -431,12 +431,69 @@ export class Enemy {
     return 1 - dist / this.cfg.sightRange;
   }
 
+  // Is there room to walk this way? Samples a short distance ahead at body height.
+  pathClear(p, dx, dz, dist) {
+    const steps = 3;
+    for (let i = 1; i <= steps; i++) {
+      const t = (dist * i) / steps;
+      const x = p.x + dx * t, z = p.z + dz * t;
+      if (this.world.insideSolid(x, p.y + 0.9, z)) return false;
+      // and enough width for shoulders, or they clip the corner and jam
+      if (this.world.insideSolid(x - dz * 0.34, p.y + 0.9, z + dx * 0.34)) return false;
+      if (this.world.insideSolid(x + dz * 0.34, p.y + 0.9, z - dx * 0.34)) return false;
+    }
+    return true;
+  }
+
   moveToward(target, speed, dt) {
     const p = this.group.position;
     const d = new THREE.Vector3(target.x - p.x, 0, target.z - p.z);
     const dist = d.length();
     if (dist < 0.4) return true;
     d.normalize();
+
+    // There is no pathfinder here — they steer straight at you and slide along walls.
+    // Against a wall square-on the slide cancels the step entirely and they stall, which
+    // wedged chases in the market rows, on the Sé and among the bridge girders. So when
+    // the way ahead is blocked, fan out and commit to the first clear heading for a
+    // moment; that is enough to follow a wall round a corner without oscillating.
+    // Probe no further than the gap you are trying to fit through, or a market aisle
+    // reads as blocked from every direction.
+    const probe = Math.min(1.5, Math.max(0.7, dist * 0.8));
+    // Releasing the detour the instant the line opens makes them ping-pong along the
+    // face of a big building and never get round it, so once committed they need to see
+    // a decisively clear line — twice the probe — before going direct again.
+    const release = this.avoidDir ? Math.min(4, probe * 2.4) : probe;
+    const directClear = this.pathClear(p, d.x, d.z, release);
+    this.avoidT = (this.avoidT || 0) - dt;
+    if (directClear || dist < 2.5) {
+      this.avoidT = 0;
+      this.avoidDir = null;
+    } else if (this.avoidT > 0 && this.avoidDir) {
+      d.x = this.avoidDir.x; d.z = this.avoidDir.z;
+    } else {
+      // Keep going round the same way. Re-choosing a side each time is how a body ends
+      // up rocking against the middle of a wall instead of walking to the end of it.
+      const bias = (this.avoidSide || (this.avoidSide = Math.random() < 0.5 ? 1 : -1));
+      let found = null;
+      for (const deg of [40, 75, 110, 145]) {
+        for (const sign of [bias, -bias]) {
+          const a = (deg * Math.PI / 180) * sign;
+          const nx = d.x * Math.cos(a) - d.z * Math.sin(a);
+          const nz = d.x * Math.sin(a) + d.z * Math.cos(a);
+          if (this.pathClear(p, nx, nz, probe)) { found = { x: nx, z: nz }; break; }
+        }
+        if (found) break;
+      }
+      if (found) {
+        this.avoidDir = found;
+        this.avoidT = 0.7;
+        d.x = found.x; d.z = found.z;
+      } else {
+        this.avoidSide = -(this.avoidSide);   // boxed in — try the other way next time
+      }
+    }
+
     p.x += d.x * Math.min(speed * dt, dist);
     p.z += d.z * Math.min(speed * dt, dist);
     // slide along solids
