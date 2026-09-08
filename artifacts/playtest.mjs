@@ -190,9 +190,14 @@ const feel = await page.evaluate(async () => {
   const restRoll = g.camera.rotation.z;
   g.player.trauma = 0;
   g.player.shake(0.17);
-  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  const roll = Math.abs(g.camera.rotation.z - restRoll);
   const traumaAfter = g.player.trauma;
+  // the shake oscillates, so a single frame can legitimately sample a zero crossing —
+  // especially now the capture path runs on a fixed step. Take the peak over the decay.
+  let roll = 0;
+  for (let i = 0; i < 14; i++) {
+    await new Promise((r) => requestAnimationFrame(r));
+    roll = Math.max(roll, Math.abs(g.camera.rotation.z - restRoll));
+  }
   await new Promise((r) => setTimeout(r, 900));
   const decayed = g.player.trauma;
   // the contact punch decays in about 0.14s, so it has to be read on the next frame
@@ -244,6 +249,68 @@ check('particles expire rather than accumulate', vfx.settled === 0,
 
 check('enemies punch on contact and recover', feel.punchSet === 1 && feel.punchScale > 1.01 && feel.punchRest === 1,
   `scale ${feel.punchScale} on impact, back to ${feel.punchRest}`);
+
+// --- contact range and awareness ---------------------------------------------
+// Two things players actually hit: guns that did nothing when something was on top of
+// them, and enemies that "appeared out of nowhere".
+const contact = await page.evaluate(async () => {
+  const g = window.__game, T = g.THREE;
+  g.enemies.forEach((x) => x.setActive(false));
+  const e = g.enemies.find((x) => !x.dead && x.type === 'errante');
+  e.setActive(true);
+  const base = new T.Vector3(2, 12, -76);      // open ground, nothing to block the shot
+  e.stunT = 60;
+  const rows = {};
+  for (const [wep, dmg, range] of [['revolver', 62, 90], ['shotgun', 26, 34]]) {
+    g.weapons.give(wep, 200);
+    g.weapons.active = wep;
+    rows[wep] = [];
+    for (const dist of [0.15, 0.4, 1.0, 3.0, 10]) {
+      e.group.position.copy(base); e.hp = 1e9; e.dead = false;
+      const origin = new T.Vector3(base.x, base.y + 1.68, base.z + dist);
+      const before = e.hp;
+      for (let i = 0; i < (wep === 'shotgun' ? 8 : 1); i++) {
+        g.weapons.castPellet(origin, new T.Vector3(0, 0, -1), { dmg, range });
+      }
+      rows[wep].push({ dist, dmg: Math.round(before - e.hp) });
+    }
+  }
+  return rows;
+});
+const noContact = Object.entries(contact)
+  .flatMap(([w, rows]) => rows.filter((r) => r.dmg <= 0).map((r) => `${w}@${r.dist}m`));
+check('shots land at contact range', noContact.length === 0,
+  `revolver ${contact.revolver.map((r) => `${r.dist}m:${r.dmg}`).join(' ')}` +
+  (noContact.length ? ` — no damage at ${noContact.join(', ')}` : ''));
+
+const aware = await page.evaluate(async () => {
+  const g = window.__game;
+  g.enemies.forEach((x) => x.setActive(false));
+  g.player.health = 1e6;
+  g.player.teleport(2, 12, -74, 0);
+  const e = g.enemies.find((x) => !x.dead && x.type === 'errante');
+  e.setActive(true);
+  e.group.position.set(-1.5, 12, -70.5);        // behind and to the left
+  e.state = 'chase'; e.suspicion = 1; e.lastSeenT = 0;
+  e.noiseTarget = g.player.position.clone();
+  const t0 = performance.now();
+  while (performance.now() - t0 < 700) {
+    await new Promise((r) => requestAnimationFrame(r));
+    g.player.health = 1e6;
+    e.state = 'chase'; e.suspicion = 1;         // hold it committed for the measurement
+  }
+  const meter = document.getElementById('detect');
+  const threat = document.getElementById('threat-dir');
+  return { meterShown: meter.style.display === 'block',
+    meterHot: meter.classList.contains('hot'),
+    threatShown: threat.classList.contains('on') };
+});
+check('a committed hunter shows on the meter', aware.meterShown && aware.meterHot,
+  `shown=${aware.meterShown} hot=${aware.meterHot}`);
+check('an off-screen hunter is pointed at', aware.threatShown,
+  `threat indicator on=${aware.threatShown}`);
+
+await revive();
 
 // --- pickups ----------------------------------------------------------------
 await setEnemies(false);           // teleporting through the map must not start fights

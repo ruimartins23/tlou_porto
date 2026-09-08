@@ -661,8 +661,12 @@ function frame() {
   // counters accumulate across all of them and reset once, so the diagnostics report
   // the real per-frame cost instead of whatever the last fullscreen quad happened to be.
   renderer.info.reset();
-  let dt = frozen ? 0 : Math.min(clock.getDelta(), 0.05);
-  if (frozen) clock.getDelta();           // keep the clock from banking a huge delta
+  // Under automated capture the simulation runs on a fixed step. States settle by
+  // running a counted number of frames, and with a wall-clock delta those frames advance
+  // the world by a slightly different amount every run — enough for enemy AI to land
+  // somewhere else and for a pixel baseline to compare against noise rather than render.
+  const raw = Math.min(clock.getDelta(), 0.05);
+  let dt = frozen ? 0 : (testMode ? 1 / 60 : raw);
   // Hitstop scales the simulation only; the frame keeps rendering and the timer runs
   // on real time, or the freeze would extend itself.
   if (hitstopT > 0) { hitstopT = Math.max(0, hitstopT - dt); dt *= 0.14; }
@@ -695,6 +699,7 @@ function frame() {
 
       // enemies
       let maxSuspicion = 0;
+      let hunter = null, hunterD = Infinity;
       let deadInfected = 0, deadCorvos = 0;
       for (const e of enemies) {
         const d = e.group.position.distanceTo(player.position);
@@ -713,7 +718,12 @@ function frame() {
           ui.setHealth(player.health, player.maxHealth);
           if (player.health <= 0) onPlayerDeath();
         });
-        if (d < 40) maxSuspicion = Math.max(maxSuspicion, e.suspicion >= 1 ? 0 : e.suspicion);
+        // An enemy that has committed to the chase reported zero here, so the meter went
+        // blank at the exact moment you were in danger. Track the two states separately.
+        if (d < 46) {
+          if (e.state === 'chase') { if (d < hunterD) { hunterD = d; hunter = e; } }
+          else maxSuspicion = Math.max(maxSuspicion, e.suspicion >= 1 ? 0 : e.suspicion);
+        }
         // reveal within focus range, coloured by how alert it is
         if (listening && e.active && d < LISTEN_RANGE) {
           const col = e.state === 'chase' ? 0xff4634 : (e.suspicion > 0.4 ? 0xffb648 : 0xcfe0ff);
@@ -724,7 +734,16 @@ function frame() {
       }
       story.infectedKilled = deadInfected;
       story.corvosKilled = deadCorvos;
-      ui.setDetection(maxSuspicion);
+      ui.setDetection(maxSuspicion, !!hunter);
+      // Point at the nearest hunter while it is off screen. Something sprinting at your
+      // back with no cue is what "it appeared out of nowhere" actually means.
+      if (hunter) {
+        const rel = bearingTo(hunter.group.position);
+        const offScreen = Math.abs(rel) > 0.55;      // roughly outside the view cone
+        ui.setThreat(offScreen ? rel : null, hunterD < 9);
+      } else {
+        ui.setThreat(null);
+      }
 
       // aim-down-sights only makes sense with a gun and full control
       if (!player.canControl || !weapons.activeWeapon || weapons.activeWeapon.kind !== 'gun') weapons.aiming = false;

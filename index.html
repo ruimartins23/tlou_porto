@@ -269,6 +269,21 @@
     border: 6px solid transparent; border-top-color: rgba(206,42,28,0.92);
     filter: drop-shadow(0 1px 4px rgba(0,0,0,0.9));
   }
+  /* An enemy that has committed to hunting you is the most important thing on screen,
+     and it is usually behind you. This points at the nearest one while it is out of
+     view — the same idea as the damage arc, but as a warning rather than a report. */
+  #threat-dir { position: absolute; top: 50%; left: 50%; width: 0; height: 0;
+    pointer-events: none; opacity: 0; transition: opacity 0.28s ease; }
+  #threat-dir .arc {
+    position: absolute; width: 260px; height: 260px; left: -130px; top: -130px;
+    border-radius: 50%; border: 3px solid transparent;
+    border-top-color: rgba(216,161,60,0.85);
+    filter: drop-shadow(0 1px 4px rgba(0,0,0,0.9));
+  }
+  #threat-dir.close .arc { border-top-color: rgba(226,80,58,0.95); border-width: 4px; }
+  #threat-dir.on { opacity: 1; }
+  body.reduced-motion #threat-dir { transition: none; }
+
   #damage-flash {
     position: fixed; inset: 0; pointer-events: none; background: rgba(120,10,10,0.4);
     opacity: 0; transition: opacity 0.35s;
@@ -659,6 +674,7 @@
       </div>
     </div>
     <div id="dmg-dir"><div class="arc"></div></div>
+    <div id="threat-dir"><div class="arc"></div></div>
     <div id="fps"></div>
     <div id="tutorial"></div>
     <div id="detect"><div></div></div>

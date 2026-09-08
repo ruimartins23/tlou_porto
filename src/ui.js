@@ -222,16 +222,30 @@ export class UI {
   }
 
   // 0 = unnoticed, 1 = spotted. The bracket closes and warms as something narrows in.
-  setDetection(v) {
+  // `hunted` is the state past that: something has committed and is coming. The meter
+  // used to report zero for exactly those enemies, so it filled while you were being
+  // noticed and went blank the moment you were actually in danger.
+  setDetection(v, hunted = false) {
     const wrap = $('detect');
-    const on = v > 0.03;
+    const on = hunted || v > 0.03;
     wrap.style.display = on ? 'block' : 'none';
     if (!on) return;
-    const k = Math.max(0, Math.min(1, v));
+    const k = hunted ? 1 : Math.max(0, Math.min(1, v));
     wrap.style.setProperty('--gap', `${Math.round((1 - k) * 16)}px`);
     wrap.style.setProperty('--alert', k > 0.72 ? '#e2503a' : (k > 0.34 ? '#d8a13c' : 'rgba(230,221,200,0.8)'));
     wrap.firstElementChild.style.transform = `scaleY(${k.toFixed(3)})`;
-    wrap.classList.toggle('hot', k > 0.72);
+    wrap.classList.toggle('hot', hunted || k > 0.72);
+  }
+
+  // Where the nearest committed hunter is, while it is off screen. rel is screen-relative
+  // bearing in radians; null clears it.
+  setThreat(rel, close = false) {
+    const el = $('threat-dir');
+    if (!el) return;
+    if (rel === null) { el.classList.remove('on'); return; }
+    el.style.transform = `rotate(${(rel * 180 / Math.PI).toFixed(1)}deg)`;
+    el.classList.add('on');
+    el.classList.toggle('close', close);
   }
 
   // swing the damage arc toward the attacker (radians, 0 = dead ahead)

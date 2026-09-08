@@ -41,6 +41,21 @@ const ctxState = await page.evaluate(() => {
 check('audio context unlocked by the start gesture',
   ctxState.hasCtx && ctxState.state === 'running', JSON.stringify(ctxState));
 
+// Headless Chromium sometimes has no working audio backend — the context reports
+// "running" but its clock never advances and the graph renders no samples. Every cue
+// then measures as silent, which looks exactly like 41 broken sounds. Detect it and
+// say so, rather than failing the build over the machine's audio device.
+const clockLive = await page.evaluate(async () => {
+  const a = window.__game.audio;
+  const t0 = a.ctx.currentTime;
+  await new Promise((r) => setTimeout(r, 600));
+  return a.ctx.currentTime - t0 > 0.05;
+});
+if (!clockLive) {
+  console.log('SKIP  cue audibility — this machine renders no audio (context clock frozen);');
+  console.log('      the graph, the mix and the volume path are still checked below.');
+}
+
 // --- does each cue actually make a sound? -----------------------------------
 const CUES = ['step', 'stepRun', 'land', 'stepInfected', 'stepBoot', 'stepCrouch', 'pickup',
   'objective', 'dialogue', 'click', 'throw', 'brickLand', 'brickHit', 'swing', 'revolverFire',
@@ -49,7 +64,7 @@ const CUES = ['step', 'stepRun', 'land', 'stepInfected', 'stepBoot', 'stepCrouch
   'errante', 'eco', 'corvo', 'chaseRoar', 'corvoAlert', 'corvoShot', 'attackSnarl',
   'infectedDown', 'manDown', 'death', 'success'];
 
-const measured = await page.evaluate(async (cues) => {
+const measured = !clockLive ? null : await page.evaluate(async (cues) => {
   const a = window.__game.audio;
   // insert an analyser between the master gain and the destination
   const an = a.ctx.createAnalyser();
@@ -90,6 +105,7 @@ const measured = await page.evaluate(async (cues) => {
 // It is deliberately low — a crouched footstep is meant to be nearly inaudible, and
 // asserting it is loud would be asserting the wrong thing.
 const AUDIBLE = 0.003;
+if (clockLive) {
 const silent = Object.entries(measured.out)
   .filter(([, v]) => v.threw || v.peak < AUDIBLE)
   .map(([k, v]) => `${k}${v.threw ? ' (threw)' : ` ${v.peak}`}`);
@@ -97,6 +113,7 @@ const quietest = Object.entries(measured.out).sort((a, b) => a[1].peak - b[1].pe
 check('every cue produces audible output', silent.length === 0,
   `${CUES.length - silent.length}/${CUES.length} above ${AUDIBLE}; quietest ${quietest[0]} at ${quietest[1].peak}` +
   (silent.length ? ` — silent: ${silent.join(', ')}` : ''));
+}
 
 // --- ambience beds and zone crossfade ---------------------------------------
 // The loop re-derives the zone from the player's position every frame, so setting it
@@ -160,6 +177,7 @@ check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(
 
 for (const r of results) console.log(`${r.pass ? 'PASS' : 'FAIL'}  ${r.name.padEnd(40)} ${r.detail}`);
 const failed = results.filter((r) => !r.pass);
-console.log(`\n${results.length - failed.length}/${results.length} audio checks passed`);
+console.log(`\n${results.length - failed.length}/${results.length} audio checks passed` +
+  (clockLive ? '' : ' (cue audibility skipped: no audio backend on this machine)'));
 await browser.close();
 process.exit(failed.length ? 1 : 0);

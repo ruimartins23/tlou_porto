@@ -3,6 +3,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+// A shot has to be able to land at contact range. The old 0.4m floor plus a near-root
+// sphere test meant point-blank shots passed straight through.
+const MIN_HIT = 0.04;
+
 const GUNMETAL = () => new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.42, metalness: 0.85 });
 const DARKMETAL = () => new THREE.MeshStandardMaterial({ color: 0x191a1d, roughness: 0.55, metalness: 0.8 });
 const WOODGRIP = () => new THREE.MeshStandardMaterial({ color: 0x4a3320, roughness: 0.7, metalness: 0.05 });
@@ -439,8 +443,14 @@ export class WeaponSystem {
         const cc = oc.dot(oc) - R * R;
         const disc = b * b - cc;
         if (disc < 0) continue;
-        const t = -b - Math.sqrt(disc);
-        if (t > 0.4 && t < bestT) { bestT = t; best = e; bestHead = head; }
+        const sq = Math.sqrt(disc);
+        // Near root first. When something is right on top of you the muzzle is already
+        // inside its hit sphere, and the near root is then negative — which used to
+        // discard the shot entirely, so a runner in your face was unkillable with a gun.
+        // Inside the sphere, the exit point is the hit.
+        let t = -b - sq;
+        if (t < MIN_HIT) t = -b + sq;
+        if (t > MIN_HIT && t < bestT) { bestT = t; best = e; bestHead = head; }
       }
     }
     if (best) {
