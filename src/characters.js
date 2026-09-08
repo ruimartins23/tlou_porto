@@ -453,9 +453,14 @@ export class Enemy {
         p.z += dz * ((R - dd) / dd);
       }
     }
-    // ground snap
-    const g = this.world.groundAt(p.x, p.z, p.y + 1.7);
-    if (g !== null && Math.abs(g - p.y) < 2.2) p.y += (g - p.y) * Math.min(1, dt * 12);
+    // ground snap — cast from well above for the same reason as the follower: a ray
+    // starting below the floor cannot find it, and the body never recovers
+    const g = this.world.groundAt(p.x, p.z, p.y + 8);
+    if (g !== null) {
+      const dy = g - p.y;
+      if (dy > 0.4) p.y = g;
+      else if (dy > -2.2) p.y += dy * Math.min(1, dt * 12);
+    }
     // face movement
     const targetYaw = Math.atan2(d.x, d.z);
     let dy = targetYaw - this.group.rotation.y;
@@ -912,8 +917,15 @@ export class Follower {
         this.group.rotation.y += dy * Math.min(1, dt * 3);
       }
     }
-    // ground snap
-    const g = this.world.groundAt(p.x, p.z, p.y + 1.7);
-    if (g !== null && Math.abs(g - p.y) < 3) p.y += (g - p.y) * Math.min(1, dt * 12);
+    // Ground snap. The ray used to start 1.7m above her, so once she slipped further
+    // than that below a floor — easy on the Flores ramp at 6.6 m/s — it began underneath
+    // the floor, found nothing, and she stayed under the world permanently.
+    const g = this.world.groundAt(p.x, p.z, p.y + 8);
+    if (g !== null) {
+      const dy = g - p.y;
+      if (dy > 0.4) p.y = g;                                  // never leave her under it
+      else if (dy > -3) p.y += dy * Math.min(1, dt * 12);     // ease down small steps
+      else p.y += dy * Math.min(1, dt * 4);                   // a real drop, taken faster
+    }
   }
 }

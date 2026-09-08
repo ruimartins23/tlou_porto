@@ -15,7 +15,8 @@
     "verbtest": "node artifacts/verbcheck.mjs",
     "falltest": "node artifacts/falltest.mjs",
     "progression": "node artifacts/progression.mjs",
-    "savetest": "node artifacts/savecheck.mjs"
+    "savetest": "node artifacts/savecheck.mjs",
+    "followertest": "node artifacts/followercheck.mjs"
   },
   "keywords": [],
   "author": "",
