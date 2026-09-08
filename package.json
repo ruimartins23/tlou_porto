@@ -13,7 +13,8 @@
     "audiotest": "node artifacts/audiocheck.mjs",
     "inspect:canvas": "node tools/inspect-threejs-canvas.mjs",
     "verbtest": "node artifacts/verbcheck.mjs",
-    "falltest": "node artifacts/falltest.mjs"
+    "falltest": "node artifacts/falltest.mjs",
+    "progression": "node artifacts/progression.mjs"
   },
   "keywords": [],
   "author": "",
