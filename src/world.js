@@ -723,12 +723,27 @@ export class World {
     // Rua das Flores — ramp to L2
     this.rampQuad(22, 32, -118, -88, 22, 22, 12, 12, M.cobbleStreet, 9);
     this.stepUnderfill(22, 32, -88, -118, 12, 22);
+    // and kerbs down both sides of it, so stepping off the ramp is a stumble and not a
+    // fall into the gap between the ramp and the hillside
+    for (const [sx, dir] of [[21.7, -1], [32.3, 1]]) {
+      for (let k = 0; k < 6; k++) {
+        const z0 = -118 + k * 5, z1 = z0 + 5;
+        const y = 22 - ((z0 + 2.5 + 118) / 30) * 10;
+        this.box(0.7, 1.0, 5, M.graniteBig, sx + dir * 0.15, y + 0.4, (z0 + z1) / 2, { solid: true });
+      }
+    }
     // largo north edge walls beside the Flores street mouth
     this.solid(-30, 22, 10, 26, -92, -90);
     this.solid(32, 44, 10, 26, -92, -90);
 
     // L2 — Praça Almeida Garrett + station floor
     this.floorPlane(-20, 92, -152, -108, 22, M.cobbleSmall);
+    // The praça floor runs 8m south of its retaining walls, and the Flores mouth let you
+    // walk out onto that strip — which ended in an unfenced 22m drop to nothing. A square
+    // sitting above a street has a parapet along the edge; this is it, open only where
+    // the ramp actually comes up (x 22..32).
+    this.box(42, 1.1, 0.9, M.graniteBig, 1, 22.55, -108.45, { solid: true });
+    this.box(60, 1.1, 0.9, M.graniteBig, 62, 22.55, -108.45, { solid: true });
     // south retaining walls with the Flores mouth open at x 22..32
     this.box(42, 11, 1.2, M.graniteBig, 1, 16.5, -115.6, { solid: true, occlude: true });
     this.box(58, 11, 1.2, M.graniteBig, 63, 16.5, -117.0, { solid: true, occlude: true });

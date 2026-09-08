@@ -12,6 +12,7 @@ export const RECIPES = [
 
 const EYE_HEIGHT = 1.68;
 const RADIUS = 0.42;
+const FOOT = 0.38;      // how far out from centre the ground test samples
 const WALK = 3.9;
 const RUN = 7.0;
 const CROUCH = 2.5;
@@ -218,11 +219,27 @@ export class Player {
     if (this.onMolotovLand) this.onMolotovLand(pos.clone());   // loud — wakes/draws the block
   }
 
-  groundHeightAt(x, z, fromY) {
+  rayDown(x, z, fromY) {
     this.downRay.set(new THREE.Vector3(x, fromY + 0.1, z), new THREE.Vector3(0, -1, 0));
     const hits = this.downRay.intersectObjects(this.world.walkables, false);
-    if (hits.length > 0) return hits[0].point.y;
-    return null;
+    return hits.length > 0 ? hits[0].point.y : null;
+  }
+
+  // The ground test used a single ray down the middle, which treats a body 0.84m wide as
+  // a point: any seam between two floor planes narrower than the player still swallowed
+  // them whole, and the city has several. Sample the footprint instead — if any part of
+  // your feet is over ground, you are standing on it. The ring only runs when the centre
+  // finds nothing, so it cannot lift you onto a ledge you are not actually on.
+  groundHeightAt(x, z, fromY) {
+    const direct = this.rayDown(x, z, fromY);
+    if (direct !== null) return direct;
+    let best = null;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.4;
+      const y = this.rayDown(x + Math.cos(a) * FOOT, z + Math.sin(a) * FOOT, fromY);
+      if (y !== null && (best === null || y > best)) best = y;
+    }
+    return best;
   }
 
   resolveCollisions(pos) {
@@ -407,6 +424,18 @@ export class Player {
       this.grounded = false;
       this.velY -= GRAVITY * dt;
       this.position.y += this.velY * dt;
+    }
+
+    // Out of the world: falling with nothing at all beneath you. Checking absolute y
+    // meant a step into a seam at the station (y=22) fell 23m before anything caught it,
+    // which is what "falling forever" was. A legitimate drop always has ground below it,
+    // so this cannot fire on one.
+    if (!this.grounded && this.velY < -7 && this.position.y < this.lastSafe.y - 3 &&
+        this.groundHeightAt(this.position.x, this.position.z, this.position.y) === null &&
+        this.position.z < 28) {
+      this.position.copy(this.lastSafe);
+      this.velY = 0;
+      this.grounded = true;
     }
 
     // the Douro is not survivable at night, but we fish you out

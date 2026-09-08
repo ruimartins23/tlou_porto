@@ -250,6 +250,45 @@ check('particles expire rather than accumulate', vfx.settled === 0,
 check('enemies punch on contact and recover', feel.punchSet === 1 && feel.punchScale > 1.01 && feel.punchRest === 1,
   `scale ${feel.punchScale} on impact, back to ${feel.punchRest}`);
 
+// --- you cannot walk off the world -------------------------------------------
+// The praça floor runs past its retaining walls and used to end in an unfenced 22m drop;
+// the ground test also sampled a single point for a body 0.84m wide, so any seam
+// narrower than the player swallowed them. Walk at the worst edges and check.
+const edges = await page.evaluate(async () => {
+  const g = window.__game;
+  g.enemies.forEach((e) => e.setActive(false));
+  const SPOTS = [
+    { name: 'praca south edge', from: [0, 22, -111], to: [0, -106] },
+    { name: 'praca south edge east', from: [80, 22, -111], to: [80, -106] },
+    { name: 'flores ramp west side', from: [24, 17, -100], to: [18, -100] },
+    { name: 'flores ramp east side', from: [30, 17, -100], to: [36, -100] },
+    { name: 'largo north edge', from: [0, 12, -88], to: [0, -94] },
+    { name: 'sao joao ramp side', from: [8, 6, -40], to: [3, -40] },
+  ];
+  const out = [];
+  for (const s of SPOTS) {
+    g.player.health = 1e6;
+    g.player.teleport(s.from[0], s.from[1], s.from[2],
+      Math.atan2(-(s.to[0] - s.from[0]), -(s.to[1] - s.from[2])));
+    g.player.velY = 0;
+    await new Promise((r) => requestAnimationFrame(r));
+    const y0 = g.player.position.y;
+    g.player.keys.KeyW = true;
+    const t0 = performance.now();
+    while (performance.now() - t0 < 1600) await new Promise((r) => requestAnimationFrame(r));
+    g.player.keys.KeyW = false;
+    await new Promise((r) => setTimeout(r, 300));
+    out.push({ name: s.name, drop: +(y0 - g.player.position.y).toFixed(1) });
+  }
+  return out;
+});
+const droppedOut = edges.filter((e) => e.drop > 4);
+check('walking off an edge does not drop you out of the world', droppedOut.length === 0,
+  `worst drop ${Math.max(...edges.map((e) => e.drop))}m across ${edges.length} edges` +
+  (droppedOut.length ? ` — fell at ${droppedOut.map((f) => `${f.name} ${f.drop}m`).join(', ')}` : ''));
+
+await revive();
+
 // --- contact range and awareness ---------------------------------------------
 // Two things players actually hit: guns that did nothing when something was on top of
 // them, and enemies that "appeared out of nowhere".
