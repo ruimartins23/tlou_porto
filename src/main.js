@@ -95,7 +95,7 @@ scene.add(camera); // weapon view-models are parented to the camera
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 // subtle HDR bloom for embers, sky glow, muzzle flash — tuned low so it never blows out
-const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.5, 0.55, 0.9);
+const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.5, 0.55, 1.0);   // only over-white blooms: sun, flame, muzzle, lamps
 composer.addPass(bloom);
 // tone-map + sRGB (reads renderer.toneMapping); bloom above runs in linear HDR
 composer.addPass(new OutputPass());
@@ -427,6 +427,14 @@ function tryCraft(i) {
 
 document.addEventListener('keydown', (e) => {
   if (!started || ended || dead) return;
+  // Behind the pause screen only Escape means anything. Before this the number keys
+  // swapped weapons, F lit the torch and J opened the notebook over the menu.
+  if (paused || settingsOpen) {
+    if (e.code === 'Escape' && !document.pointerLockElement) {
+      if (settingsOpen) openSettings(false); else setPaused(false);
+    }
+    return;
+  }
   if (e.code === 'KeyE' || e.code === 'Enter') {
     if (ui.dialogueActive) {
       if (!ui.choiceMode) ui.advanceDialogue();
@@ -488,6 +496,7 @@ document.addEventListener('mousedown', (e) => {
     return;
   }
   if (!document.pointerLockElement) { tryLockPointer(); return; }
+  if (!player.canControl) return;   // a click with the kit or the notebook open is not a shot
   if (e.button === 0) { weapons.fire(); ui.setWeapon(weapons); }
   else if (e.button === 2) { weapons.aiming = true; }
 });
@@ -509,7 +518,7 @@ weapons.onHit = (headshot, killed) => {
 };
 
 document.addEventListener('wheel', (e) => {
-  if (!started || ended || paused || dead || ui.dialogueActive) return;
+  if (!started || ended || paused || dead || ui.dialogueActive || !player.canControl) return;
   if (!document.pointerLockElement) return;
   weapons.cycle(e.deltaY > 0 ? 1 : -1);
 }, { passive: true });
@@ -528,8 +537,10 @@ function autosave() {
 // A full-screen overlay owns the frame — the HUD steps out of the way rather than
 // printing the objective bar and the kit strip through the middle of the menu.
 function syncOverlay() {
-  const sheet = craftOpen || journalOpen ||
-    $('craft').style.display === 'block' || $('journal').style.display === 'block';
+  // Read the sheets from the DOM, not from craftOpen/journalOpen: the toggle calls this
+  // before its return value is assigned, so the flag it would read is the stale one —
+  // and the HUD stayed hidden after every notebook until the next pause.
+  const sheet = $('craft').style.display === 'block' || $('journal').style.display === 'block';
   document.body.classList.toggle('overlay', paused || dead || ended || settingsOpen || sheet);
 }
 

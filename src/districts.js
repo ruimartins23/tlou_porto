@@ -450,7 +450,7 @@ function buildSaoBento(world) {
 
   // light shafts through the broken roof + dim interior lights
   const shaftMat = new THREE.MeshBasicMaterial({
-    color: 0xffe6b8, transparent: true, opacity: 0.10, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    color: 0xffe6b8, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
   });
   for (const [sx, sz, r] of [[64, -128, 2.2], [80, -138, 1.6]]) {
     const shaft = new THREE.Mesh(new THREE.ConeGeometry(r, H + 1, 12, 1, true), shaftMat);

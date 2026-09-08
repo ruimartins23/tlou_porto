@@ -367,6 +367,10 @@ export class Enemy {
     this.noiseTarget = null;
     this.hp = this.cfg.hp;
     this.stunT = 0;
+    // a swing wound up at the moment you died must not land on the respawn
+    this.cancelAttack();
+    this.attackT = 0;
+    this.avoidT = 0;
   }
 
   // begin (or refresh) a search of a spot — walk there, then sweep a couple of nearby points

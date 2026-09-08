@@ -626,7 +626,7 @@ export class World {
           // clear sky sat above that, so any window onto it became a white blot with the
           // pass's mip rings showing — the whole Bolhão skylight went out. Hold everything
           // but the disc under the threshold; the tone map still renders it bright.
-          col = min(col, vec3(0.82));
+          col = min(col, vec3(0.88));
           float disc = smoothstep(0.9975, 0.9995, s);
           col += vec3(1.0, 0.86, 0.6) * disc * (1.0 - cloud * 0.85) * 0.85;
 
