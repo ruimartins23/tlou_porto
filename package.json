@@ -11,7 +11,9 @@
     "test:visual:update": "playwright test tests/visual.spec.js --update-snapshots",
     "playtest": "node artifacts/playtest.mjs",
     "audiotest": "node artifacts/audiocheck.mjs",
-    "inspect:canvas": "node tools/inspect-threejs-canvas.mjs"
+    "inspect:canvas": "node tools/inspect-threejs-canvas.mjs",
+    "verbtest": "node artifacts/verbcheck.mjs",
+    "falltest": "node artifacts/falltest.mjs"
   },
   "keywords": [],
   "author": "",

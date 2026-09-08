@@ -5,6 +5,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 // Per-body variation has to be reproducible or every page load renders a different
 // roster, which makes visual baselines meaningless. Each figure draws from its own
 // small generator keyed to where it stands, not from Math.random.
+const EYE = 1.68;   // the player's eye offset, for feet-to-feet comparisons
+
 function bodyRng(seed) {
   let a = (seed | 0) || 1;
   return () => {
@@ -507,7 +509,10 @@ export class Enemy {
     if (this.state === 'chase' || this.suspicion > 0.85) return false; // forgiving: even a half-alert enemy can be taken
     const p = this.group.position;
     const dx = playerPos.x - p.x, dz = playerPos.z - p.z;
-    if (Math.hypot(dx, dz) > 2.9 || Math.abs(playerPos.y - p.y) > 2) return false;
+    // playerPos is the eye, p is the enemy's feet, so the same floor already reads as a
+    // 1.68m difference — nearly the whole old budget of 2. Compare feet to feet, so a
+    // kerb or a step no longer silently withdraws the takedown prompt.
+    if (Math.hypot(dx, dz) > 2.9 || Math.abs((playerPos.y - EYE) - p.y) > 1.4) return false;
     const fwd = new THREE.Vector3(Math.sin(this.group.rotation.y), 0, Math.cos(this.group.rotation.y));
     const toPlayer = new THREE.Vector3(dx, 0, dz).normalize();
     return fwd.dot(toPlayer) < 0.55; // player is behind/beside (not squarely in front)

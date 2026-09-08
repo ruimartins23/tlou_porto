@@ -320,7 +320,10 @@ function findShivTarget() {
     if (!en.active || en.dead) continue;
     if (en.takedownReady(player.position)) continue;   // free takedown wins
     const d = Math.hypot(en.group.position.x - player.position.x, en.group.position.z - player.position.z);
-    if (d < 2.1 && Math.abs(en.group.position.y - player.position.y) < 2 && d < bestD) { bestD = d; best = en; }
+    // feet to feet: player.position is the eye, so the same floor is already 1.68 apart
+    if (d < 2.1 && Math.abs(en.group.position.y - (player.position.y - 1.68)) < 1.4 && d < bestD) {
+      bestD = d; best = en;
+    }
   }
   return best;
 }
