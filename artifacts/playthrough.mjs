@@ -29,6 +29,9 @@ const ROUTE = [
   ['bridge north',   112,  22],
   ['bridge mid',     114,  56],
   ['bridge south',   112, 100],
+  // the deck ramps down to the bank between z 104 and 120; cutting the corner here just
+  // walks into the ramp's own parapet, which is what a player would also do
+  ['Gaia ramp foot', 114, 122],
   ['Gaia bank',       92, 112],
   ['Gaia caves',      36, 114],
 ];
@@ -55,7 +58,8 @@ const walk = (name, tx, tz, budget) => p.evaluate(async ([tx, tz, budget]) => {
   const g = window.__game, P = g.player;
   const frame = () => new Promise((r) => requestAnimationFrame(r));
   const t0 = performance.now();
-  let best = Infinity, lastImprove = t0, side = 1, strafeUntil = 0;
+  let best = Infinity, lastImprove = t0, side = 1, strafeUntil = 0, stuckTries = 0;
+  let lastTarget = null, engagedSince = t0;
   let shots = 0, kills0 = g.enemies.filter((e) => e.dead).length, deaths = 0, heals = 0;
   P.keys = {};
   while (performance.now() - t0 < budget) {
@@ -84,7 +88,15 @@ const walk = (name, tx, tz, budget) => p.evaluate(async ([tx, tz, budget]) => {
       const ed = e.group.position.distanceTo(P.position);
       if (ed < td) { td = ed; target = e; }
     }
-    const engaging = target && td < 14 && (target.state === 'chase' || td < 4);
+    const W = g.weapons;
+    if (W.activeWeapon && W.activeWeapon.kind === 'gun' && W.ammoInMag[W.active] === 0) {
+      if (W.canReload()) W.reload(); else W.switchTo('plank');
+    }
+    // Give up on a fight that is going nowhere. Standing there facing an enemy it
+    // cannot reach stalls the whole route and looks like a barrier in the results.
+    if (target !== lastTarget) { lastTarget = target; engagedSince = now; }
+    const engaging = target && td < 12 && (target.state === 'chase' || td < 4)
+      && now - engagedSince < 9000;
     if (engaging) {
       const ax = target.group.position.x - P.position.x, az = target.group.position.z - P.position.z;
       P.yaw = Math.atan2(-ax, -az);
@@ -96,10 +108,21 @@ const walk = (name, tx, tz, budget) => p.evaluate(async ([tx, tz, budget]) => {
       P.keys['KeyW'] = true;
     }
     if (d < best - 0.2) { best = d; lastImprove = now; }
-    // stuck against something: try sliding along it, alternating sides
-    if (!engaging && now - lastImprove > 1400 && now > strafeUntil) { side = -side; strafeUntil = now + 900; lastImprove = now; }
-    P.keys['KeyA'] = now < strafeUntil && side < 0;
-    P.keys['KeyD'] = now < strafeUntil && side > 0;
+    // stuck against something: slide along it, alternating sides, and every third try
+    // back off a little so a corner cannot hold us
+    if (!engaging && now - lastImprove > 1300 && now > strafeUntil) {
+      side = -side; stuckTries++;
+      strafeUntil = now + (stuckTries % 3 === 0 ? 1500 : 900);
+      lastImprove = now;
+    }
+    // set every movement key explicitly each frame — leaving one latched walks the bot
+    // sideways across the district for the rest of the run
+    const strafing = now < strafeUntil;
+    const backing = strafing && stuckTries % 3 === 0;
+    P.keys['KeyA'] = strafing && side < 0;
+    P.keys['KeyD'] = strafing && side > 0;
+    P.keys['KeyS'] = backing;
+    if (backing) P.keys['KeyW'] = false;
     await frame();
   }
   P.keys = {};
@@ -113,11 +136,21 @@ console.log('WALKING THE ROUTE  (no teleports)\n');
 const failures = [];
 let totalKills = 0, totalDeaths = 0;
 for (const [name, x, z] of ROUTE) {
-  const r = await walk(name, x, z, 45000);
+  const far = await p.evaluate(([x, z]) => Math.hypot(window.__game.player.position.x - x,
+    window.__game.player.position.z - z), [x, z]);
+  // 2.5 m/s of walking plus slack for fighting and for going round things
+  const budget = Math.min(120000, Math.max(30000, (far / 2.5) * 1000 * 2.2));
+  let r = await walk(name, x, z, budget);
+  // dying sends you back to the last checkpoint, which can be a district away: that is
+  // the respawn working, not a barrier, so the leg gets one more run from there
+  if (!r.ok && r.deaths > 0) {
+    const again = await walk(name, x, z, budget);
+    r = { ...again, deaths: r.deaths + again.deaths, kills: r.kills + again.kills, retried: true };
+  }
   const stage = await p.evaluate(() => window.__game.story.stage);
   totalKills += r.kills; totalDeaths += r.deaths;
   console.log(`${r.ok ? 'REACHED ' : 'BLOCKED '} ${name.padEnd(16)} ${String(Math.round(r.ms / 1000)).padStart(3)}s  ` +
-    `stage ${stage}  kills ${r.kills}  deaths ${r.deaths}` +
+    `stage ${stage}  kills ${r.kills}  deaths ${r.deaths}${r.retried ? '  (retried after a death)' : ''}` +
     (r.ok ? '' : `  — stopped ${r.d}m short at ${JSON.stringify(r.stoppedAt)}`));
   if (!r.ok) failures.push({ name, ...r });
   if (SHOTS) {
@@ -149,18 +182,27 @@ const sweep = await p.evaluate(async () => {
     if (e.dead) continue;
     const ep = e.group.position;
     // stand off at four metres on solid ground and shoot until it goes down
-    const gy = g.world.groundAt(ep.x, ep.z + 4, ep.y + 6);
-    P.teleport(ep.x, gy === null ? ep.y : gy, ep.z + 4, Math.PI);
     P.health = 1e6;
+    // keep the sweep supplied: running dry midway made the survivor count vary run to run
+    for (const k of ['revolver', 'shotgun']) g.weapons.ammoReserve[k] = 400;
     e.setActive(true);
-    let n = 0;
-    while (!e.dead && n < 420) {
-      const ax = ep.x - P.position.x, az = ep.z - P.position.z;
-      P.yaw = Math.atan2(-ax, -az);
-      P.pitch = 0;
-      g.weapons.fire();
-      await frame();
-      n++;
+    // try a few standoff spots: one may have no line of sight past a stall or a railing
+    for (const [ox, oz] of [[0, 4], [0, -4], [4, 0], [-4, 0], [0, 2]]) {
+      if (e.dead) break;
+      const gy = g.world.groundAt(ep.x + ox, ep.z + oz, ep.y + 6);
+      if (gy === null) continue;
+      P.teleport(ep.x + ox, gy, ep.z + oz, 0);
+      let n = 0;
+      while (!e.dead && n < 260) {
+        const ax = ep.x - P.position.x, az = ep.z - P.position.z;
+        P.yaw = Math.atan2(-ax, -az);
+        P.pitch = Math.atan2(ep.y + 1 - P.position.y, Math.hypot(ax, az));
+        const W = g.weapons;
+        if (W.ammoInMag[W.active] === 0 && W.canReload()) W.reload();
+        W.fire();
+        await frame();
+        n++;
+      }
     }
     if (!e.dead) survivors.push({ type: e.type, hp: e.hp, at: [ep.x, ep.y, ep.z].map((v) => +v.toFixed(1)) });
   }

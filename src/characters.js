@@ -530,8 +530,12 @@ export class Enemy {
     const g = this.world.groundNear(p.x, p.z, p.y);
     if (g !== null) {
       const dy = g - p.y;
-      if (dy > 0.4) p.y = g;
-      else if (dy > -2.2) p.y += dy * Math.min(1, dt * 12);
+      if (dy > 0.4) p.y = g;                                 // never leave it under the floor
+      else if (dy > -2.2) p.y += dy * Math.min(1, dt * 12);  // ease down a step
+      // A drop bigger than that used to match no branch at all, so an infected that
+      // walked off the Bolhão gallery simply hung 3.6m over the courtyard and fought
+      // from up there — the floating attacker. Fall instead.
+      else p.y += dy * Math.min(1, dt * 4);
     }
     // face movement
     const targetYaw = Math.atan2(d.x, d.z);
@@ -962,6 +966,35 @@ export class Follower {
     this.group.position.copy(pos);
   }
 
+  // Push out of anything she is standing in. This used to run only while she was
+  // walking, so once she came to rest within 2.3m of the player she stayed wherever she
+  // stopped — inside a Bolhão stall, in the case the follower test caught.
+  resolveSolids(p) {
+    const R = 0.3;
+    for (let pass = 0; pass < 2; pass++) {
+      for (const s of this.world.solids) {
+        if (s.y1 > p.y + 1.4 || s.y2 < p.y + 0.3) continue;
+        const cx = Math.max(s.x1, Math.min(p.x, s.x2));
+        const cz = Math.max(s.z1, Math.min(p.z, s.z2));
+        const ddx = p.x - cx, ddz = p.z - cz;
+        const d2 = ddx * ddx + ddz * ddz;
+        if (d2 >= R * R) continue;
+        if (d2 > 1e-8) {
+          const dd = Math.sqrt(d2);
+          p.x += ddx * ((R - dd) / dd);
+          p.z += ddz * ((R - dd) / dd);
+        } else {
+          // dead centre of the box: leave by the nearest face
+          const outs = [[p.x - s.x1 + R, -1, 0], [s.x2 - p.x + R, 1, 0],
+            [p.z - s.z1 + R, 0, -1], [s.z2 - p.z + R, 0, 1]];
+          outs.sort((a, b) => a[0] - b[0]);
+          p.x += outs[0][1] * outs[0][0];
+          p.z += outs[0][2] * outs[0][0];
+        }
+      }
+    }
+  }
+
   update(dt, t, playerPos, playerYaw, playerMoving) {
     if (!this.active) return;
     const p = this.group.position;
@@ -975,19 +1008,6 @@ export class Follower {
       const nx = dx / d, nz = dz / d;
       p.x += nx * speed * dt;
       p.z += nz * speed * dt;
-      const R = 0.3;
-      for (const s of this.world.solids) {
-        if (s.y1 > p.y + 1.4 || s.y2 < p.y + 0.3) continue;
-        const cx = Math.max(s.x1, Math.min(p.x, s.x2));
-        const cz = Math.max(s.z1, Math.min(p.z, s.z2));
-        const ddx = p.x - cx, ddz = p.z - cz;
-        const d2 = ddx * ddx + ddz * ddz;
-        if (d2 < R * R && d2 > 1e-8) {
-          const dd = Math.sqrt(d2);
-          p.x += ddx * ((R - dd) / dd);
-          p.z += ddz * ((R - dd) / dd);
-        }
-      }
       const targetYaw = Math.atan2(nx, nz);
       let dy = targetYaw - this.group.rotation.y;
       while (dy > Math.PI) dy -= Math.PI * 2;
@@ -1012,6 +1032,7 @@ export class Follower {
         this.group.rotation.y += dy * Math.min(1, dt * 3);
       }
     }
+    this.resolveSolids(p);      // every frame, standing still included
     // Ground snap. The ray used to start 1.7m above her, so once she slipped further
     // than that below a floor — easy on the Flores ramp at 6.6 m/s — it began underneath
     // the floor, found nothing, and she stayed under the world permanently.

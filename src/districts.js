@@ -485,8 +485,11 @@ function buildSaoBento(world) {
   world.grassTufts(-18, 46, -150, -110, 22, 130);
   world.lamp(30, -140, 22, { light: true });
   world.lamp(-6, -128, 22, { broken: true });
-  // plaza west row
-  ruinRow(world, -20, 46, { z: -151.5, faceDir: 1, depth: 8, groundY: 22 });
+  // Plaza north row. The gap is the street to the Mercado do Bolhão: the market's only
+  // approach is the corridor at x 7..15 running north to the gate at x=11, and with an
+  // unbroken row here that corridor had no mouth — the market, and the whole of stage 3,
+  // could not be reached on foot at all. Only teleporting tests could not see it.
+  ruinRow(world, -20, 46, { z: -151.5, faceDir: 1, depth: 8, groundY: 22 }, [[5, 18]]);
   world.locations.plaza = new THREE.Vector3(24, 22, -132);
 }
 

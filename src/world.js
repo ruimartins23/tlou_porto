@@ -788,8 +788,12 @@ export class World {
     // walk out onto that strip — which ended in an unfenced 22m drop to nothing. A square
     // sitting above a street has a parapet along the edge; this is it, open only where
     // the ramp actually comes up (x 22..32).
+    // ...and open where the Sé alley comes up too (x 60..70). Run unbroken across that
+    // mouth, this parapet stood 0.41m over the alley ramp — just above the 0.35m a
+    // player can step — and sealed the whole southern half of the game behind it.
     this.box(42, 1.1, 0.9, M.graniteBig, 1, 22.55, -108.45, { solid: true });
-    this.box(60, 1.1, 0.9, M.graniteBig, 62, 22.55, -108.45, { solid: true });
+    this.box(28, 1.1, 0.9, M.graniteBig, 46, 22.55, -108.45, { solid: true });
+    this.box(22, 1.1, 0.9, M.graniteBig, 81, 22.55, -108.45, { solid: true });
     // south retaining walls with the Flores mouth open at x 22..32
     this.box(42, 11, 1.2, M.graniteBig, 1, 16.5, -115.6, { solid: true, occlude: true });
     this.box(58, 11, 1.2, M.graniteBig, 63, 16.5, -117.0, { solid: true, occlude: true });
@@ -896,8 +900,12 @@ export class World {
     // tops overlapped the masses' tops and the two faces flickered against each other
     this.hillMass(22, 22.3, -118, -88, 22 - T);
     this.hillMass(31.7, 32, -118, -88, 22 - T);
-    this.hillMass(58, 60.2, -112, -84, 28 - T);
-    this.hillMass(69.8, 72, -112, -84, 28 - T);
+    // The alley is a cut through the hillside, and the player walks it with a wall at
+    // each elbow. Left as raw earth those two faces read as a flat black trench; Porto
+    // faces its cut streets in granite, which is what the retaining walls elsewhere in
+    // the city already use.
+    this.hillMass(58, 60.2, -112, -84, 28 - T).material = M.graniteBig;
+    this.hillMass(69.8, 72, -112, -84, 28 - T).material = M.graniteBig;
     // under L3 Terreiro da Sé (y28) — carries the cathedral
     this.hillMass(52, 119, -88, -27, 28 - T);
 

@@ -42,7 +42,9 @@ const r = await p.evaluate(async () => {
     if (d < 0.65) bad.blocked++;
     worst.dist = Math.max(worst.dist, +d.toFixed(2));
     worst.sink = Math.max(worst.sink, +sink.toFixed(2));
-    samples.push({ at: `${x},${z}`, d: +d.toFixed(1), sink: +sink.toFixed(2) });
+    const buried = g.world.insideSolid(f.x, f.y + 0.9, f.z);
+    samples.push({ at: `${x},${z}`, d: +d.toFixed(1), sink: +sink.toFixed(2),
+      ...(buried ? { BURIED: [f.x, f.y, f.z].map((v) => +v.toFixed(1)) } : {}) });
   }
   return { stops: ROUTE.length, bad, worst, samples };
 });

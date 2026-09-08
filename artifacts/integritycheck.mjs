@@ -139,6 +139,25 @@ const reveal = await p.evaluate(async () => {
 check('an enemy in view is not switched on in front of you',
   reveal.seen && reveal.heldBack && reveal.revealed, JSON.stringify(reveal));
 
+// an enemy that walks off a high ledge must fall, not hang in the air
+const ledge = await p.evaluate(async () => {
+  const g = window.__game;
+  const frames = async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r)); };
+  await window.__THREE_GAME_TEST_HOOKS__.setState('bolhao');
+  const e = g.enemies.find((x) => !x.dead);
+  e.setActive(true);
+  // put it over the open courtyard at gallery height, as walking off the edge would
+  e.group.position.set(9, 25.6, -184);
+  e.state = 'chase';
+  g.player.teleport(9, 22, -176, 0);
+  const startY = e.group.position.y;
+  await frames(180);
+  const floor = g.world.groundAt(e.group.position.x, e.group.position.z, 40);
+  return { startY, endY: +e.group.position.y.toFixed(2), floor: +floor.toFixed(2) };
+});
+check('an enemy over a drop falls instead of hanging in the air',
+  Math.abs(ledge.endY - ledge.floor) < 0.5, `from ${ledge.startY} to ${ledge.endY}, floor ${ledge.floor}`);
+
 check('no console or page errors', errors.length === 0, errors.slice(0, 2).join(' | ') || 'none');
 
 for (const r of results) console.log(`${r.pass ? 'PASS' : 'FAIL'}  ${r.name.padEnd(52)} ${r.detail}`);

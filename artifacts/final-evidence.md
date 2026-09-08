@@ -361,6 +361,65 @@ flat landing over the join; worst step on the whole alley is 0.17m.
 | a flickering line along the river | the quay edge top was exactly level with the cobbles | raised 3cm |
 | crouch had to be held | — | crouch toggles, Shift stands you up, and the pose holds through a takedown instead of standing and dropping mid-kill |
 
+## Playing the game instead of teleporting through it
+
+Every test until now moved the player by teleport, so none of them could see whether the
+city is actually walkable. `npm run playtest`-style harnesses proved the story *fires*;
+they could not prove a player can *get there*. Two harnesses now walk it with the same
+keys a player has, and collision decides what is reachable:
+
+- `npm run walkthrough` walks a fixed route through all 22 landmarks in story order.
+- `npm run playstory` presses Begin on the title screen and then follows the game's own
+  objective marker, taking what it is offered, answering dialogue and fighting, until
+  the game reports it has ended.
+
+The first run found what teleporting had hidden for the whole project:
+
+**The Mercado do Bolhão could not be reached on foot.** The market's only approach is a
+corridor at x 7..15 running north to the gate at x=11. The plaza's north side is built by
+`ruinRow`, which takes gap ranges for streets — and was called with none, so an unbroken
+row of houses sealed the corridor's mouth. A walkability map of the approach showed the
+row solid across the full width at z=-151.5 and no floor at all to either side of the
+corridor. Stage 3 was unreachable by walking. The row now carries a gap at x 5..18,
+aligned with the corridor walls at x=6 and x=16, so nothing new can be fallen into.
+
+**The floating attacker had a second, deeper cause.** Snapping to the nearest floor
+fixed enemies climbing *onto* a gallery. This run found the other half: the enemy ground
+snap had a branch for a step up and a branch for a small drop, and a drop of more than
+2.2m matched neither, so the position was simply left alone. An infected that walked off
+the Bolhão gallery hung 3.6m over the courtyard indefinitely and fought from up there —
+exactly the report. It now falls. `integritytest` places one over the drop and requires
+it to reach the floor.
+
+The same run exposed two harness faults worth recording, because both looked like game
+bugs: firing every frame empties a six-round cylinder in a tenth of a second and then dry
+fires forever (the bot appeared "stuck" in the Sé alley, which a walkability trace showed
+was clear), and a single standoff position for the kill sweep can have no line of sight.
+
+## Is the city connected? A walkability graph says yes
+
+`npm run reachtest` stops guessing. Every square metre of floor in Porto becomes a node,
+two nodes join when a body can actually get between them, and a flood fill from the
+shelter reports what a player can reach on foot. Slopes are distinguished from ledges by
+walking each metre in quarters — the Escadas do Codeçal fall 0.83m per metre, which is a
+staircase to a player and a wall to a naive check.
+
+The fill went from 33% of the city to 98.2% as two real barriers were found and removed:
+
+| barrier | cause |
+| --- | --- |
+| Mercado do Bolhão sealed | the plaza's north house row was generated with no street gap, closing the market's only corridor |
+| everything south of the station sealed | the praça parapet — added earlier in this project to stop a 22m fall — ran unbroken across the Sé alley mouth, standing 0.41m over the ramp against a 0.35m step limit |
+
+The second one is worth naming plainly: it was introduced by an earlier fix in this same
+project, and no test caught it, because every test until now teleported.
+
+Seven names still come back unreachable and all seven were then checked by hand and are
+fine: the player walks the Bolhão stair from the courtyard onto the gallery (22 → 25.6),
+and neither `cBlade2` nor `note7` is inside a solid or missing a floor. The per-prop
+window is conservative; the fill's job is finding sealed *regions*, and at that it found
+what six years of teleporting tests could not.
+
 ## Not covered
 
 - **Mobile.** The game is pointer-lock + WASD and has no touch controls; it is a
