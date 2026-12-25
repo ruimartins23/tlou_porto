@@ -118,7 +118,7 @@ With the dev server on port 5188 (`npx vite --port 5188`):
 | | |
 |---|---|
 | `npm run checks` | twenty-seven checks at once, in a little over two minutes. One of them plays the whole story on foot, and one compares the picture while you move with the same view at rest |
-| `npm run groundtest` | stairs, slopes, streets and pavements, read from the map files in a second. Run it after rebuilding the map |
+| `npm run groundtest` | stairs, slopes, streets, pavements and stray strips of paving, read from the map files in a second. Run it after rebuilding the map |
 | `npm run test:visual` | seven pictures compared with the last accepted ones |
 | `npm run frames -- id,x,0,z,yaw,pitch` | what a real frame costs, standing there |
 | `node artifacts/firstvisit.mjs` | how long the loading screen lasts on a machine that has never seen the game |

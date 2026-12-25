@@ -4,6 +4,7 @@
 // 2. nothing paved is steeper than a street can be, or its cobbles are stretched down a bank
 // 3. the two sides of a street are level with each other
 // 4. a pavement is level with the street it runs beside
+// 5. no sliver of paving slabs lies up the middle of a road
 import fs from 'node:fs'; import zlib from 'node:zlib';
 const root = process.argv[2] || '.', gun = (f) => zlib.gunzipSync(fs.readFileSync(`${root}/public/${f}`));
 const M = JSON.parse(gun('porto.bin')), b = gun('ground.bin'), [W, D, G] = M.grid, [KW, KD, K] = M.kinds, box = M.box, N = W * D;
@@ -34,5 +35,15 @@ for (const q of [tilt, kerb]) q.sort((p, r) => p[0] - r[0]); const part = (q, f)
 ok(part(tilt, 0.5) < 0.02 && part(tilt, 0.9) < 0.13, 'streets are level from side to side', `half under ${part(tilt, 0.5).toFixed(3)}, nine in ten under ${part(tilt, 0.9).toFixed(3)}`);
 ok(part(kerb, 0.5) < 0.12 && part(kerb, 0.9) < 0.7, 'pavements are level with their street', `half within ${part(kerb, 0.5).toFixed(2)} m, nine in ten within ${part(kerb, 0.9).toFixed(2)} m`);
 
+// 5. what is left of the slabs after everything under two metres wide has been rubbed out
+{
+  const under = new Uint8Array(KW * KD), X = (v) => (v - box.x1) / K - 0.5, Z = (v) => (v - box.z1) / K - 0.5;
+  for (const q of M.buildings) { const p = []; for (let i = 0; i < q[0].length; i += 2) p.push([X(q[0][i] / 20), Z(q[0][i + 1] / 20)]); const zs = p.map((v) => v[1]); for (let j = Math.max(0, Math.ceil(Math.min(...zs))); j <= Math.min(KD - 1, Math.max(...zs)); j++) { const c = []; for (let a = 0, e = p.length - 1; a < p.length; e = a++) if ((p[a][1] > j) !== (p[e][1] > j)) c.push(((p[e][0] - p[a][0]) * (j - p[a][1])) / (p[e][1] - p[a][1]) + p[a][0]); c.sort((x, y) => x - y); for (let u = 0; u + 1 < c.length; u += 2) for (let i = Math.max(0, Math.ceil(c[u])); i <= Math.min(KW - 1, c[u + 1]); i++) under[j * KW + i] = 1; } }
+  const run = (s, d, any) => { const o = new Uint8Array(s.length); for (let n = 2 * KW; n < s.length - 2 * KW; n++) { let v = any ? 0 : 1; for (let k = -2; k <= 2; k++) if (!!s[n + d * k] === any) { v = any ? 1 : 0; break; } o[n] = v; } return o; };
+  const wide = run(run(run(run(kinds.map((k, n) => (under[n] || (k !== 0 && k !== 2) ? 1 : 0)), 1, false), KW, false), 1, true), KW, true), thin = (n) => kinds[n] === 1 && !under[n] && !wide[n], seen = new Uint8Array(KW * KD), strips = [];
+  for (let j = 6; j < KD - 6; j++) for (let i = 6; i < KW - 6; i++) { const n0 = j * KW + i; if (seen[n0] || !thin(n0)) continue; const st = [n0]; seen[n0] = 1; let x1 = i, x2 = i, z1 = j, z2 = j; while (st.length) { const n = st.pop(), a = n % KW, c = (n - a) / KW; x1 = Math.min(x1, a); x2 = Math.max(x2, a); z1 = Math.min(z1, c); z2 = Math.max(z2, c); for (let q = -1; q <= 1; q++) for (let w = -1; w <= 1; w++) { const m = n + q * KW + w, e = a + w; if (e > 5 && e < KW - 6 && c + q > 5 && c + q < KD - 6 && !seen[m] && thin(m)) { seen[m] = 1; st.push(m); } } } const len = Math.hypot(x2 - x1, z2 - z1) * K; if (len > 4) strips.push([len, box.x1 + (x1 + x2) / 2 * K, box.z1 + (z1 + z2) / 2 * K]); }
+  strips.sort((p, q) => q[0] - p[0]); ok(strips.length <= 6, 'no slivers of slabs up the middle of a road', `${strips.length} strips over 4 m${strips.length ? ', longest ' + where(strips.slice(0, 3)) : ''}`);
+}
+
 for (const [v, n, note] of rows) console.log(v ? 'PASS ' : 'FAIL ', n.padEnd(44), note); const good = rows.filter((r) => r[0]).length;
-console.log(`\n${good}/${rows.length} ground checks passed`); process.exit(good === rows.length ? 0 : 1);
+console.log(`\n${good}/${rows.length} ground checks passed`); process.exitCode = good === rows.length ? 0 : 1;

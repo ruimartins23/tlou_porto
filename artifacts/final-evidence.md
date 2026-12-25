@@ -554,6 +554,10 @@ copy of the game sat on its loading screen for minutes: the browser never got ro
 shaders were done. A paused game, or a title screen left in the background, now draws a few frames a second;
 the loading screen keeps asking, and stops waiting after 15 seconds without news.
 
+Walking up Rua de São João there also showed a strip of paving slabs a metre wide lying up the middle of the
+road. The map had 70 of them, left over where two carriageways nearly touch. The builder now gives them to the
+road (3 short ones remain), no height or shape in the map changed, and `groundtest` counts them.
+
 **A picture test that nearly lied.** `--update-snapshots` keeps the old picture when the difference happens to
 fall under the limit, so a change of 1.09% against a limit of 1% was "updated" without being written and
 failed on the next run. Use `--update-snapshots=all`.

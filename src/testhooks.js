@@ -76,6 +76,9 @@ export function installTestHooks(ctx) {
     window.__captureClearance = clear;
   }
 
+  // Every clock a figure's pose is made from, set by hand: nothing left over from walking here.
+  const still = (f, s) => { Object.assign(f.s, { phase: 0, amp: 0, run: 0, lunge: 0, reach: 0, crouch: 0, flinch: 0, fall: 0, look: 0, nod: 0, aim: 0, sit: 0, t: 0 }, s); f.pose(0); };
+
   const APPLY = {
     async title() {
       ctx.setOverlays({ pause: false, settings: false, craft: false, death: false });
@@ -143,10 +146,15 @@ export function installTestHooks(ctx) {
         const x = p.x + 0.35 + i * 1.05, z = p.z + 3.2;
         e.group.position.set(x, ctx.world.groundAt(x, z, p.y + 1) ?? p.y - 1.68, z);
         e.group.rotation.set(0, Math.PI, 0);   // face the camera
-        Object.assign(e.figure.s, { phase: 1.0 + i * 0.8, amp: 0.6, run: 0, look: 0, t: 3 + i });
-        e.figure.pose(0);
+        still(e.figure, { phase: 1.0 + i * 0.8, amp: 0.6, t: 3 + i });
         e.setGhost(false);
       });
+      // Beatriz stands for the portrait too: left to herself she is caught mid-breath, turning
+      // to look at somebody, and the picture differs by a head's width from one run to the next
+      const b = ctx.follower, bx = p.x + 1.4, bz = p.z + 1.45;
+      b.teleportTo(new THREE.Vector3(bx, ctx.world.groundAt(bx, bz, p.y + 1) ?? p.y - 1.68, bz));
+      b.group.rotation.set(0, Math.PI + 0.45, 0);
+      still(b.figure, { phase: 0.4, t: 5 });
       await frames(2);
     },
     async death() {

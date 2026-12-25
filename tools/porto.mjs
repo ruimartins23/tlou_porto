@@ -281,6 +281,21 @@ for (const s of S) if (s.kind === 'steps' && !s.up) band(s, s.w / 2 + 0.3, (n) =
     if (cells.length * F * F < 60) { const to = rim[0] >= rim[1] && rim[0] >= rim[2] ? 0 : rim[1] >= rim[2] ? 1 : 2; if (rim[to]) { for (const n of cells) kind[n] = to; gone++; } } }
   console.log('scraps of paving taken up', gone);
 }
+// Where two carriageways run side by side, or one stops short of the next, a sliver of slabs is
+// left lying up the middle of the road. A pavement has a house or open ground on one side of it:
+// slabs with road on both sides and no room to stand between belong to the road. The other way
+// round as well, but only for a crack: a lane a cart wide is a lane.
+{
+  const roof = new Uint8Array(FW * FD), hold = kind.slice(); for (const b of B) if (!b.gone) fill(b.p, 9, -1); for (let n = 0; n < roof.length; n++) roof[n] = kind[n] === 9 ? 1 : 0; kind.set(hold);
+  const run = (s, d, r, any) => { const o = new Uint8Array(s.length); for (let j = r; j < FD - r; j++) for (let i = r; i < FW - r; i++) { const n = j * FW + i; let v = any ? 0 : 1; for (let k = -r; k <= r; k++) if (!!s[n + d * k] === any) { v = any ? 1 : 0; break; } o[n] = v; } return o; };
+  const open = (s, r) => run(run(run(run(s, 1, r, false), FW, r, false), 1, r, true), FW, r, true);
+  const road = (k) => k === 0 || k === 2; let m = 0;
+  for (const [mine, r] of [[(k) => k === 1, 2], [road, 1]]) {
+    const wide = open(kind.map((k, n) => (roof[n] || k > 2 || mine(k) ? 1 : 0)), r), src = kind.slice();
+    for (let j = 4; j < FD - 4; j++) for (let i = 4; i < FW - 4; i++) { const n = j * FW + i; if (roof[n] || !mine(src[n]) || wide[n]) continue; const c = [0, 0, 0]; for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) { const k = src[n + a * FW + b]; if (k < 3 && !mine(k)) c[k]++; } const to = c[0] >= c[1] && c[0] >= c[2] ? 0 : c[1] >= c[2] ? 1 : 2; if (c[to]) { kind[n] = to; m++; } }
+  }
+  console.log('slivers of paving given to what lies either side', Math.round(m * F * F), 'm²');
+}
 // How much of the paving round each point is pavement rather than carriageway, 0 to 255.
 // Where it crosses the middle is the kerb, and that line is straight at any angle.
 const side = new Uint8Array(FW * FD);
