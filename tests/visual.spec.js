@@ -82,6 +82,8 @@ async function settle(page, state) {
     await h.setReducedMotion(true);   // no bob, no shake, no grain
     await h.hideDebugUi();
   }, SEED);
+  // whoever feels like saying something in passing: voicecheck listens to that, and here it would come and go
+  await page.addStyleTag({ content: '#caption { visibility: hidden !important; }' });
   // frozen in the same breath: left to run, everyone walks on by however long the wire takes
   const ack = await page.evaluate(async (n) => { const h = window.__THREE_GAME_TEST_HOOKS__, r = await h.setState(n); h.setPausedForScreenshot(true); return r; }, state);
   expect(ack).toEqual({ state });

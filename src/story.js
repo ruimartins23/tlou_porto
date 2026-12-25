@@ -252,11 +252,11 @@ export class Story {
   say(lines, opts = {}) { this.ui.startDialogue(lines, opts); }
   // Whoever is talking moves their mouth to it, and everybody else keeps theirs shut.
   mouths(dt) {
-    const v = this.audio.voices, who = v.now?.src ? v.now.who : null, flap = 0.12 + 0.13 * Math.sin(v.audio.ctx?.currentTime * 23) * Math.sin(v.audio.ctx?.currentTime * 7.7);
+    const v = this.audio.voices, who = v.now?.src ? v.now.who : null, flap = 0.08 + 0.08 * Math.sin(v.audio.ctx?.currentTime * 23) * Math.sin(v.audio.ctx?.currentTime * 7.7);
     const set = (f, open) => { if (!f) return; const was = f.s.jaw || 0, to = open ?? 0; f.s.jaw = was + (to - was) * Math.min(1, dt * 22); if (f.s.jaw < 0.002) f.s.jaw = 0; };
-    const B = this.follower.figure; set(B, who === 'Beatriz' ? v.level * 0.24 : v.live.has(v.herSaid) ? flap : 0); set(this.amelia.figure, who === 'Dr. Amélia' ? v.level * 0.24 : 0); set(this.amparo.figure, who === 'Dona Amparo' ? v.level * 0.2 : 0);
+    const B = this.follower.figure; set(B, who === 'Beatriz' ? v.level * 0.14 : v.live.has(v.herSaid) ? flap : 0); set(this.amelia.figure, who === 'Dr. Amélia' ? v.level * 0.17 : 0); set(this.amparo.figure, who === 'Dona Amparo' ? v.level * 0.15 : 0);
     // these three lie or sit still, and nobody else is moving them
-    for (const [name, f] of [['Rui', this.ruiBody], ['Corvo', this.woundedBody], ['Falcão', this.falcao?.figure]]) { if (!f) continue; const on = who === name; set(f, on ? v.level * 0.22 : name === 'Falcão' && v.live.has(this.falcao.said) ? flap : 0); if (on || f.s.jaw > 0) f.pose(on && name !== 'Falcão' ? dt * 0.6 : 0); }
+    for (const [name, f] of [['Rui', this.ruiBody], ['Corvo', this.woundedBody], ['Falcão', this.falcao?.figure]]) { if (!f) continue; const on = who === name; set(f, on ? v.level * 0.17 : name === 'Falcão' && v.live.has(this.falcao.said) ? flap : 0); if (on || f.s.jaw > 0) f.pose(on && name !== 'Falcão' ? dt * 0.6 : 0); }
     for (const e of this.enemies) if (e.said && e !== this.falcao && e.type === 'corvo') { set(e.figure, v.live.has(e.said) ? flap : 0); if (!e.figure.s.jaw) e.said = null; }
   }
   sound(name, p) { this.audio.play(name, Array.isArray(p) || typeof p === 'string' || p.site ? this.at(p, 1.5) : p); }

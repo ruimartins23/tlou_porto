@@ -22,9 +22,9 @@ export const CAST = {
     // the sportswear print goes: plain cloth over the badge, then one faded wool colour
     patch: [[813, 235, 96, 625, 235]], plain: { color: '#6a6254', boxes: [[0, 0, 1024, 440], [720, 560, 1024, 900]] } },
   woman2:  { body: { 'female-young': 0.6, 'female-old': 0.4 }, tall: 1.63, skin: 'middleage_caucasian_female', wear: ['male_casualsuit03', 'shoes03'], hair: 'bob01', brow: 'eyebrow001' },
-  amelia:  { body: { 'female-old': 0.9, 'female-young': 0.1 }, tall: 1.62, skin: 'old_caucasian_female', wear: ['male_casualsuit06', 'shoes02'], hair: 'ponytail01', brow: 'eyebrow001', dye: '#d8d2c8', lift: 1.7, plain: { color: '#5d6a63', boxes: [[0, 0, 1024, 435]] } },
+  amelia:  { body: { 'female-old': 0.9, 'female-young': 0.1 }, tall: 1.62, skin: 'old_caucasian_female', wear: ['male_casualsuit06', 'shoes02'], hair: 'short02', brow: 'eyebrow001', dye: '#dcd7ce', lift: 3, plain: { color: '#5d6a63', boxes: [[0, 0, 1024, 435]] } },
   amparo:  { body: { 'female-old': 1 }, tall: 1.55, skin: 'old_caucasian_female', wear: ['male_casualsuit03', 'shoes02'], hair: 'braid01', brow: 'eyebrow001', dye: '#d6d1c8', lift: 5.5 },
-  beatriz: { body: { 'female-child': 0.75, 'female-young': 0.25 }, tall: 1.42, skin: 'young_caucasian_female', wear: ['male_casualsuit05', 'shoes04'], hair: 'ponytail01', brow: 'eyebrow001', dye: '#7d6250' },
+  beatriz: { body: { 'female-child': 0.75, 'female-young': 0.25 }, tall: 1.42, skin: 'young_caucasian_female', wear: ['male_casualsuit05', 'shoes04'], hair: 'braid01', brow: 'eyebrow001', dye: '#8b6a50', lift: 3.4 },
 };
 
 // the bones the game animates, each with the MakeHuman bone whose head it takes
@@ -95,6 +95,21 @@ const png = (d, re, not = /_normal|_ao|spec|bump|thumb/) => { const f = fs.readd
 // where each layer sits in the atlas, in 1/2048ths from the top left: x, y, size
 const SLOT = { skin: [0, 0, 1024], wear: [1024, 0, 1024], hair: [0, 1024, 1024], shoes: [1024, 1024, 512], hat: [1536, 1024, 512], eyes: [1024, 1536, 256], brow: [1280, 1536, 256] };
 
+// A braid modelled on a bare back goes through a jacket: push each row of it out until it lies on the cloth.
+function drape(hair, cloth) {
+  const ROW = 0.15, top = Math.max(...cloth.map((v) => v[1])) + 0.3, rows = [];
+  for (const v of hair) if (v[1] < top) { const r = Math.floor((top - v[1]) / ROW); (rows[r] ||= []).push(v); }
+  const need = Array.from(rows, (row) => {
+    if (!row) return 0;
+    const back = row.filter((v) => v[2] < 0 && Math.abs(v[0]) < 0.45); if (!back.length) return 0;
+    const y = back[0][1], near = cloth.filter((v) => v[2] < 0 && Math.abs(v[0]) < 0.6 && Math.abs(v[1] - y) < 0.35); if (!near.length) return 0;
+    return Math.max(0, Math.max(...back.map((v) => v[2])) - Math.min(...near.map((v) => v[2])) + 0.03);
+  });
+  const soft = need.map((_, i) => { let k = 0, w = 0; for (let j = -3; j <= 3; j++) if (need[i + j] !== undefined) { const q = 4 - Math.abs(j); k += need[i + j] * q; w += q; } return Math.max(need[i], k / w); });
+  for (const v of hair) if (v[1] < top && v[2] < 0 && Math.abs(v[0]) < 0.45) { const r = (top - v[1]) / ROW, i = Math.floor(r), f = r - i; v[2] -= soft[i] * (1 - f) + (soft[i + 1] ?? soft[i]) * f; }
+  console.log('   braid pushed out by up to', (Math.max(...soft) * 10).toFixed(1), 'cm');
+}
+
 function build(id, c) {
   const P = BASE.v.map((v) => [...v]);
   for (const [t, k] of Object.entries(c.body)) for (const [i, x, y, z] of target(t)) { P[i][0] += x * k; P[i][1] += y * k; P[i][2] += z * k; }
@@ -107,6 +122,7 @@ function build(id, c) {
     layers.push({ slot, ...g }); tex[slot] = [png(d, /diffuse.*\.png$/), png(d, /normal.*\.png$/, /ao/), png(d, /_ao\.png$/, /normal/)];
   }
   if (c.hair) { const d = path.join(A, 'hair', c.hair); layers.push({ slot: 'hair', ...garment(d, c.hair, P) }); tex.hair = [png(d, /diffuse.*\.png$/)]; }
+  if (c.hair?.startsWith('braid')) drape(layers.at(-1).v, layers.filter((l) => l.slot === 'wear').flatMap((l) => l.v));
   { const d = path.join(A, 'eyes'); layers.push({ slot: 'eyes', ...garment(path.join(d, 'low-poly'), 'low-poly', P) }); tex.eyes = [png(path.join(d, 'materials'), /^brown_eye\.png$/) || png(path.join(d, 'materials'), /\.png$/)]; }
   { const d = path.join(A, 'eyebrows', c.brow); layers.push({ slot: 'brow', ...garment(d, c.brow, P) }); tex.brow = [png(d, /\.png$/)]; }
   tex.skin = [png(path.join(A, 'skins', c.skin), /diffuse.*\.png$/)];
