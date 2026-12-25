@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
-import { SimplifyModifier } from 'three/examples/jsm/modifiers/SimplifyModifier.js';
+import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
 import { toCreasedNormals, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { chromium } from '@playwright/test';
 
@@ -12,7 +12,7 @@ const SRC = process.argv[2], OUT = path.resolve('public/props');
 fs.mkdirSync(OUT, { recursive: true });
 // parts: which nodes make up each variant, and the triangles each part may keep
 const JOBS = {
-  street_lamp_01: { lamp: [[/^street_lamp_01$/, 4200]] },
+  street_lamp_01: { lamp: [[/^street_lamp_01$/, 6500]] },
   covered_car: { car: [[/^covered_car$/, 3400], [/wheel/, 420]] },
   wine_barrel_01: { barrel: [[/^wine_barrel_01$/, 5200], [/Lid|bung|base/, 90]] },
   trashbag: { bag: [[/./, 1300]] },
@@ -20,7 +20,7 @@ const JOBS = {
   rock_moss_set_01: Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [`rock${i}`, [[new RegExp(`rock0${i}`), 900]]])),
 };
 const COMP = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }, NUM = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
-const simplify = new SimplifyModifier();
+await MeshoptSimplifier.ready;
 const b = await chromium.launch({ channel: 'chromium' }), page = await b.newPage(), index = {};
 for (const [id, variants] of Object.entries(JOBS)) {
   const dir = path.join(SRC, id), g = JSON.parse(fs.readFileSync(path.join(dir, id + '.gltf'), 'utf8'));
@@ -35,7 +35,7 @@ for (const [id, variants] of Object.entries(JOBS)) {
         if (/glass|bulb/.test(g.materials[pr.material].name)) continue;
         let q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(read(pr.attributes.POSITION), 3)); q.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(read(pr.attributes.TEXCOORD_0)), 2)); q.setIndex(Array.from(read(pr.indices)));
         q = mergeVertices(q); const tris = q.index.count / 3;
-        if (tris > rule[1] * 1.1) q = simplify.modify(q, Math.floor(q.attributes.position.count * (1 - rule[1] / tris)));
+        if (tris > rule[1] * 1.1) q.setIndex(Array.from(MeshoptSimplifier.simplify(new Uint32Array(q.index.array), q.attributes.position.array, 3, rule[1] * 3, 0.05)[0]));
         q = mergeVertices(toCreasedNormals(q, id.startsWith('rock') ? 1.1 : 0.7));
         q.applyMatrix4(new THREE.Matrix4().compose(id.startsWith('rock') || id === 'large_castle_door' ? new THREE.Vector3() : new THREE.Vector3(...(nd.translation || [0, 0, 0])), id === 'large_castle_door' ? new THREE.Quaternion() : new THREE.Quaternion(...(nd.rotation || [0, 0, 0, 1])), new THREE.Vector3(...(nd.scale || [1, 1, 1]))));
         const base = P.length / 3; P.push(...q.attributes.position.array); N.push(...q.attributes.normal.array); U.push(...q.attributes.uv.array); for (const i of q.index.array) I.push(base + i); q.computeBoundingBox(); box.union(q.boundingBox);

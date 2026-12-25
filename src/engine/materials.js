@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import {
   Fn, vec2, vec3, float, texture, texture3D, positionWorld, positionGeometry, normalGeometry, normalWorldGeometry,
-  cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView,
+  cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, cameraPosition, If, Loop, Break, int,
 } from 'three/tsl';
 import { tex } from './assets.js';
 
@@ -53,7 +53,9 @@ export const wetness = uniform(1);            // 1 after rain, 0 bone dry
 // skylight.js; until then the sky is open everywhere.
 const open = new THREE.Data3DTexture(new Uint8Array([128, 255, 128, 128]), 1, 1, 1);
 open.format = THREE.RGBAFormat; open.needsUpdate = true;
+const flat = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat); flat.needsUpdate = true;
 export const sky = {
+  tall: texture(flat),                        // how high the city stands over each square metre
   tex: texture3D(open), min: uniform(new THREE.Vector3(-1e4, -1e4, -1e4)), size: uniform(new THREE.Vector3(2e4, 2e4, 2e4)),
   floor: uniform(0.1),                        // light that has bounced its way in regardless
 };
@@ -62,6 +64,23 @@ export const skySeen = Fn(([P, N]) => {
   const s = sky.tex.sample(P.add(N.mul(1.1)).sub(sky.min).div(sky.size)).toVar();
   const v = s.a.add(dot(s.rgb.mul(2).sub(1), N).mul(0.5));
   return mix(sky.floor, float(1), clamp(v, 0, 1));
+});
+
+// What a puddle at P mirrors: follow the ray it sends up over a map of how high the city
+// stands. Returns how much of the sky is hidden behind houses, and the light on them.
+const mirrored = Fn(([P, V, pool]) => {
+  const out = vec2(0, 0).toVar();
+  If(pool.greaterThan(0.02), () => {
+    const R = reflect(V, vec3(0, 1, 0)).toVar(), t = float(0.9).toVar();
+    Loop({ start: int(0), end: int(11), type: 'int', condition: '<' }, () => {
+      const q = P.add(R.mul(t)).toVar(), h = sky.tall.sample(q.xz.sub(sky.min.xz).div(sky.size.xz)).r.mul(63.75).add(sky.min.y);
+      const k = smoothstep(t.mul(-0.10).sub(0.5), t.mul(0.10).add(0.5), h.sub(q.y)).toVar();
+      If(k.greaterThan(out.x), () => { out.x.assign(k); out.y.assign(sky.tex.sample(q.sub(R.mul(1.6)).sub(sky.min).div(sky.size)).a); });
+      If(out.x.greaterThan(0.98), () => { Break(); });
+      t.assign(t.mul(1.42).add(0.25));
+    });
+  });
+  return out;
 });
 
 // ---------------------------------------------------------------- projection
@@ -144,13 +163,14 @@ export function surface(o) {
     color = mix(color, vec3(0.075, 0.095, 0.032).mul(D.g.mul(1.6).add(0.45)), k);
     rough = mix(rough, float(0.97), k);
   }
+  let mirror = null;
   if (o.wet) {
     // damp first darkens the joints, then stands in the low places and goes still
     const low = far.g.mul(0.6).add(mid.r.mul(0.4)).toVar();
     const rained = smoothstep(0.13, 0.30, sky.tex.sample(positionWorld.add(vec3(0, 1.2, 0)).sub(sky.min).div(sky.size)).a).toVar();     // not under a roof
     const damp = smoothstep(0.34, 0.62, low.add(float(1).sub(ao).mul(0.25))).mul(wetness).mul(select(g.up, float(1), float(0.25))).mul(rained).toVar();
-    const edge = float(1).sub(float(o.wet).mul(0.42)).toVar();
-    const pool = smoothstep(edge, edge.add(0.09), low.add(float(1).sub(D.g).mul(0.14))).mul(wetness).mul(select(g.up, float(1), float(0))).mul(rained).toVar();
+    const edge = float(1).sub(float(o.wet).mul(0.39)).toVar();
+    const pool = mirror = smoothstep(edge, edge.add(0.075), low.add(float(1).sub(D.g).mul(0.14))).mul(wetness).mul(select(g.up, float(1), float(0))).mul(rained).toVar();
     color = color.mul(mix(float(1), float(0.56), damp)).mul(mix(float(1), float(0.62), pool));
     rough = mix(mix(rough, rough.mul(0.62), damp), float(0.045), pool);
     n = mix(n, vec3(0, 0, 1), pool.mul(0.94));
@@ -158,6 +178,12 @@ export function surface(o) {
 
   const w = normalize(g.T.mul(n.x).add(g.B.mul(n.y)).add(g.N.mul(n.z))).toVar();
   m.colorNode = color;
+  if (mirror) {
+    const V = normalize(positionWorld.sub(cameraPosition)), M = mirrored(positionWorld, V, mirror).toVar();
+    const f = pow(float(1).sub(abs(V.y)), 5).mul(0.96).add(0.03);
+    ao = ao.mul(mix(float(1), float(0.45), M.x.mul(mirror)));
+    m.emissiveNode = vec3(0.40, 0.36, 0.32).mul(M.y).mul(M.x).mul(f).mul(mirror);
+  }
   m.roughnessNode = clamp(rough, 0.04, 1);
   m.metalnessNode = float(o.metal ?? 0);
   m.normalNode = o.local ? normalize(transformNormalToView(w)) : normalize(cameraViewMatrix.mul(vec3(w).toVec4(0)).xyz);

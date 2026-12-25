@@ -730,8 +730,8 @@ export class World {
     this.floorPlane(16, 40, -90, -56, 12, M.cobbleSmall);
     this.floorPlane(6, 16, -90, -58, 12, M.cobbleSmall);
     // retaining wall south of largo — split around the São João street mouth (x 6..16)
-    this.box(35.6, 13, 1.2, M.graniteBig, -12.2, 5.5, -55.6, { solid: true, occlude: true });
-    this.box(23.6, 13, 1.2, M.graniteBig, 28.2, 5.5, -55.6, { solid: true, occlude: true });
+    this.box(35.6, 13, 1.2, M.graniteBig, -12.2, 5.46, -55.6, { solid: true, occlude: true });
+    this.box(23.6, 13, 1.2, M.graniteBig, 28.2, 5.46, -55.6, { solid: true, occlude: true });
     // hillside mass between L0 and L1, split around the São João corridor (x 6..16)
     this.rampQuadVisual(-30, 1, -55, -21, 12, 12, 0, 0, M.hillside);
     this.rampQuadVisual(21, 40, -55, -21, 12, 12, 0, 0, M.hillside);
@@ -797,7 +797,9 @@ export class World {
     this.stepUnderfill(60, 70, -112, -84, 22, 28);
 
     // L3 — Terreiro da Sé
-    this.floorPlane(55, 118, -86, -28, 28, M.cobbleSmall);
+    this.floorPlane(55, 60, -86, -28, 28, M.cobbleSmall);           // round the landing, not over it
+    this.floorPlane(60, 70, -83, -28, 28, M.cobbleSmall);
+    this.floorPlane(70, 118, -86, -28, 28, M.cobbleSmall);
     // the terrace is a bastion: a parapet on every open side
     this.rim(55, -85.7, 60, -85.7, 28);
     this.rim(70, -85.7, 114, -85.7, 28);
@@ -860,8 +862,8 @@ export class World {
     this.hillMass(5.9, 16.1, -87.9, -58, 12 - T);      // the middle, north of the ramp top
     // under L2 Praça/São Bento (y22) — split around the Flores ramp (x22..32)
     // and the Sé alley (x60..70)
-    this.hillMass(-21, 21.9, -153, -108, 22 - T);
-    this.hillMass(32.1, 60, -153, -108, 22 - T);
+    this.hillMass(-21, 21.84, -153, -108, 22 - T);
+    this.hillMass(32.16, 60, -153, -108, 22 - T);
     this.hillMass(70, 93, -153, -108, 22 - T);
     this.hillMass(22, 32, -153, -118, 22 - T);   // north of the Flores ramp top
     // the hill the Rua das Flores houses are built against
@@ -1010,8 +1012,18 @@ export class World {
     // girder shelters on the deck (cover for the herd crossing) — inboard enough
     // to leave a clean walking gap along both rails
     for (const [gx, gz] of [[X1 + 3, 34], [X2 - 3, 52], [X1 + 3, 70], [X2 - 3, 86]]) {
-      const gird = this.box(1.6, 3.2, 1.6, iron, gx, DECK_Y + 1.6, gz, { occlude: true });
+      const gird = this.box(1.44, 3.2, 1.44, iron, gx, DECK_Y + 1.6, gz, { occlude: true });
       gird.castShadow = true;
+      // a riveted post: angle irons up the corners, plates across, a foot and a cap
+      const put = (w, h, d, x, y, z) => this.box(w, h, d, iron, gx + x, DECK_Y + y, gz + z, { solid: false, shadow: false });
+      for (const a of [-1, 1]) for (const b of [-1, 1]) put(0.24, 3.0, 0.24, a * 0.68, 1.6, b * 0.68);
+      for (const y of [0.09, 1.13, 2.17, 3.17]) put(y < 0.2 || y > 3 ? 1.86 : 1.66, y < 0.2 || y > 3 ? 0.18 : 0.26, y < 0.2 || y > 3 ? 1.86 : 1.66, 0, y, 0);
+      const rivet = new THREE.SphereGeometry(0.026, 6, 4), rivets = [];
+      for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const y of [1.07, 1.19, 2.11, 2.23, 0.4, 0.62, 0.84, 1.42, 1.64, 1.86, 2.46, 2.68, 2.9]) {
+        const plate = (y > 1 && y < 1.2) || (y > 2.1 && y < 2.3), far = plate ? 0.83 : 0.8;
+        for (const u of plate ? [-0.72, -0.48, -0.24, 0, 0.24, 0.48, 0.72] : [-0.68, 0.68]) rivets.push(rivet.clone().translate(gx + nx * far + nz * u, DECK_Y + y, gz + nz * far + nx * u));
+      }
+      this.scene.add(new THREE.Mesh(mergeGeometries(rivets, false), iron));
     }
 
     // ---- Ponte Luís I ironwork: a single crescent arch carrying two level decks,

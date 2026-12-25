@@ -10,7 +10,7 @@ await p.addInitScript(() => { window.WebSocket = class { constructor() { this.re
 p.on('pageerror', (e) => { console.log(String(e).slice(0, 300)); process.exit(1); });
 await p.goto(process.argv[2] || 'http://127.0.0.1:5188', { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 15000 });
-const { out, log } = await p.evaluate(async (G) => {
+const { out, tall, log } = await p.evaluate(async (G) => {
   const g = window.__game, T = g.THREE, R = 0.5, W = G.nx * G.cell / R, H = G.ny * G.cell / R, D = G.nz * G.cell / R, solid = new Uint8Array(W * H * D);
   const a = new T.Vector3(), c = new T.Vector3(), d = new T.Vector3(), t0 = performance.now(); let tris = 0;
   // every opaque triangle that stands still, marked into half-metre cells
@@ -33,6 +33,9 @@ const { out, log } = await p.evaluate(async (G) => {
       }
     }
   });
+  // the highest thing in every square metre, in quarter metres: what a puddle mirrors
+  const tall = new Uint8Array((W / 2) * (D / 2));
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { let y = H - 1; while (y > 0 && !solid[(z * H + y) * W + x]) y--; const i = (z >> 1) * (W / 2) + (x >> 1); tall[i] = Math.max(tall[i], Math.min(255, (y + 1) * R * 4)); }
   const N = 64, dirs = []; for (let i = 0; i < N; i++) { const y = 1 - (i + 0.5) / N * 2, r = Math.sqrt(1 - y * y), t = i * 2.399963; dirs.push([Math.cos(t) * r, y, Math.sin(t) * r]); }
   const cells = G.nx * G.ny * G.nz, hit = new Int32Array(cells * N), ok = new Uint8Array(cells), S = G.cell / R;
   const at = (x, y, z) => solid[(z * H + y) * W + x];
@@ -74,7 +77,8 @@ const { out, log } = await p.evaluate(async (G) => {
   for (let q = 0; q < cells; q++) { for (let e = 0; e < 3; e++) raw[q * 4 + e] = b8(m[q * 3 + e] * 2 + 0.5) & 252; raw[q * 4 + 3] = b8(light[q]) & 254; }
   let s = ''; for (let i = 0; i < raw.length; i += 32768) s += String.fromCharCode(...raw.subarray(i, i + 32768));
   const look = (x, y, z) => { const q = ((((z - G.z) / G.cell) | 0) * G.ny + (((y - G.y) / G.cell) | 0)) * G.nx + (((x - G.x) / G.cell) | 0); return light[q].toFixed(2); };
-  return { out: btoa(s), log: { tris, seconds: +((performance.now() - t0) / 1000).toFixed(1), quay: look(-24, 2, 18), flores: look(27, 19, -100), station: look(70, 24, -130), stationWest: look(56, 27, -141), caves: look(60, 2, 135), market: look(14, 24, -180), shelter: look(-52, 1.6, 2) } };
+  return { out: btoa(s), tall: btoa(String.fromCharCode.apply(null, tall.subarray(0, 60000)) + String.fromCharCode.apply(null, tall.subarray(60000))), log: { tris, seconds: +((performance.now() - t0) / 1000).toFixed(1), quay: look(-24, 2, 18), flores: look(27, 19, -100), station: look(70, 24, -130), stationWest: look(56, 27, -141), caves: look(60, 2, 135), market: look(14, 24, -180), shelter: look(-52, 1.6, 2) } };
 }, GRID);
 fs.writeFileSync('public/skylight.bin', zlib.gzipSync(Buffer.from(out, 'base64'), { level: 9 }));
+fs.writeFileSync('public/heights.bin', zlib.gzipSync(Buffer.from(tall, 'base64'), { level: 9 }));
 console.log(log, (fs.statSync('public/skylight.bin').size / 1024).toFixed(0) + ' KB'); await b.close();

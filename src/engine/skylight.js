@@ -14,6 +14,10 @@ export async function loadSkylight() {
   const { nx, ny, nz, cell } = GRID;
   const res = await track(fetch(`${BASE}skylight.bin`));
   data = new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const top = await track(fetch(`${BASE}heights.bin`));
+  const h = new THREE.DataTexture(new Uint8Array(await new Response(top.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), nx * cell, nz * cell, THREE.RedFormat);
+  h.minFilter = h.magFilter = THREE.LinearFilter; h.unpackAlignment = 1; h.needsUpdate = true;
+  sky.tall.value = h;
   const t = new THREE.Data3DTexture(data, nx, ny, nz);
   t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1;
   t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping; t.needsUpdate = true;

@@ -1,7 +1,7 @@
 # CINZA — uma história do Porto
 
 **A The Last of Us–style first-person survival narrative set in a post-outbreak, ruined Porto.**
-Built from scratch in **Three.js + Vite** — no game engine, no asset store. Every building, texture, sound, and character is generated in code.
+Runs purely in the browser, on its own small engine over **Three.js + WebGPU**. The city, its physics, its sound and its story are built in code; the stone, the props and the people's bodies start from public-domain scans.
 
 > Eight years since the spores came up the river and the bridges closed. Porto is a walled ruin of moss and ash — and you, **Inês Barbosa**, know every stone of it. Tonight your oldest friend is dying in a cellar on the Cais da Ribeira, and what he asks of you weighs more than the city: his daughter, **Beatriz**, and a notebook that could end the plague.
 
@@ -63,6 +63,7 @@ npm run preview   # serve the built bundle locally
 |---|---|
 | **W A S D** | Move |
 | **Shift** | Sprint (uses stamina) |
+| **Space** | Vault / hop |
 | **C** | Crouch (sneak) |
 | **V** | Listen / focus |
 | **Mouse** | Look |
@@ -83,12 +84,19 @@ npm run preview   # serve the built bundle locally
 
 ## Tech
 
-- **[Three.js](https://threejs.org/)** — WebGL rendering
+- **[Three.js](https://threejs.org/)** — WebGPU rendering, falling back to WebGL2 by itself (`?webgl` forces it)
 - **[Vite](https://vitejs.dev/)** — dev server & bundler
 - **WebAudio** — all sound is synthesized at runtime (no audio files)
-- **Canvas 2D** — all textures are drawn procedurally (no image assets)
 
-Everything is plain ES modules under [`src/`](src/): `world.js` (terrain, bridge, sky), `districts.js` (buildings & interiors), `characters.js` (enemy AI & companion), `player.js` (controller, combat, throwables), `story.js` (stages, dialogue, pickups), `weapons.js`, `audio.js`, `ui.js`, `textures.js`, `grade.js` (colour-grade shader), and `main.js` (render pipeline & game loop).
+The engine lives in [`src/engine/`](src/engine/): `physics.js` (solids, slopes, sliding, vaulting), `nav.js` (the map enemies and Beatriz walk by), `render.js` (the frame: shadows, contact shading, temporal anti-aliasing, bloom, grade), `shadows.js`, `materials.js` (scanned surfaces that weather, run with damp and mirror the street in puddles), `skylight.js` (how much sky every corner sees), `people.js` and `hands.js` (skinned bodies), `props.js`, `water.js`.
+
+The game is the rest of [`src/`](src/): `world.js` (terrain, bridge), `districts.js`, `houses.js` and `station.js` (buildings & interiors), `characters.js` (enemy AI & companion), `player.js`, `weapons.js`, `story.js`, `audio.js`, `ui.js`, and `main.js` (the loop).
+
+**After moving a wall, a roof or the ground**, bake the light again with the dev server running: `node tools/skylight.mjs`. `npm run checks` runs every gameplay check at once; `npm run test:visual` compares seven pictures.
+
+## Credits
+
+Scanned materials, sky and props from [Poly Haven](https://polyhaven.com/), human bodies from [MakeHuman](http://www.makehumancommunity.org/). Both are released under CC0.
 
 ---
 

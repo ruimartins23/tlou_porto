@@ -418,7 +418,7 @@ Seven names still come back unreachable and all seven were then checked by hand 
 fine: the player walks the Bolhão stair from the courtyard onto the gallery (22 → 25.6),
 and neither `cBlade2` nor `note7` is inside a solid or missing a floor. The per-prop
 window is conservative; the fill's job is finding sealed *regions*, and at that it found
-what six years of teleporting tests could not.
+what the earlier teleporting tests could not.
 
 ## Playing it end to end
 
@@ -460,6 +460,41 @@ Full suite after the changes: playtest 27/27, progression 5/5, verbs 11/11, save
 4/4, z-fighting, kill sweep 37/37, visual 7/7, tour, and the walkthrough at 24/24 stops on
 foot with no deaths.
 
+## A new engine underneath
+
+The renderer, physics, navigation, materials and people were replaced. **Numbers in earlier
+sections describe the old renderer**; these describe this revision.
+
+| What | Now |
+| --- | --- |
+| Renderer | WebGPU, with a WebGL2 fallback (`?webgl`): both boot with no console errors |
+| Collisions | own solver: true slopes, sliding, vaulting; shelter to caves is 528m on foot |
+| Light | baked sky visibility for every 2m cell (`tools/skylight.mjs`), eye adaptation |
+| Surfaces | CC0 photo scans from Poly Haven; puddles mirror the houses around them |
+| People | CC0 MakeHuman bodies on a full skeleton, hands that hold the weapon |
+
+`npm run checks`: **18/18 green** on the final revision. `npm run test:visual`: **7/7**, twice in
+a row, against pictures taken by an earlier run.
+
+Frame cost at 2712x1695, headless, M4 Pro, graphics queue drained every frame (`npm run perfprobe`):
+
+| Quality | Worst district |
+| --- | --- |
+| High | 15.7 to 16.2 ms over two runs (praca); 9.8 to 15.4 ms elsewhere |
+| Medium | 13.6 ms |
+| Low | 9.7 ms |
+
+**The flicker scan was not doing its job.** It only understood boxes, and it always exited 0,
+so it reported hundreds of pairs and passed. It now compares every opaque triangle in the city on a
+25cm grid and fails when more than 0.25 m2 of two materials share a visible plane. The first run
+found 96 places, 291 m2: a duplicated row of houses at the praca, hillsides level with the walls
+in front of them, door sills level with the paving. All fixed; it reports 0.
+
+**The picture test was not repeatable.** Grass was painted with unseeded randomness at every
+launch, and fire ran on the wall clock (so it also kept burning behind the pause menu). Both fixed.
+The brightness and detail bands for three states were set again for the new renderer, after
+looking at the pictures.
+
 ## Not covered
 
 - **Mobile.** The game is pointer-lock + WASD and has no touch controls; it is a
@@ -468,5 +503,6 @@ foot with no deaths.
   52 damage in one frame with no grace window (100 → 48 → dead in under two seconds).
   The lethality looks deliberate — `characters.js` carries an explicit balance note that
   fleeing should rarely work — so this was left alone and is flagged rather than changed.
+- **The player's own display.** Every frame time here is headless. In game, P shows the real one.
 - **Difficulty tuning** beyond the dialogue hold above is still a judgement call left
   to the designer.

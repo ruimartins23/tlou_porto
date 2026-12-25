@@ -4,7 +4,7 @@ import { Engine, VIEW_LAYER } from './engine/render.js';
 import { loadSky, texturesReady, setProgress } from './engine/assets.js';
 import { World } from './world.js';
 import { buildDistricts } from './districts.js';
-import { loadProps } from './engine/props.js';
+import { loadProps, time as propTime } from './engine/props.js';
 import { Player, RECIPES } from './player.js';
 import { Story } from './story.js';
 import { Enemy, Follower } from './characters.js';
@@ -28,12 +28,12 @@ import { installTestHooks, installDiagnostics } from './testhooks.js';
 // ---------------------------------------------------------------- localization
 const CONTROLS = {
   title: {
-    en: '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>C</b> <span style="color:#c8b06a">crouch</span> &nbsp; <b>V</b> <span style="color:#c8b06a">listen</span> &nbsp; <b>Mouse</b> look &nbsp; <b>L-Click</b> attack / fire &nbsp; <b>R-Click</b> aim &nbsp; <b>1 2 3</b> weapons<br><b>E</b> interact / <span style="color:#c8b06a">stealth takedown</span> &nbsp; <b>R</b> reload &nbsp; <b>Q</b> brick &nbsp; <b>G</b> molotov &nbsp; <b>H</b> bandage &nbsp; <b>F</b> torch &nbsp; <b>J</b> notebook &nbsp; <b>X</b> craft &nbsp; <b>P</b> fps &nbsp; <b>Esc</b> pause',
-    pt: '<b>W A S D</b> mover &nbsp; <b>Shift</b> correr &nbsp; <b>C</b> <span style="color:#c8b06a">agachar</span> &nbsp; <b>V</b> <span style="color:#c8b06a">escutar</span> &nbsp; <b>Rato</b> olhar &nbsp; <b>Clique-Esq</b> atacar / disparar &nbsp; <b>Clique-Dir</b> mirar &nbsp; <b>1 2 3</b> armas<br><b>E</b> interagir / <span style="color:#c8b06a">execução furtiva</span> &nbsp; <b>R</b> recarregar &nbsp; <b>Q</b> tijolo &nbsp; <b>G</b> molotov &nbsp; <b>H</b> ligadura &nbsp; <b>F</b> lanterna &nbsp; <b>J</b> caderno &nbsp; <b>X</b> fabricar &nbsp; <b>P</b> fps &nbsp; <b>Esc</b> pausa',
+    en: '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> vault / hop &nbsp; <b>C</b> <span style="color:#c8b06a">crouch</span> &nbsp; <b>V</b> <span style="color:#c8b06a">listen</span> &nbsp; <b>Mouse</b> look &nbsp; <b>L-Click</b> attack / fire &nbsp; <b>R-Click</b> aim &nbsp; <b>1 2 3</b> weapons<br><b>E</b> interact / <span style="color:#c8b06a">stealth takedown</span> &nbsp; <b>R</b> reload &nbsp; <b>Q</b> brick &nbsp; <b>G</b> molotov &nbsp; <b>H</b> bandage &nbsp; <b>F</b> torch &nbsp; <b>J</b> notebook &nbsp; <b>X</b> craft &nbsp; <b>P</b> fps &nbsp; <b>Esc</b> pause',
+    pt: '<b>W A S D</b> mover &nbsp; <b>Shift</b> correr &nbsp; <b>Espaço</b> transpor / saltar &nbsp; <b>C</b> <span style="color:#c8b06a">agachar</span> &nbsp; <b>V</b> <span style="color:#c8b06a">escutar</span> &nbsp; <b>Rato</b> olhar &nbsp; <b>Clique-Esq</b> atacar / disparar &nbsp; <b>Clique-Dir</b> mirar &nbsp; <b>1 2 3</b> armas<br><b>E</b> interagir / <span style="color:#c8b06a">execução furtiva</span> &nbsp; <b>R</b> recarregar &nbsp; <b>Q</b> tijolo &nbsp; <b>G</b> molotov &nbsp; <b>H</b> ligadura &nbsp; <b>F</b> lanterna &nbsp; <b>J</b> caderno &nbsp; <b>X</b> fabricar &nbsp; <b>P</b> fps &nbsp; <b>Esc</b> pausa',
   },
   pause: {
-    en: '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>C</b> crouch &nbsp; <b>V</b> listen &nbsp; <b>L-Click</b> attack / fire &nbsp; <b>R-Click</b> aim &nbsp; <b>1 2 3</b> weapons &nbsp; <b>R</b> reload &nbsp; <b>E</b> interact / takedown<br><b>Q</b> brick &nbsp; <b>G</b> molotov &nbsp; <b>H</b> bandage &nbsp; <b>F</b> torch &nbsp; <b>X</b> craft &nbsp; <b>P</b> fps &nbsp; <b>J</b> notebook',
-    pt: '<b>W A S D</b> mover &nbsp; <b>Shift</b> correr &nbsp; <b>C</b> agachar &nbsp; <b>V</b> escutar &nbsp; <b>Clique-Esq</b> atacar / disparar &nbsp; <b>Clique-Dir</b> mirar &nbsp; <b>1 2 3</b> armas &nbsp; <b>R</b> recarregar &nbsp; <b>E</b> interagir / execução<br><b>Q</b> tijolo &nbsp; <b>G</b> molotov &nbsp; <b>H</b> ligadura &nbsp; <b>F</b> lanterna &nbsp; <b>X</b> fabricar &nbsp; <b>P</b> fps &nbsp; <b>J</b> caderno',
+    en: '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> vault / hop &nbsp; <b>C</b> crouch &nbsp; <b>V</b> listen &nbsp; <b>L-Click</b> attack / fire &nbsp; <b>R-Click</b> aim &nbsp; <b>1 2 3</b> weapons &nbsp; <b>R</b> reload &nbsp; <b>E</b> interact / takedown<br><b>Q</b> brick &nbsp; <b>G</b> molotov &nbsp; <b>H</b> bandage &nbsp; <b>F</b> torch &nbsp; <b>X</b> craft &nbsp; <b>P</b> fps &nbsp; <b>J</b> notebook',
+    pt: '<b>W A S D</b> mover &nbsp; <b>Shift</b> correr &nbsp; <b>Espaço</b> transpor / saltar &nbsp; <b>C</b> agachar &nbsp; <b>V</b> escutar &nbsp; <b>Clique-Esq</b> atacar / disparar &nbsp; <b>Clique-Dir</b> mirar &nbsp; <b>1 2 3</b> armas &nbsp; <b>R</b> recarregar &nbsp; <b>E</b> interagir / execução<br><b>Q</b> tijolo &nbsp; <b>G</b> molotov &nbsp; <b>H</b> ligadura &nbsp; <b>F</b> lanterna &nbsp; <b>X</b> fabricar &nbsp; <b>P</b> fps &nbsp; <b>J</b> caderno',
   },
 };
 
@@ -58,7 +58,7 @@ function applyStaticLang() {
   const kl = $('keyline-essential');
   if (kl) {
     kl.innerHTML = ESSENTIALS.map(([k, label]) =>
-      `<span class="pair"><kbd>${k}</kbd>${tr(label)}</span>`).join('');
+      `<span class="pair"><kbd>${typeof k === 'string' ? k : tr(k)}</kbd>${tr(label)}</span>`).join('');
   }
   const dt = $('death-tip');
   if (dt) dt.textContent = tr(UI_TEXT.deathTip);
@@ -73,6 +73,7 @@ function applyStaticLang() {
 const ESSENTIALS = [
   ['W A S D', { en: 'move', pt: 'mover' }],
   ['Shift', { en: 'run', pt: 'correr' }],
+  [{ en: 'Space', pt: 'Espaço' }, { en: 'vault', pt: 'transpor' }],
   ['C', { en: 'crouch', pt: 'agachar' }],
   ['V', { en: 'listen', pt: 'escutar' }],
   ['E', { en: 'interact', pt: 'interagir' }],
@@ -904,7 +905,7 @@ function frame() {
   // keep only the nearby lights live and the shadow frustum tight around the player
   world.updateLights(camera.position, dt);
 
-  engine.u.time.value = t;
+  engine.u.time.value = propTime.value = t;
   near.update(camera.position, dt);
   // the eye opens up in the dark and the haze stays out of doors
   seen += (skyAt(camera.position) - seen) * (_eyeAt.distanceToSquared(camera.position) > 36 ? 1 : Math.min(1, dt * 1.6));     // at once after a jump
@@ -1045,7 +1046,7 @@ installTestHooks({
     frozen = on;
     // freezing for a capture also pins the clock and re-poses everything that drifts,
     // so the same state renders the same frame on every run
-    if (on) { simT = 120; world.stabilise(); world.update(simT, 0); engine.u.time.value = simT; }
+    if (on) { simT = 120; world.stabilise(); world.update(simT, 0); engine.u.time.value = propTime.value = simT; $('toast').style.opacity = 0; }
   },
   setReducedMotion: (on) => {
     player.reducedMotion = on;

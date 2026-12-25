@@ -1,76 +1,52 @@
-// Two faces on the same plane flicker against each other as the camera moves — the
-// "visual glitch" nobody can screenshot. Cast rays down through the whole city and
-// report every column where two different meshes are hit within a few millimetres.
+// Two surfaces on the same plane flicker against each other as the camera moves: the glitch
+// nobody can screenshot. Take every triangle the city draws, put the ones that share a
+// plane together, and lay a 25cm grid over them. Where two different materials cover the
+// same point facing the same way, out in the open, they are fighting.
+// Fails when more than a hand's breadth of that is anywhere a player could see it.
 import { chromium } from '@playwright/test';
-const b = await chromium.launch({ channel: 'chromium' });
-const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+const b = await chromium.launch({ channel: 'chromium' }), p = await b.newPage();
 await p.goto('http://127.0.0.1:5188', { waitUntil: 'domcontentloaded' });
-await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 40000 });
-await p.evaluate(() => window.__THREE_GAME_TEST_HOOKS__.setState('active-play'));
+await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 20000 });
 const r = await p.evaluate(() => {
-  const g = window.__game, T = g.THREE;
-  const meshes = []; g.scene.traverse((o) => { if (o.isMesh && o.visible && !o.isSprite && !o.userData.dynamic) meshes.push(o); });
-  const inCam = (o) => { let q = o; while (q) { if (q === g.camera) return true; q = q.parent; } return false; };
-  const rc = new T.Raycaster(); const found = []; let cols = 0;
-  for (let x = -120; x <= 130; x += 2) for (let z = -200; z <= 130; z += 2) {
-    cols++;
-    // off the integer grid: a ray down a box edge or a face diagonal reports two
-    // triangles at one point, which is not a fight
-    rc.set(new T.Vector3(x + 0.37, 80, z + 0.41), new T.Vector3(0, -1, 0));
-    const hits = rc.intersectObjects(meshes, false).filter((h) => !inCam(h.object));
-    for (let i = 1; i < hits.length; i++) {
-      const a = hits[i - 1], c = hits[i];
-      if (a.object !== c.object && Math.abs(a.distance - c.distance) < 0.004 && a.face && c.face && Math.abs(a.face.normal.dot(c.face.normal)) > 0.98) {
-        found.push({ x, z, y: +a.point.y.toFixed(2), a: a.object.geometry.type + (a.object.userData.baked ? '(baked)' : ''), b: c.object.geometry.type + (c.object.userData.baked ? '(baked)' : ''), aName: a.object.name, bName: c.object.name });
-      }
-    }
-  }
-  // group by rounded height and geometry pair so the same slab is one line
-  const groups = {};
-  for (const f of found) { const k = `${f.y}|${f.a}|${f.b}`; (groups[k] ||= { ...f, n: 0, xs: [1e9, -1e9], zs: [1e9, -1e9] }); const G = groups[k]; G.n++; G.xs = [Math.min(G.xs[0], f.x), Math.max(G.xs[1], f.x)]; G.zs = [Math.min(G.zs[0], f.z), Math.max(G.zs[1], f.z)]; }
-  return { cols, found: found.length, groups: Object.values(groups).sort((u, v) => v.n - u.n) };
-});
-// Second pass, no rays: every axis-aligned box and horizontal plane in the city, paired
-// analytically. A 0.4m strip between two probe columns is invisible to the grid above —
-// the quay edge box sat level with the cobbles along the whole river front and
-// flickered between the mooring posts — but a footprint overlap is a footprint overlap.
-const a = await p.evaluate(() => {
-  const g = window.__game, T = g.THREE;
-  const faces = [];   // { y, x1, x2, z1, z2, o, side }
-  g.scene.traverse((o) => {
-    if (!o.isMesh || o.userData.baked || o.userData.dynamic || o.isSprite) return;
-    const pr = o.geometry.parameters; if (!pr) return;
-    o.updateWorldMatrix(true, false);
-    const e = new T.Euler().setFromRotationMatrix(o.matrixWorld);
-    const rot = (v) => Math.abs(Math.round(v / (Math.PI / 2)) * (Math.PI / 2) - v) < 1e-3;
-    if (!rot(e.x) || !rot(e.y) || !rot(e.z)) return;   // only world-aligned shapes
-    const bb = new T.Box3().setFromObject(o); const sz = bb.getSize(new T.Vector3());
-    if (sz.x > 400 || sz.z > 400) return;               // backdrop hills and the sky
-    if (o.geometry.type === 'BoxGeometry') {
-      faces.push({ y: bb.max.y, x1: bb.min.x, x2: bb.max.x, z1: bb.min.z, z2: bb.max.z, o, side: 'top' });
-      faces.push({ y: bb.min.y, x1: bb.min.x, x2: bb.max.x, z1: bb.min.z, z2: bb.max.z, o, side: 'bottom' });
-    } else if (o.geometry.type === 'PlaneGeometry' && sz.y < 0.01) {
-      faces.push({ y: bb.max.y, x1: bb.min.x, x2: bb.max.x, z1: bb.min.z, z2: bb.max.z, o, side: 'plane' });
+  const g = window.__game, T = g.THREE, planes = new Map(), A = new T.Vector3(), B = new T.Vector3(), C = new T.Vector3(), N = new T.Vector3(), GAP = 0.003; let tris = 0;
+  const name = (m) => m.name || `${m.type}#${m.color?.getHexString?.() || ''}`;
+  g.scene.traverseVisible((o) => {
+    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || !(o.layers.mask & 1)) return;
+    const m = o.material; if (Array.isArray(m) || m.transparent || m.name === 'city shape') return;
+    for (let q = o; q; q = q.parent) if (q === g.camera) return;
+    const P = o.geometry.attributes.position, I = o.geometry.index, n = I ? I.count : P.count; if (!P) return;
+    for (let i = 0; i < n; i += 3) {
+      A.fromBufferAttribute(P, I ? I.getX(i) : i).applyMatrix4(o.matrixWorld); B.fromBufferAttribute(P, I ? I.getX(i + 1) : i + 1).applyMatrix4(o.matrixWorld); C.fromBufferAttribute(P, I ? I.getX(i + 2) : i + 2).applyMatrix4(o.matrixWorld);
+      N.crossVectors(B.clone().sub(A), C.clone().sub(A)); const area = N.length() / 2; if (area < 0.002 || area > 4000) continue; N.normalize(); tris++;
+      if (A.x < -125 || A.x > 150 || A.z < -210 || A.z > 160) continue;
+      const d = N.dot(A), k = `${Math.round(N.x * 60)},${Math.round(N.y * 60)},${Math.round(N.z * 60)}`, t = { a: A.toArray(), b: B.toArray(), c: C.toArray(), m, n: N.toArray(), d };
+      const s = Math.floor(d / 0.02); const kk = `${k}|${s}`; let q = planes.get(kk); if (!q) planes.set(kk, q = []); q.push(t);
+      if (d / 0.02 - s < 0.2) { const k2 = `${k}|${s - 1}`; let e = planes.get(k2); if (!e) planes.set(k2, e = []); e.push(t); }
     }
   });
-  faces.sort((u, v) => u.y - v.y);
-  const out = [];
-  for (let i = 0; i < faces.length; i++) {
-    const A = faces[i];
-    for (let j = i + 1; j < faces.length && faces[j].y - A.y < 0.004; j++) {
-      const B = faces[j];
-      if (A.o === B.o) continue;
-      const ox = Math.min(A.x2, B.x2) - Math.max(A.x1, B.x1), oz = Math.min(A.z2, B.z2) - Math.max(A.z1, B.z1);
-      if (ox > 0.02 && oz > 0.02 && ox * oz > 0.05) {
-        const d = (F) => `${F.o.geometry.type}${F.side === 'plane' ? '' : ' ' + F.side} x${F.x1.toFixed(1)}..${F.x2.toFixed(1)} z${F.z1.toFixed(1)}..${F.z2.toFixed(1)}${F.o.visible || F.o.userData.bakedAway ? '' : ' hidden'}`;
-        out.push({ y: +A.y.toFixed(2), area: +(ox * oz).toFixed(1), a: d(A), b: d(B) });
+  const hits = new Map(), S = 0.25; let pairs = 0;
+  for (const list of planes.values()) {
+    if (list.length < 2 || !list.some((t) => t.m !== list[0].m)) continue;
+    const n = list[0].n, ax = [0, 1, 2].sort((u, v) => Math.abs(n[v]) - Math.abs(n[u]))[0], u = (ax + 1) % 3, v = (ax + 2) % 3, cells = new Map();
+    for (const t of list) {
+      const { a, b, c } = t, u1 = Math.min(a[u], b[u], c[u]), u2 = Math.max(a[u], b[u], c[u]), v1 = Math.min(a[v], b[v], c[v]), v2 = Math.max(a[v], b[v], c[v]), D = (b[v] - c[v]) * (a[u] - c[u]) + (c[u] - b[u]) * (a[v] - c[v]); if (Math.abs(D) < 1e-9) continue;
+      for (let i = Math.ceil(u1 / S - 0.37); (i + 0.37) * S < u2; i++) for (let j = Math.ceil(v1 / S - 0.41); (j + 0.41) * S < v2; j++) {
+        const x = (i + 0.37) * S, y = (j + 0.41) * S, w1 = ((b[v] - c[v]) * (x - c[u]) + (c[u] - b[u]) * (y - c[v])) / D, w2 = ((c[v] - a[v]) * (x - c[u]) + (a[u] - c[u]) * (y - c[v])) / D; if (w1 < 0 || w2 < 0 || w1 + w2 > 1) continue;
+        const h = w1 * a[ax] + w2 * b[ax] + (1 - w1 - w2) * c[ax], key = i * 100003 + j; let q = cells.get(key); if (!q) cells.set(key, q = []);
+        for (const e of q) if (e.m !== t.m && Math.abs(e.h - h) * Math.abs(t.n[ax]) < GAP) {
+          pairs++; const P = [0, 0, 0]; P[u] = x; P[v] = y; P[ax] = h; const O = P.map((z, k) => z + t.n[k] * 0.06);
+          if (t.n[1] < -0.9) { const f = g.world.groundAt(O[0], O[2], P[1] + 0.2); if (f !== null && f > P[1] - 0.1) continue; }     // the underside of something standing on the floor
+          if (g.world.physics.inside(...O)) continue;                       // buried in something: nobody sees it
+          const id = [name(e.m), name(t.m)].sort().join(' / ') + `  facing ${t.n.map((z) => Math.round(z)).join(',')}  near ${P.map((z) => Math.round(z / 8) * 8).join(',')}`;
+          const w = hits.get(id) || { n: 0, at: P.map((z) => +z.toFixed(2)) }; w.n++; hits.set(id, w);
+        }
+        q.push({ m: t.m, h });
       }
     }
   }
-  return { faces: faces.length, out: out.sort((u, v) => v.area - u.area) };
+  return { tris, pairs, hits: [...hits].map(([k, w]) => ({ k, m2: +(w.n * S * S).toFixed(2), at: w.at })).sort((x, y) => y.m2 - x.m2) };
 });
-console.log(`\nanalytic pass: ${a.faces} horizontal faces, ${a.out.length} overlapping coplanar pairs`);
-for (const o of a.out.slice(0, 30)) console.log(`  y=${String(o.y).padStart(7)}  ${String(o.area).padStart(7)}m²  ${o.a}  |  ${o.b}`);
-console.log(`${r.cols} columns, ${r.found} coplanar pairs in ${r.groups.length} groups`);
-for (const g of r.groups.slice(0, 25)) console.log(`  y=${String(g.y).padStart(6)}  ${String(g.n).padStart(4)} cols  x ${g.xs[0]}..${g.xs[1]}  z ${g.zs[0]}..${g.zs[1]}  ${g.a} vs ${g.b}`);
-await b.close();
+const bad = r.hits.filter((h) => h.m2 > 0.25), sum = bad.reduce((s, h) => s + h.m2, 0);
+console.log(`${r.tris} triangles, ${bad.length} places where surfaces fight, ${sum.toFixed(1)} m2`);
+for (const h of bad.slice(0, +(process.argv[2] || 12))) console.log(`  ${String(h.m2).padStart(7)} m2  ${h.k}  e.g. ${h.at}`);
+console.log(bad.length ? 'FAIL' : 'PASS'); await b.close(); process.exit(bad.length ? 1 : 0);

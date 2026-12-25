@@ -1,10 +1,12 @@
 // CINZA — districts: ruined Ribeira, largo shops, São Bento station, the Sé,
 // Gaia cellars, backdrop hills and landmarks.
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { woodTexture, rand, withSeed } from './textures.js';
 import { house, farHouse } from './houses.js';
 import { buildHall } from './station.js';
 import { prop, flame } from './engine/props.js';
+import { surface } from './engine/materials.js';
 
 function signTexture(text, fg = '#c8bd9e', bg = '#241f18', ruined = true) {
   const c = document.createElement('canvas');
@@ -22,8 +24,9 @@ function signTexture(text, fg = '#c8bd9e', bg = '#241f18', ruined = true) {
   ctx.fillText(text, 128, 34);
   if (ruined) {
     ctx.fillStyle = 'rgba(30,25,18,0.55)';
+    let n = text.length * 911 + 17; const rnd = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
     for (let i = 0; i < 14; i++) {
-      ctx.fillRect(Math.random() * 256, Math.random() * 64, 6 + Math.random() * 30, 3 + Math.random() * 10);
+      ctx.fillRect(rnd() * 256, rnd() * 64, 6 + rnd() * 30, 3 + rnd() * 10);
     }
   }
   const tex = new THREE.CanvasTexture(c);
@@ -78,7 +81,7 @@ function buildRibeira(world) {
   world.box(0.5, 3.4, 8, wallMat, sx1 + 0.25, 1.7, 8, { occlude: true });
   world.box(0.5, 3.4, 8, wallMat, sx2 - 0.25, 1.7, 8, { occlude: true });
   world.box(sx2 - sx1, 3.4, 0.6, wallMat, (sx1 + sx2) / 2, 1.7, 4.3, { occlude: true });
-  const ceil = world.box(sx2 - sx1, 0.5, 8.4, M.woodDark, (sx1 + sx2) / 2, 3.65, 8.2, { solid: false });
+  const ceil = world.box(sx2 - sx1 - 0.08, 0.5, 8.3, M.woodDark, (sx1 + sx2) / 2, 3.65, 8.2, { solid: false });
   ceil.receiveShadow = true;
   // ruined upper storeys above the shelter
   ruinHouse(world, (sx1 + sx2) / 2, sx2 - sx1, 2, 1, { z: 12.4, faceDir: 1, depth: 8.2, groundY: 3.9 });
@@ -131,12 +134,9 @@ function buildRibeira(world) {
   cube.castShadow = true;
   world.scene.add(cube);
   world.grassTufts(11, 17, -7, -1, 0, 22);
-  // flank houses of the praça
-  ruinHouse(world, -3, 6.5, 4, 2, { z: 8, faceDir: 1, depth: 8, faces: 'sne' });
-  ruinHouse(world, 31.5, 7, 4, 5, { z: 8, faceDir: 1, depth: 8, azulejo: true, faces: 'snw' });
   // dead café — broken sign nod to the old days
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), new THREE.MeshBasicMaterial({ map: signTexture('CAFÉ DO CAIS') }));
-  sign.position.set(31.5, 4.4, 12.06);
+  sign.position.set(31.5, 4.4, 12.34);
   sign.rotation.z = -0.12;
   world.scene.add(sign);
 
@@ -160,23 +160,50 @@ function buildRibeira(world) {
   world.locations.saoJoaoFoot = new THREE.Vector3(11, 0, -20);
 }
 
+// A barco rabelo: the flat-bottomed boat that brought the wine down the Douro. Long upswept
+// ends, planks laid over one another, a steering oar as long as the hull, casks amidships.
+let BOAT = null;
+function rabelo(boat, wrecked) {
+  if (!BOAT) {
+    const wood = (tint, gain) => surface({ scan: 'weathered_planks', size: 1.6, local: 1, tint, gain, vary: 0.3, side: THREE.DoubleSide });
+    BOAT = { hull: wood('#8a6a4c', 1.0), trim: wood('#b39470', 1.1), sail: new THREE.MeshStandardMaterial({ color: 0x8d8270, roughness: 1, side: THREE.DoubleSide }) };
+  }
+  const L = 5.4, N = 28, K = 9, put = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; boat.add(o); return o; };
+  const beam = (s) => 1.32 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(s), 2.7)), 0.75) + 0.05, sheer = (s) => 0.5 + (s < 0 ? 1.25 : 0.95) * Math.pow(Math.abs(s), 3.2), keel = (s) => -0.55 + (s < 0 ? 1.35 : 1.1) * Math.pow(Math.abs(s), 3.4);
+  const P = [], U = [], I = [];
+  for (const inner of [0, 1]) for (const side of [-1, 1]) {
+    const from = P.length / 3;
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= K; j++) {
+      const s = (i / N) * 2 - 1, u = j / K, lap = inner ? -0.07 : (j % 2) * 0.022;        // each plank stands a little proud of the one below
+      P.push(s * L, keel(s) + (sheer(s) - keel(s)) * Math.pow(u, 1.5) + (inner ? 0.05 * (1 - u) : 0), side * Math.max(0.01, beam(s) * Math.pow(u, 0.42) + lap)); U.push(s * L, u);
+    }
+    for (let i = 0; i < N; i++) for (let j = 0; j < K; j++) { const q = from + i * (K + 1) + j, r = q + K + 1; if ((side > 0) !== !!inner) I.push(q, r, q + 1, r, r + 1, q + 1); else I.push(q, q + 1, r, r, q + 1, r + 1); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
+  put(g, BOAT.hull);
+  for (const side of [-1, 1]) put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 15 }, (_, i) => { const s = (i / 14) * 2 - 1; return new THREE.Vector3(s * L, sheer(s) + 0.02, side * (beam(s) + 0.01)); })), 40, 0.055, 6), BOAT.trim);
+  put(new THREE.BoxGeometry(6.6, 0.06, 1.9), BOAT.trim, 0, -0.16, 0);                          // the boards you stand on
+  for (const x of [-2.7, -0.9, 0.9, 2.7]) put(new THREE.BoxGeometry(0.22, 0.09, beam(x / L) * 2), BOAT.trim, x, 0.36, 0);
+  const mast = put(new THREE.CylinderGeometry(0.06, 0.1, 6.4, 10), BOAT.trim, 0.9, 2.95, 0); mast.rotation.z = wrecked ? 0.32 : 0.04;
+  if (!wrecked) {
+    const yard = put(new THREE.CylinderGeometry(0.045, 0.06, 4.2, 8), BOAT.trim, 0.72, 5.2, 0); yard.rotation.x = Math.PI / 2 - 0.09;
+    const roll = new THREE.CylinderGeometry(0.17, 0.15, 3.9, 12, 26), R = roll.attributes.position;         // the sail, furled and tied
+    for (let i = 0; i < R.count; i++) { const y = R.getY(i), k = 0.72 + 0.28 * Math.abs(Math.sin(y * 4.1)) + 0.06 * Math.sin(y * 17 + R.getX(i) * 20); R.setX(i, R.getX(i) * k); R.setZ(i, R.getZ(i) * k); }
+    roll.computeVertexNormals(); put(roll, BOAT.sail, 0.72, 5.0, 0).rotation.x = Math.PI / 2 - 0.09;
+    for (const [x, z, a] of [[-0.55, -0.42, 0.06], [-0.5, 0.45, -0.05], [-1.65, 0.02, 0.1]]) { const c = prop('wine_barrel_01', 'barrel', { dust: 0.4 }); c.scale.setScalar(0.92); c.position.set(x, -0.13, z); c.rotation.y = a * 9; boat.add(c); }
+  }
+  // the platform the helmsman stood on, and his oar trailing astern
+  for (const x of [-3.5, -2.5]) for (const z of [-0.55, 0.55]) put(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 7), BOAT.trim, x, 0.6, z);
+  put(new THREE.BoxGeometry(1.4, 0.07, 1.4), BOAT.trim, -3, 1.36, 0);
+  const oar = new THREE.Group(), shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 6.6, 8), BOAT.trim), blade = new THREE.Mesh(new THREE.BoxGeometry(0.34, 2.0, 0.05), BOAT.trim);
+  shaft.castShadow = blade.castShadow = true; blade.position.y = -3.9; oar.add(shaft, blade); oar.position.set(-5.2, 1.0, 0.1); oar.rotation.z = -1.16; boat.add(oar);
+}
+
 function buildBoats(world) {
   const M = world.mats;
   for (const [bx, bz, rot, sunk] of [[-30, 36, 0.15, 0], [24, 34, -0.1, 0.3], [70, 38, 0.3, 0]]) {
     const boat = new THREE.Group();
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(9, 1.1, 2.6), M.woodDark);
-    hull.castShadow = true;
-    boat.add(hull);
-    for (const s of [-1, 1]) {
-      const bow = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 2.2), M.woodDark);
-      bow.position.set(s * 5, 0.45, 0);
-      bow.rotation.z = s * 0.5;
-      boat.add(bow);
-    }
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 6.5, 6), M.wood);
-    mast.position.set(0, 3.6, 0);
-    mast.rotation.z = sunk ? 0.4 : 0.05;
-    boat.add(mast);
+    rabelo(boat, sunk);
     boat.position.set(bx, -2 + 0.5 - sunk, bz);
     boat.rotation.set(sunk * 0.6, rot, sunk * 0.3);
     boat.userData.dynamic = true;    // bobs on the swell — must not be baked into the city
@@ -392,8 +419,6 @@ function buildSe(world) {
   }
 
   // Nasoni-style portico over the west portal: two columns + arch entablature
-  const portal = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 6), M.dark);
-  portal.rotation.y = -Math.PI / 2; portal.position.set(WF + 0.03, 28 + 3, -60); add(portal);
   for (const part of ['frame', 'left', 'right']) {                                 // shut for eight years
     const d = prop('large_castle_door', part), K = 1.86;
     d.scale.set(K, K, K); d.rotation.y = -Math.PI / 2;
@@ -547,6 +572,21 @@ function buildGaia(world) {
 
 // ------------------------------------------------------------------ backdrop
 
+// A crag: straight at the foot, worn back and broken towards the top.
+function crag(mat, x, z, w, d, y1, y2) {
+  const h = y2 - y1; let g = new THREE.BoxGeometry(w, h, d, Math.round(w / 1.6), Math.round(h / 1.6), Math.round(d / 1.6));
+  g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g);
+  const P = g.attributes.position, n = (a, b, c) => Math.sin(a * 0.61 + Math.sin(b * 0.83 + c * 0.4) * 1.7) * 0.5 + Math.sin(b * 1.37 + a * 0.9 + c * 1.1) * 0.3 + Math.sin(c * 1.9 - b * 0.7 + a * 1.6) * 0.2;
+  for (let i = 0; i < P.count; i++) {
+    const X = P.getX(i), Y = P.getY(i), Z = P.getZ(i), t = (Y + h / 2) / h, k = Math.min(1, t * 5) * (0.5 + 0.5 * n(X, Y, Z)) * 2.6 + t * 1.9 + Math.floor(t * 4 + n(Z, X, 0) * 0.5) * 0.35;
+    if (t > 0.99) { P.setY(i, Y - 0.2 - 0.25 * (1 + n(X, 0, Z))); }
+    P.setX(i, X - Math.sign(X) * Math.min(k, Math.abs(X)) * Math.min(1, Math.max(0, (Math.abs(X) / (w / 2) - 0.8) * 5)));
+    P.setZ(i, Z - Math.sign(Z) * Math.min(k, Math.abs(Z)) * Math.min(1, Math.max(0, (Math.abs(Z) / (d / 2) - 0.8) * 5)));
+  }
+  g.computeVertexNormals(); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(P.count * 2), 2));
+  const m = new THREE.Mesh(g, mat); m.position.set(x, y1 + h / 2, z); m.castShadow = m.receiveShadow = true; return m;
+}
+
 function buildBackdrop(world) {
   const M = world.mats;
   // north hillside city rising behind everything
@@ -575,16 +615,22 @@ function buildBackdrop(world) {
   lantern.position.set(tx, base + 58, tz);
   world.scene.add(lantern);
 
-  // Serra do Pilar monastery on its bluff above the bridge's south end (Gaia)
-  const bluff = new THREE.Mesh(new THREE.BoxGeometry(46, 30, 44), M.hillside);
-  bluff.position.set(160, 13, 118);
-  world.scene.add(bluff);
-  const rot = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 12, 20), M.graniteBig);
-  rot.position.set(158, 34, 112);
-  world.scene.add(rot);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(9, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x8a4f38, roughness: 0.8 }));
-  dome.position.set(158, 40, 112);
-  world.scene.add(dome);
+  // Serra do Pilar: the round church and its monastery, on the rock above the bridge
+  world.scene.add(crag(M.hillside, 160, 115, 46, 50, -2, 28));
+  const cx = 158, cz = 113, tile = new THREE.MeshStandardMaterial({ color: 0x8a4f38, roughness: 0.86 });
+  const ring = (r1, r2, h, y, mat, n = 40) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, n), mat); o.position.set(cx, y + h / 2, cz); world.scene.add(o); return o; };
+  ring(9, 9, 11.4, 27, M.graniteBig); ring(9.7, 9.3, 0.7, 38.4, M.granite); ring(9.5, 9.5, 0.16, 40.2, M.granite);
+  for (let i = 0; i < 16; i++) {                    // pilasters, a window between each pair, urns over them
+    const a = (i / 16) * Math.PI * 2, at = (r, y, d, w, h, t, mat) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, t), mat); o.position.set(cx + Math.sin(a + d) * r, y, cz + Math.cos(a + d) * r); o.rotation.y = a + d; world.scene.add(o); return o; };
+    at(9.05, 32.9, 0, 0.9, 10.7, 0.5, M.granite); at(9.35, 40.9, 0, 0.5, 1.5, 0.5, M.granite);
+    if (i % 2) { at(9.0, 35, Math.PI / 16, 1.5, 3.0, 0.16, M.dark); at(9.02, 36.7, Math.PI / 16, 2.1, 0.3, 0.4, M.granite); }
+    for (let k = 1; k < 6; k++) at(9.4, 39.65, (k / 6) * Math.PI / 8, 0.22, 1.1, 0.22, M.granite);
+  }
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(8.5, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2), tile);
+  dome.position.set(cx, 39.1, cz); world.scene.add(dome);
+  ring(1.5, 1.7, 2.6, 47.2, M.granite, 12); ring(0.2, 1.7, 1.5, 49.8, tile, 12); ring(0.07, 0.07, 1.9, 51.2, M.iron, 6);
+  const white = [0.74, 0.71, 0.64], wing = (x1, x2, z1, z2, n, faces, seed) => house(world, x1, x2, z1, z2, 28, n, { faces, seed, solid: false, azulejo: false, paint: white });
+  wing(144.6, 152, 99.4, 104, 3, 'nw', 5); wing(152, 163, 99.4, 103.6, 3, 'n', 9); wing(163, 176, 99.4, 104.4, 3, 'n', 14); wing(144.6, 148.4, 104, 124, 2, 'w', 21);
 
   // Gaia hillside behind the caves
   const gHill = new THREE.Mesh(new THREE.PlaneGeometry(520, 120, 1, 1), M.hillside);
@@ -694,8 +740,8 @@ function buildBolhao(world) {
   world.box(5, 0.5, GN - GS, M.granite, X2 - 3.5, GY - 0.26, (GN + GS) / 2, { solid: false });
   // columns sit under the gallery arms only — never in the stair runs, which must stay clear
   for (const [cx, cz] of [[X1 + 6, GN], [X2 - 6, GN], [X1 + 6, GS - 2], [X2 - 6, GS - 2]]) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, GY - FY, 10), M.iron);
-    col.position.set(cx, FY + (GY - FY) / 2, cz);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, GY - FY - 0.1, 14), M.iron);
+    col.position.set(cx, FY + (GY - FY) / 2 - 0.05, cz);
     col.castShadow = true;
     world.scene.add(col);
     world.solid(cx - 0.3, cx + 0.3, FY, GY, cz - 0.3, cz + 0.3);

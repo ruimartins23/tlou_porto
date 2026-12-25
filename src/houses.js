@@ -98,14 +98,14 @@ function facade(world, F, W, H, o) {
     const wm = row.kind === 'ground' && o.stoneGround ? m.slabs : wall;
     const wo = wm === m.slabs ? {} : wc;
     if (row.kind === 'blank') { F.rect(wm, 0, row.v, W, row.v + row.h, 0, wo); continue; }
-    const balconies = row.kind === 'floor' && r() < (row.f === 0 ? 0.75 : 0.5);
+    const balconies = row.kind === 'floor' && row.v > 0.5 && r() < (row.f === 0 ? 0.75 : 0.5);
     const long = balconies && bays > 1 && r() < 0.3;
     for (let b = 0; b < bays; b++) {
       const u0 = b * pitch, u1 = u0 + pitch, c = (u0 + u1) / 2;
       let w = Math.min(1.08, pitch - 0.62), lo, hi, door = false;
       if (row.kind === 'ground') {
         door = b === doorBay; w = door ? Math.min(1.16, pitch - 0.5) : Math.min(1.5, pitch - 0.5);
-        lo = door ? 0 : (r() < 0.4 ? 0 : 0.85); hi = Math.min(2.75, row.h - 0.45);
+        lo = door ? 0.03 : (r() < 0.4 ? 0.03 : 0.85); hi = Math.min(2.75, row.h - 0.45);
       } else if (balconies) { lo = 0.06; hi = Math.min(2.4, row.h - 0.42); }
       else { lo = 0.78; hi = Math.min(row.kind === 'top' ? 2.1 : 2.4, row.h - 0.42); }
       const a = c - w / 2, z = c + w / 2, V0 = row.v + lo, V1 = row.v + hi, top = row.v + row.h;
@@ -127,7 +127,7 @@ function opening(world, F, a, lo, z, hi, { r, door, wood, ground, S, gutted }) {
   // cut-stone frame, a hand's breadth proud of the wall
   F.block(S, a - t, lo, a, hi + t, 0, 0.06); F.block(S, z, lo, z + t, hi + t, 0, 0.06);
   F.block(S, a, hi, z, hi + t, 0, 0.06);
-  if (!door && lo > 0) F.block(S, a - t - 0.05, lo - 0.13, z + t + 0.05, lo, 0, 0.13);
+  if (!door && lo > 0.2) F.block(S, a - t - 0.05, lo - 0.13, z + t + 0.05, lo, 0, 0.13);
   F.reveal(S, a, lo, z, hi, D);
   const c = { color: wood }, w = z - a, state = r(), h = hi - lo;
   if (gutted || state < 0.13) {                               // nothing left but the hole
@@ -195,10 +195,10 @@ function balcony(F, a, z, v, r) {
 
 // A whole house on the rectangle x1..x2, z1..z2, standing at y. `faces` names the sides that
 // look onto a street: any of n (-z), s (+z), e (+x), w (-x).
-export function house(world, x1, x2, z1, z2, y, floors, { faces = 's', gutted = false, seed = x1 * 3.1 + z1 * 7.7 + y, solid = true, azulejo = null } = {}) {
+export function house(world, x1, x2, z1, z2, y, floors, { faces = 's', gutted = false, seed = x1 * 3.1 + z1 * 7.7 + y, solid = true, azulejo = null, paint = null } = {}) {
   const m = mats(world), r = rng(seed), mesh = world.mesher;
   const H = gutted ? floors * 3.1 * 0.45 : floors * 3.1 + 0.4 + r() * 0.7;
-  const color = WALLS[Math.floor(r() * WALLS.length)], wood = WOODS[Math.floor(r() * WOODS.length)];
+  const color = [paint, WALLS[Math.floor(r() * WALLS.length)]].find(Boolean), wood = WOODS[Math.floor(r() * WOODS.length)];
   const tiles = !gutted && (azulejo ?? r() < 0.36) ? Math.floor(r() * m.tiles.length) : -1;
   const o = { r, color, wood, tiles, gutted, stone: m.stone, stoneGround: r() < 0.6 };
   const W = x2 - x1, D = z2 - z1;

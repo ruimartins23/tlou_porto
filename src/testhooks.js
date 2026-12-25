@@ -140,6 +140,8 @@ export function installTestHooks(ctx) {
       const y = ctx.world.groundAt(p.x, p.z + 5, p.y + 4) ?? p.y - 1.7;
       const pick = (type) => ctx.enemies.find((e) => !e.dead && e.type === type);
       const cast = [pick('errante'), pick('eco'), pick('corvo')].filter(Boolean);
+      // nobody else in the portrait: a passer-by stands somewhere new every time
+      for (const e of ctx.enemies) if (!cast.includes(e) && e.group.position.distanceTo(p) < 40) e.group.position.y -= 60;
       cast.forEach((e, i) => {
         e.group.position.set(p.x - 1.7 + i * 1.7, y, p.z + 4.6);
         e.group.rotation.set(0, Math.PI, 0);   // face the camera
