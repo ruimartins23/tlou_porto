@@ -373,6 +373,17 @@
   .sheet-inner .rule { max-width: 100%; margin-bottom: 24px; }
   .sheet-actions { display: flex; gap: 12px; align-items: center; margin-top: 28px; }
 
+  /* ---------- The paper map ---------- */
+  #paper-map { position: fixed; inset: 0; z-index: 30; visibility: hidden; opacity: 0; transform: translateY(26px); transition: opacity 0.18s ease, transform 0.26s cubic-bezier(0.2, 0.8, 0.3, 1), visibility 0s 0.26s; background: #17130f; }
+  #paper-map.open { visibility: visible; opacity: 1; transform: none; transition: opacity 0.18s ease, transform 0.26s cubic-bezier(0.2, 0.8, 0.3, 1); }
+  #paper-map canvas { width: 100%; height: 100%; display: block; }
+  #paper-map .foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: baseline; gap: 14px; padding: 40px 46px 22px; background: linear-gradient(0deg, rgba(12,9,6,0.88), rgba(12,9,6,0)); pointer-events: none; }
+  #paper-map .goal { color: var(--ash); font-size: 16px; }
+  #paper-map .far { color: var(--gold-bright); font-size: 15px; font-variant-numeric: tabular-nums; }
+  #paper-map .keys { margin-left: auto; color: var(--ash-dim); font-size: 13px; white-space: nowrap; }
+  #paper-map .keys b { color: var(--gold-bright); font-family: var(--mono); font-weight: normal; font-size: 12px; }
+  @media (prefers-reduced-motion: reduce) { #paper-map, #paper-map.open { transition: none; transform: none; } }
+
   /* ---------- Notebook ---------- */
   #journal-inner { max-width: 640px; }
   /* entries are a numbered record, separated by hairlines — not a stack of cards */
@@ -805,6 +816,8 @@
       </div>
     </div>
   </div>
+
+  <div id="paper-map" role="dialog" aria-hidden="true" aria-label="Planta do Porto"><canvas></canvas><div class="foot"><span class="goal"></span><span class="far"></span><span class="keys"></span></div></div>
 
   <div id="journal" class="sheet" role="dialog" aria-modal="true" aria-labelledby="journal-title">
     <div class="sheet-inner" id="journal-inner">

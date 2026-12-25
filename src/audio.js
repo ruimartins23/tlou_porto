@@ -297,6 +297,11 @@ export class GameAudio {
         this.noiseBurst(0.07, 0.06, 900, 0, 'bandpass');
         this.blip(90, 0.05, 0.035, 'square', 0, 60);
         break;
+      case 'paper':
+        // a stiff sheet shaken out of its folds
+        for (let i = 0; i < 5; i++) this.noiseBurst(0.05 + Math.random() * 0.05, 0.05 + Math.random() * 0.04, 2600 + Math.random() * 2600, i * 0.055 + Math.random() * 0.03, 'bandpass');
+        this.noiseBurst(0.2, 0.035, 900, 0.2);
+        break;
       case 'pickup':
         this.blip(620, 0.16, 0.05);
         this.blip(930, 0.2, 0.04, 'sine', 0.08);

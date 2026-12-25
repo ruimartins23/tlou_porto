@@ -17,7 +17,7 @@ export function clearSave() {
   try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
 }
 
-export function saveGame({ story, player, weapons, ui, enemies }) {
+export function saveGame({ story, player, weapons, ui, enemies, trail = [] }) {
   try {
     const props = {};
     for (const id in story.props) if (story.props[id].taken) props[id] = 1;
@@ -46,6 +46,7 @@ export function saveGame({ story, player, weapons, ui, enemies }) {
         owned: { ...weapons.owned }, active: weapons.active,
         ammoInMag: { ...weapons.ammoInMag }, ammoReserve: { ...weapons.ammoReserve },
       },
+      trail: trail.slice(-1600),
       journal: (ui.journalEntries || []).map((e) => ({ title: e.title, text: e.text })),
     };
     localStorage.setItem(KEY, JSON.stringify(data));
@@ -54,7 +55,7 @@ export function saveGame({ story, player, weapons, ui, enemies }) {
 }
 
 // Restore into a freshly-built game. Returns true if a save was applied.
-export function loadGame({ story, player, weapons, ui, follower, enemies, onStage }) {
+export function loadGame({ story, player, weapons, ui, follower, enemies, trail = [], onStage }) {
   let d;
   try {
     const raw = localStorage.getItem(KEY);
@@ -63,6 +64,7 @@ export function loadGame({ story, player, weapons, ui, follower, enemies, onStag
     if (!d || d.v !== VERSION) return false;
   } catch (e) { return false; }
 
+  trail.splice(0, trail.length, ...(d.trail || []));
   // props already collected disappear from the world
   for (const id in d.props || {}) {
     const p = story.props[id];

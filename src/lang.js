@@ -65,6 +65,7 @@ export const UI_TEXT = {
   reload: L('reload', 'recarregar'),
   unarmed: L('Unarmed', 'Desarmado'),
   objectiveLabel: L('Objective', 'Objetivo'),
+  mapKeys: L('<b>Mouse</b> move &nbsp; <b>Wheel</b> zoom &nbsp; <b>M</b> fold away', '<b>Rato</b> mover &nbsp; <b>Roda</b> aproximar &nbsp; <b>M</b> dobrar'),
   notebook: L('Notebook', 'Caderno'),
   notebookClose: L('[J] close', '[J] fechar'),
   notebookSub: L("Inês Moura — what's left of the truth", 'Inês Moura — o que resta da verdade'),

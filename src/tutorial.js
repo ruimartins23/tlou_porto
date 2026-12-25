@@ -26,6 +26,15 @@ const STEPS = [
     patience: 75,
   },
   {
+    id: 'map',
+    when: (c) => c.stage >= 2,
+    hint: tx('Press [M] to unfold the map', 'Carrega em [M] para desdobrar a planta'),
+    done: (c) => c.mapSeen,
+    praise: tx('Every street on it is still there. Most of the people are not.',
+               'As ruas ainda lá estão todas. As pessoas é que quase nenhumas.'),
+    patience: 90,
+  },
+  {
     id: 'craft',
     // only once they are actually carrying something worth combining
     when: (c) => c.components >= 2,

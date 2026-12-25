@@ -14,6 +14,7 @@ import { WeaponSystem } from './weapons.js';
 import { GameAudio } from './audio.js';
 import { UI } from './ui.js';
 import { Lang, setLang, tr, UI_TEXT } from './lang.js';
+import { PaperMap, walked } from './paper.js';
 import { Settings, rules, loadSettings, saveSettings, applySettings, pixelRatioFor } from './settings.js';
 import { hasSave, saveGame, loadGame, clearSave } from './save.js';
 import { Tutorial } from './tutorial.js';
@@ -34,12 +35,12 @@ import { installTestHooks, installDiagnostics } from './testhooks.js';
 // ---------------------------------------------------------------- localization
 const CONTROLS = {
   title: {
-    en: '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> vault / hop &nbsp; <b>C</b> <span style="color:#c8b06a">crouch</span> &nbsp; <b>V</b> <span style="color:#c8b06a">listen</span> &nbsp; <b>Mouse</b> look &nbsp; <b>L-Click</b> attack / fire &nbsp; <b>R-Click</b> aim &nbsp; <b>1 2 3</b> weapons<br><b>E</b> interact / <span style="color:#c8b06a">stealth takedown</span> &nbsp; <b>R</b> reload &nbsp; <b>Q</b> brick &nbsp; <b>G</b> molotov &nbsp; <b>H</b> bandage &nbsp; <b>F</b> torch &nbsp; <b>J</b> notebook &nbsp; <b>X</b> craft &nbsp; <b>P</b> fps &nbsp; <b>Esc</b> pause',
-    pt: '<b>W A S D</b> mover &nbsp; <b>Shift</b> correr &nbsp; <b>Espaço</b> transpor / saltar &nbsp; <b>C</b> <span style="color:#c8b06a">agachar</span> &nbsp; <b>V</b> <span style="color:#c8b06a">escutar</span> &nbsp; <b>Rato</b> olhar &nbsp; <b>Clique-Esq</b> atacar / disparar &nbsp; <b>Clique-Dir</b> mirar &nbsp; <b>1 2 3</b> armas<br><b>E</b> interagir / <span style="color:#c8b06a">execução furtiva</span> &nbsp; <b>R</b> recarregar &nbsp; <b>Q</b> tijolo &nbsp; <b>G</b> molotov &nbsp; <b>H</b> ligadura &nbsp; <b>F</b> lanterna &nbsp; <b>J</b> caderno &nbsp; <b>X</b> fabricar &nbsp; <b>P</b> fps &nbsp; <b>Esc</b> pausa',
+    en: '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> vault / hop &nbsp; <b>C</b> <span style="color:#c8b06a">crouch</span> &nbsp; <b>V</b> <span style="color:#c8b06a">listen</span> &nbsp; <b>Mouse</b> look &nbsp; <b>L-Click</b> attack / fire &nbsp; <b>R-Click</b> aim &nbsp; <b>1 2 3</b> weapons<br><b>E</b> interact / <span style="color:#c8b06a">stealth takedown</span> &nbsp; <b>R</b> reload &nbsp; <b>Q</b> brick &nbsp; <b>G</b> molotov &nbsp; <b>H</b> bandage &nbsp; <b>F</b> torch &nbsp; <b>M</b> map &nbsp; <b>J</b> notebook &nbsp; <b>X</b> craft &nbsp; <b>P</b> fps &nbsp; <b>Esc</b> pause',
+    pt: '<b>W A S D</b> mover &nbsp; <b>Shift</b> correr &nbsp; <b>Espaço</b> transpor / saltar &nbsp; <b>C</b> <span style="color:#c8b06a">agachar</span> &nbsp; <b>V</b> <span style="color:#c8b06a">escutar</span> &nbsp; <b>Rato</b> olhar &nbsp; <b>Clique-Esq</b> atacar / disparar &nbsp; <b>Clique-Dir</b> mirar &nbsp; <b>1 2 3</b> armas<br><b>E</b> interagir / <span style="color:#c8b06a">execução furtiva</span> &nbsp; <b>R</b> recarregar &nbsp; <b>Q</b> tijolo &nbsp; <b>G</b> molotov &nbsp; <b>H</b> ligadura &nbsp; <b>F</b> lanterna &nbsp; <b>M</b> mapa &nbsp; <b>J</b> caderno &nbsp; <b>X</b> fabricar &nbsp; <b>P</b> fps &nbsp; <b>Esc</b> pausa',
   },
   pause: {
-    en: '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> vault / hop &nbsp; <b>C</b> crouch &nbsp; <b>V</b> listen &nbsp; <b>L-Click</b> attack / fire &nbsp; <b>R-Click</b> aim &nbsp; <b>1 2 3</b> weapons &nbsp; <b>R</b> reload &nbsp; <b>E</b> interact / takedown<br><b>Q</b> brick &nbsp; <b>G</b> molotov &nbsp; <b>H</b> bandage &nbsp; <b>F</b> torch &nbsp; <b>X</b> craft &nbsp; <b>P</b> fps &nbsp; <b>J</b> notebook',
-    pt: '<b>W A S D</b> mover &nbsp; <b>Shift</b> correr &nbsp; <b>Espaço</b> transpor / saltar &nbsp; <b>C</b> agachar &nbsp; <b>V</b> escutar &nbsp; <b>Clique-Esq</b> atacar / disparar &nbsp; <b>Clique-Dir</b> mirar &nbsp; <b>1 2 3</b> armas &nbsp; <b>R</b> recarregar &nbsp; <b>E</b> interagir / execução<br><b>Q</b> tijolo &nbsp; <b>G</b> molotov &nbsp; <b>H</b> ligadura &nbsp; <b>F</b> lanterna &nbsp; <b>X</b> fabricar &nbsp; <b>P</b> fps &nbsp; <b>J</b> caderno',
+    en: '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> vault / hop &nbsp; <b>C</b> crouch &nbsp; <b>V</b> listen &nbsp; <b>L-Click</b> attack / fire &nbsp; <b>R-Click</b> aim &nbsp; <b>1 2 3</b> weapons &nbsp; <b>R</b> reload &nbsp; <b>E</b> interact / takedown<br><b>Q</b> brick &nbsp; <b>G</b> molotov &nbsp; <b>H</b> bandage &nbsp; <b>F</b> torch &nbsp; <b>X</b> craft &nbsp; <b>P</b> fps &nbsp; <b>M</b> map &nbsp; <b>J</b> notebook',
+    pt: '<b>W A S D</b> mover &nbsp; <b>Shift</b> correr &nbsp; <b>Espaço</b> transpor / saltar &nbsp; <b>C</b> agachar &nbsp; <b>V</b> escutar &nbsp; <b>Clique-Esq</b> atacar / disparar &nbsp; <b>Clique-Dir</b> mirar &nbsp; <b>1 2 3</b> armas &nbsp; <b>R</b> recarregar &nbsp; <b>E</b> interagir / execução<br><b>Q</b> tijolo &nbsp; <b>G</b> molotov &nbsp; <b>H</b> ligadura &nbsp; <b>F</b> lanterna &nbsp; <b>X</b> fabricar &nbsp; <b>P</b> fps &nbsp; <b>M</b> mapa &nbsp; <b>J</b> caderno',
   },
 };
 
@@ -221,9 +222,11 @@ let ended = false;
 let started = false;
 let dead = false;
 let journalOpen = false;
+const trail = [];
+let paper = null;                                    // the map, made the first time it is unfolded
 let craftOpen = false;
 
-player.uiBlocked = () => ui.dialogueActive || paused || journalOpen || craftOpen || settingsOpen || dead;
+player.uiBlocked = () => ui.dialogueActive || paused || journalOpen || craftOpen || settingsOpen || dead || !!paper?.open;
 player.onBrickLand = (pos) => { for (const e of enemies) e.hearNoise(pos, 17, true); };
 // a molotov shattering is loud and bright — it draws the whole block
 player.onMolotovLand = (pos) => { for (const e of enemies) e.hearNoise(pos, 28, true); };
@@ -454,6 +457,15 @@ document.addEventListener('keydown', (e) => {
     }
     return;
   }
+  if (paper?.open) {
+    if (e.code === 'KeyM' || e.code === 'Tab' || (e.code === 'Escape' && !document.pointerLockElement)) { paper.toggle(false); syncOverlay(); e.preventDefault(); } else if (paper.key(e.code)) e.preventDefault();
+    return;
+  }
+  if (e.code === 'KeyM' || e.code === 'Tab') {
+    e.preventDefault();
+    if (!ui.dialogueActive && !craftOpen && !journalOpen && story.stage >= 0) { paper ||= new PaperMap({ world, story, player, audio, trail }); paper.toggle(true); syncOverlay(); }
+    return;
+  }
   if (e.code === 'KeyE' || e.code === 'Enter') {
     if (ui.dialogueActive) {
       if (!ui.choiceMode) ui.advanceDialogue();
@@ -550,7 +562,7 @@ document.addEventListener('pointerlockchange', () => {
 // autosave on every checkpoint, and surface it quietly
 function autosave() {
   if (!started || ended || dead) return;
-  if (saveGame({ story, player, weapons, ui, enemies })) ui.toast(UI_TEXT.saved, 1800);
+  if (saveGame({ story, player, weapons, ui, enemies, trail })) ui.toast(UI_TEXT.saved, 1800);
 }
 
 // A full-screen overlay owns the frame — the HUD steps out of the way rather than
@@ -559,13 +571,14 @@ function syncOverlay() {
   // Read the sheets from the DOM, not from craftOpen/journalOpen: the toggle calls this
   // before its return value is assigned, so the flag it would read is the stale one —
   // and the HUD stayed hidden after every notebook until the next pause.
-  const sheet = $('craft').style.display === 'block' || $('journal').style.display === 'block';
+  const sheet = $('craft').style.display === 'block' || $('journal').style.display === 'block' || !!paper?.open;
   document.body.classList.toggle('overlay', paused || dead || ended || settingsOpen || sheet);
 }
 
 function setPaused(on) {
   paused = on;
   if (on && craftOpen) craftOpen = ui.toggleCraft(player, false);  // Esc/blur closes the kit too
+  if (on) paper?.toggle(false);
   $('pause-screen').classList.toggle('hidden', !on);
   if (!on) ui.wakeObjective(5000);
   syncOverlay();
@@ -609,7 +622,7 @@ $('btn-start').addEventListener('click', (e) => {
   player.enabled = true;
   if (pendingLoad) {
     pendingLoad = false;
-    const ok = loadGame({ story, player, weapons, ui, follower, enemies,
+    const ok = loadGame({ story, player, weapons, ui, follower, enemies, trail,
       onStage: (n) => { combatArmed = n >= 1; crowdT = 0; } });
     if (ok) {
       weather.setStage(story.stage, true);
@@ -738,11 +751,12 @@ function tick(dt) {
 
   world.update(t, dt);
   if (started && !ended && !dead) {
-    if (!paused && !frozen) {
+    if (!paused && !frozen && !paper?.open) {          // unfolding a map stops the clock
       // listen mode (hold V) — focus to sense the infected through walls; roots you to a creep
       const wasListening = listening;
       listening = (!!player.keys['KeyV'] || window.__forceListen) && player.canControl;
       player.focusing = listening;
+      walked(trail, player.position);
       if (listening && !wasListening) audio.play('focusIn');
       engine.u.listen.value += ((listening ? 0.9 : 0) - engine.u.listen.value) * Math.min(1, dt * 7);
       const pulse = 0.5 + 0.5 * Math.sin(t * 5);
@@ -862,7 +876,7 @@ function tick(dt) {
       ui.setStamina(player.stamina, player.maxStamina, player.staminaLock);
       ui.setTutorial(tutorial.update(dt, {
         stage: story.stage, crouching: player.crouching, listening,
-        craftOpen, components: Object.values(player.components).reduce((a, b) => a + b, 0),
+        craftOpen, mapSeen: !!paper, components: Object.values(player.components).reduce((a, b) => a + b, 0),
       }));
       ui.updateMarker(camera, story.markerTarget(dt), player.position, story.guide.left);
       const st = story.stage >= 1 && seen > 0.3 ? story.guide.turned(player.position.x, player.position.z, player.position.y, dt) : null;
@@ -1009,7 +1023,7 @@ installDiagnostics({
   }),
 });
 
-window.__save = () => saveGame({ story, player, weapons, ui, enemies });
+window.__save = () => saveGame({ story, player, weapons, ui, enemies, trail });
 
 installTestHooks({
   weather, player, story, world, enemies, follower, weapons, ui, camera, scene, audio,
