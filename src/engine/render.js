@@ -8,6 +8,7 @@
 //   light in the air               the sun's shadow maps, walked through
 //   the weapon in hand             its own pass, so it never sinks into a wall
 //   bloom, film response, grade
+import { teach } from './bounce.js';
 import * as THREE from 'three';
 import {
   pass, mrt, output, normalView, velocity, packNormalToRGB, unpackRGBToNormal, sample, screenUV, builtinAOContext,
@@ -41,6 +42,7 @@ export class Engine {
     const q = new URLSearchParams(location.search);
     this.renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: q.has('webgl') });
     const r = this.renderer;
+    teach(r);
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.NoToneMapping;            // done by hand at the end of the chain
@@ -68,6 +70,15 @@ export class Engine {
     // A shader once made is kept. Left alone, three drops each one the moment nothing on
     // screen wears it, and makes it again, in the middle of a frame, when you turn back.
     this.renderer._nodes.nodeBuilderCache.delete = () => false;
+    // And made on another thread. Whatever wears it is left out of the picture until it is
+    // ready, which is a few frames without a crate, not a third of a second without a game.
+    // Only what is drawn once, or over the whole screen, has to be there on time: the light
+    // of the sky is, and a city without it is black.
+    const back = this.renderer.backend, make = back.createRenderPipeline.bind(back); this.making = new Set(); this.made = 0;
+    if (back.isWebGPUBackend) back.createRenderPipeline = (o, wait) => {
+      if (wait || o.scene !== this.scene) return make(o, wait);
+      const mine = []; make(o, mine); for (const p of mine) { this.making.add(p); p.then(() => { this.making.delete(p); this.made++; }); }
+    };
     this.renderer._pipelines._releaseProgram = this.renderer._pipelines._releasePipeline = () => {};
     // The river's mirror is drawn from inside another pass. What follows it in that pass would
     // be taken for lit the way the mirror was, and get a second shader made for nothing.
@@ -241,6 +252,9 @@ export class Engine {
   // Passes run once per animation frame however often they are asked for. Timings that draw
   // back to back have to say that a new frame has begun, or they measure nothing.
   nextFrame() { this.renderer._nodes.nodeFrame.update(); }
+
+  // Every shader asked for so far is ready.
+  async ready(tell = () => {}) { const total = this.making.size, from = this.made; while (this.making.size) { await Promise.race([...this.making]); tell((this.made - from) / total); } }
 
   // Nothing left on the graphics queue. For honest timings.
   idle() {

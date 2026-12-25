@@ -12,11 +12,11 @@ export const RIVER = 0.9;                       // the level of the Douro
 
 export class Land {
   static async load() {
-    const [map, ground, light] = await Promise.all([unzip('porto.bin'), unzip('ground.bin'), unzip('light.bin')]);
-    return new Land(JSON.parse(new TextDecoder().decode(map)), ground, light);
+    const [map, ground, light, bounce] = await Promise.all([unzip('porto.bin'), unzip('ground.bin'), unzip('light.bin'), unzip('bounce.bin')]);
+    const l = new Land(JSON.parse(new TextDecoder().decode(map)), ground, light, bounce); return l;
   }
 
-  constructor(map, ground, light) {
+  constructor(map, ground, light, bounce) {
     this.map = map; this.box = map.box;
     const [W, D, G] = map.grid, [KW, KD, K] = map.kinds, [LX, LY, LZ, C, STEP] = map.light, N = W * D;
     Object.assign(this, { W, D, G, KW, KD, K });
@@ -26,15 +26,17 @@ export class Land {
     this.vol = light.subarray(0, LX * LY * LZ * 4); this.tops = light.subarray(LX * LY * LZ * 4, LX * LY * LZ * 4 + Math.round(map.box.x2 - map.box.x1) * Math.round(map.box.z2 - map.box.z1)); this.shade = light.subarray(LX * LY * LZ * 4 + this.tops.length);
     this.TW = Math.round(this.box.x2 - this.box.x1); this.TD = Math.round(this.box.z2 - this.box.z1);
     this.L = [LX, LY, LZ, C, STEP];
-    this._textures();
+    this._textures(bounce);
   }
 
-  _textures() {
+  _textures(bounce) {
     const { box, TW, TD } = this, [LX, LY, LZ, C, STEP] = this.L, all = new Uint8Array(TW * TD * 4);
     for (let j = 0, o = 0; j < TD; j++) for (let i = 0; i < TW; i++, o += 4) { const n = j * TW + i, h = Math.max(0, Math.round((this.at(box.x1 + i + 0.5, box.z1 + j + 0.5) + 10) * 100)); all[o] = this.tops[n]; all[o + 1] = this.shade[n]; all[o + 2] = h >> 8; all[o + 3] = h & 255; }
     const two = new Uint8Array(this.KW * this.KD * 2); for (let n = 0; n < this.kinds.length; n++) { two[n * 2] = this.kinds[n]; two[n * 2 + 1] = this.side[n]; }
     const k = new THREE.DataTexture(two, this.KW, this.KD, THREE.RGFormat); k.minFilter = k.magFilter = THREE.NearestFilter; k.unpackAlignment = 1; k.needsUpdate = true; this.kindTex = k;
-    const v = new THREE.Data3DTexture(this.vol, LX, LY, LZ); v.format = THREE.RGBAFormat; v.minFilter = v.magFilter = THREE.LinearFilter; v.unpackAlignment = 1; v.needsUpdate = true;
+    // slice by slice, the light of the sky below and the sun's second journey above it
+    const both = new Uint8Array(this.vol.length * 2), S = LX * LY * 4; for (let k = 0; k < LZ; k++) { both.set(this.vol.subarray(k * S, (k + 1) * S), k * S * 2); both.set(bounce.subarray(k * S, (k + 1) * S), k * S * 2 + S); }
+    const v = new THREE.Data3DTexture(both, LX, LY * 2, LZ); v.format = THREE.RGBAFormat; v.minFilter = v.magFilter = THREE.LinearFilter; v.unpackAlignment = 1; v.needsUpdate = true;
     const top = new THREE.DataTexture(all, TW, TD, THREE.RGBAFormat); top.minFilter = top.magFilter = THREE.LinearFilter; top.needsUpdate = true;
     sky.tex.value = v; sky.tall.value = top;
     sky.min.value.set(box.x1, 0, box.z1); sky.size.value.set(LX * C, LY * STEP, LZ * C); sky.tallSize.value.set(this.TW, this.TD);

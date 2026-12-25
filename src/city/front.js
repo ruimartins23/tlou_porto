@@ -2,7 +2,7 @@
 // game places by hand and by the worker that raises the rest of the city.
 
 export const lin = (hex, k = 1) => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) * k; });
-export const WALLS = ['#c99b45', '#b3563a', '#5e7f98', '#d8c479', '#8c9a68', '#d9cfb6', '#c98263', '#b08a55', '#a08c9c', '#e0d8c6', '#9fb0ac'].map((c) => lin(c));
+export const WALLS = ['#cf9a3c', '#a9442b', '#5f8db0', '#dfc566', '#7f9a62', '#e2d8c0', '#cf7a58', '#c2a26a', '#a88aa0', '#ebe5d6', '#9dbcc0', '#8c3f35', '#d9b98a'].map((c) => lin(c));
 export const WOODS = ['#e6e0d2', '#2f4a3a', '#5a2620', '#e6e0d2', '#27384a', '#6b5334', '#d8d2c2'].map((c) => lin(c, 0.9));
 
 export function rng(seed) {

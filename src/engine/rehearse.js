@@ -18,7 +18,7 @@ function strike(engine) {
   });
 }
 
-export async function rehearse(engine, { extra = [], water = null, batch = 48, progress = () => {} } = {}) {
+export async function rehearse(engine, { extra = [], water = null, batch = 48, limit = 15000, progress = () => {} } = {}) {
   const { scene } = engine, cast = [], seen = new Set();
   const pick = (o) => {
     if (!(o.isMesh || o.isSprite || o.isPoints) || !o.geometry) return;
@@ -34,7 +34,10 @@ export async function rehearse(engine, { extra = [], water = null, batch = 48, p
   // looking down the river, so that its mirror takes part
   const eye = engine.camera, was = [eye.position.clone(), eye.quaternion.clone()], cull = water?.frustumCulled;
   if (water) { eye.position.set(water.position.x, water.position.y + 9, water.position.z); eye.quaternion.set(0, 0, 0, 1); water.frustumCulled = false; }
+  // WebGL makes each shader while everything waits, ten times as slowly: do what fits
+  const old = !engine.renderer.backend.isWebGPUBackend, began = performance.now(); if (old) { batch = 8; limit = 9000; }
   for (let i = 0, n; i < cast.length; i += n) {
+    if (i < kinds && performance.now() - began > limit) i = kinds;
     n = i < kinds ? Math.min(batch, kinds - i) : 700;
     const undo = [];
     for (const o of cast.slice(i, i + n)) {
@@ -43,12 +46,14 @@ export async function rehearse(engine, { extra = [], water = null, batch = 48, p
     }
     engine.shadows.reset(); engine.nextFrame(); engine.render();
     for (const [o, k, v] of undo.reverse()) o[k] = v;
-    progress(Math.min(1, (i + n) / kinds));
+    progress(Math.min(1, (i + n) / kinds) * 0.3);
     await new Promise((ok) => setTimeout(ok));
   }
   if (water) { eye.position.copy(was[0]); eye.quaternion.copy(was[1]); water.frustumCulled = cull; }
   wings.removeFromParent(); for (const o of [...wings.children]) o.removeFromParent();
-  engine.shadows.reset();
+  // they are all being made at once now, on every core there is
+  await engine.ready((k) => progress(0.3 + k * 0.7));
+  engine.shadows.reset(); engine.nextFrame(); engine.render();
   await engine.idle();
   strike(engine);
   return cast.length;

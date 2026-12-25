@@ -87,9 +87,12 @@ export const sky = {
 export const sunAt = (P, N) => smoothstep(-0.9, 0.9, P.y.sub(sky.tall.sample(P.xz.add(N.xz.mul(0.9)).sub(sky.min.xz).div(sky.tallSize)).level(0).g.mul(255 / 1.8).sub(2)).sub(N.y.mul(0.2)));
 // what stands over a point, in metres, and the sky seen from it: direction in rgb, share in a
 export const tallOver = (xz) => sky.tall.sample(xz.sub(sky.min.xz).div(sky.tallSize)).r.mul(255 / 1.8).sub(2);
+// Two volumes share one texture, the sky seen (0) under the sunlight thrown back (1): a surface
+// may only look at sixteen textures, and some already do.
+export const volumeAt = (P, g, which) => { const q = vec3(P.x.sub(sky.min.x), P.y.sub(g).add(0.9), P.z.sub(sky.min.z)).div(sky.size); return vec3(q.x, clamp(q.y, 0.05, 0.95).add(which).mul(0.5), q.z); };
 export const openAt = Fn(([P]) => {
   const G = sky.tall.sample(P.xz.sub(sky.min.xz).div(sky.tallSize)).level(0).ba, g = G.x.mul(652.8).add(G.y.mul(2.55)).sub(10);
-  const out = sky.tex.sample(vec3(P.x.sub(sky.min.x), P.y.sub(g).add(0.9), P.z.sub(sky.min.z)).div(sky.size)).level(0).toVar();
+  const out = sky.tex.sample(volumeAt(P, g, 0)).level(0).toVar();
   const q = sky.roomAt.mul(P.toVec4(1)).xyz.toVar(), d = max(sky.roomMin.sub(q), q.sub(sky.roomMax)).toVar();
   const away = max(max(d.x, d.y), d.z);
   If(away.lessThan(0.6), () => { out.assign(mix(sky.room.sample(q.sub(sky.roomOrg).div(sky.roomSize)).level(0), out, smoothstep(0, 0.6, away))); });
@@ -98,8 +101,10 @@ export const openAt = Fn(([P]) => {
 // 0..1 for a surface at P facing N (both world space)
 export const skySeen = Fn(([P, N]) => {
   const s = openAt(P.add(N.mul(1.1))).toVar();
-  const v = s.a.add(dot(s.rgb.mul(2).sub(1), N).mul(0.5));
-  return mix(sky.floor, float(1), clamp(v, 0, 1));
+  const v = clamp(s.a.add(dot(s.rgb.mul(2).sub(1), N).mul(0.5)), 0, 1).toVar();
+  // what does not come straight from the sky comes off a wall that saw it, and that wall had
+  // it from another: the deeper the street, the more of its light has been round before
+  return mix(sky.floor, float(1), v.div(float(1).sub(float(1).sub(v).mul(0.5))));
 });
 
 // What a puddle at P mirrors: follow the ray it sends up over a map of how high the city
@@ -154,6 +159,9 @@ const turn = (uv, a) => vec2(uv.x.mul(Math.cos(a)).sub(uv.y.mul(Math.sin(a))), u
 //   grime    0..1 dark streaks running down walls
 //   under    { scan, size, tint, amount } what shows where the top coat has come away
 //   painted  take the coat's colour from the vertex colours
+// The scans were photographed darker than the things themselves. Lime plaster gives back six
+// tenths of the light that falls on it and granite three; these put them back where they were.
+const TRUE = { white_plaster_02: [1.72, 1.76, 1.92], stone_wall_04: [1.5, 1.55, 1.68], medieval_blocks_03: [1.45, 1.52, 1.78], wood_planks_grey: [1.7, 1.66, 1.62], weathered_planks: [1.4, 1.42, 1.44] };
 export function surface(o) {
   const m = new THREE.MeshStandardNodeMaterial();
   m.name = o.name || o.scan;
@@ -165,7 +173,7 @@ export function surface(o) {
   const far = texture(NOISE, turn(g.uv, 0.6).div(23)).toVar();
   const mid = texture(NOISE, turn(g.uv, 1.9).div(6.7)).toVar();
 
-  let color = D.rgb.toVar(), rough = A.g.mul(o.rough ?? 1).toVar(), ao = A.r.toVar();
+  let color = (TRUE[o.scan] ? D.rgb.mul(vec3(...TRUE[o.scan])) : D.rgb).toVar(), rough = A.g.mul(o.rough ?? 1).toVar(), ao = A.r.toVar();
   let n = vec3(Nm.xy.mul(2).sub(1).mul(o.bump ?? 1), Nm.z.mul(2).sub(1)).toVar();
   if (o.gray) color = mix(color, vec3(dot(color, vec3(0.3, 0.6, 0.1))), o.gray);
   const coat = o.painted ? attribute('color', 'vec3') : null;
@@ -181,7 +189,7 @@ export function surface(o) {
     const edge = float(1).sub(u.amount).toVar();
     const k = smoothstep(edge, edge.add(0.012), field).toVar();
     const lip = smoothstep(edge.sub(0.035), edge, field).mul(float(1).sub(k)).toVar();
-    color = mix(color.mul(float(1).sub(lip.mul(0.3))), D2.rgb.mul(vec3(...new THREE.Color(u.tint || '#ffffff').toArray())), k);
+    color = mix(color.mul(float(1).sub(lip.mul(0.3))), D2.rgb.mul(vec3(...TRUE[u.scan] || [1, 1, 1])).mul(vec3(...new THREE.Color(u.tint || '#ffffff').toArray())), k);
     n = mix(n, vec3(N2.xy.mul(2).sub(1).mul(1.2), N2.z.mul(2).sub(1)), k);
     rough = mix(rough, A2.g, k); ao = mix(ao, A2.r.mul(0.85), k);
   }
@@ -268,7 +276,7 @@ export function groundMaterial(land, stack) {
   // setts, slabs, asphalt, earth, grass
   return surface({
     name: 'ground', stack, layer: int(kind), size: pick(float(2.9), float(3.1), float(4.2), float(3.4), float(2.6)),
-    tint: pick(vec3(0.76, 0.735, 0.70), vec3(0.74, 0.70, 0.62), vec3(0.62, 0.62, 0.62), vec3(0.80, 0.74, 0.64), vec3(0.66, 0.70, 0.52)).mul(edge),
+    tint: pick(vec3(0.98, 0.99, 1.04), vec3(1.0, 1.02, 1.08), vec3(0.74, 0.75, 0.77), vec3(0.96, 0.90, 0.80), vec3(0.80, 0.85, 0.60)).mul(edge),
     moss: pick(float(0.42), float(0.34), float(0.30), float(0.55), float(0.2)), wet: pick(float(0.9), float(0.55), float(0.85), float(0.5), float(0.1)), bump: 1.25, vary: 0.32,
   });
 }
@@ -290,6 +298,18 @@ export function farCity() {
   let c = mix(m.colorNode, vec3(0.33, 0.31, 0.275), frame); c = mix(c, pane.mul(mix(float(0.35), float(1), smoothstep(1, 0.8, v))), hole);
   m.colorNode = select(roof, D.mul(tone.mul(0.5).add(0.72)), c);
   m.roughnessNode = select(roof, float(0.86), mix(m.roughnessNode, mix(float(0.12), float(0.8), max(bars, shut)), hole));
+  return m;
+}
+
+// The planes that line the avenues drop their bark in plates the size of a hand, and what is
+// under each is the colour of how long ago it fell: cream, then olive, then grey-brown.
+export function bark() {
+  const m = surface({ scan: 'mossy_rock', name: 'bark', size: 1.3, gray: 0.9, vary: 0.2, bump: 0.45 }), P = positionWorld, N = normalize(normalWorldGeometry);
+  const q = vec2(select(abs(N.x).greaterThan(abs(N.z)), P.z, P.x.add(0.37)), P.y.mul(0.55)).toVar(), wob = texture(NOISE, q.div(0.34)).rg.sub(0.5).mul(0.07);
+  const a = texture(NOISE, q.add(wob).div(1.15)).r.toVar(), b = texture(NOISE, q.add(wob.mul(1.4)).div(0.8)).g.toVar(), fine = texture(NOISE, q.div(0.16)).b;
+  const young = smoothstep(0.50, 0.525, a).toVar(), mid = smoothstep(0.54, 0.565, b).toVar(), rim = smoothstep(0.03, 0.0, abs(a.sub(0.505))).mul(0.45).toVar();
+  const c = mix(mix(vec3(0.150, 0.128, 0.098), vec3(0.185, 0.190, 0.115), mid), vec3(0.40, 0.365, 0.265), young).mul(fine.mul(0.35).add(0.82)).mul(float(1).sub(rim));
+  m.colorNode = c.mul(m.colorNode.r.mul(1.2).add(0.72)); m.roughnessNode = float(0.88);
   return m;
 }
 

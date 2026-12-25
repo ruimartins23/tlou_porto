@@ -22,8 +22,8 @@ function mats() {
   M = {
     steel: steel([0.075, 0.08, 0.09], 0.55), dark: steel([0.035, 0.037, 0.042], 0.35),
     brass: new THREE.MeshStandardMaterial({ color: 0xa27a34, roughness: 0.38, metalness: 0.9 }),
-    walnut: surface({ scan: 'wood_planks_grey', name: 'walnut', size: 0.24, tint: '#6a3f22', gain: 1.25, vary: 0.3, bump: 0.35, rough: 0.72, local: 1 }),
-    plank: surface({ scan: 'weathered_planks', name: 'plank', size: 0.62, tint: '#a09a8e', vary: 0.3, bump: 1.2, local: 1 }),
+    walnut: surface({ scan: 'wood_planks_grey', name: 'walnut', size: 0.24, tint: '#6a3f22', gain: 0.75, vary: 0.3, bump: 0.35, rough: 0.72, local: 1 }),
+    plank: surface({ scan: 'weathered_planks', name: 'plank', size: 0.62, tint: '#8a857b', vary: 0.3, bump: 1.2, local: 1 }),
     cloth: new THREE.MeshStandardMaterial({ color: 0x4a4335, roughness: 0.98 }),
     nail: new THREE.MeshStandardMaterial({ color: 0x6b5a4c, roughness: 0.6, metalness: 0.75 }),
   };
@@ -70,7 +70,7 @@ export function plank() {
   g.add(weld(wrap, m.cloth));
   const h = new Hand('R').hold(...FIST).at(0.019, -0.012, 0.018, -0.98, 0, 0.0).elbow(0.30, -0.28, 0.92);
   g.add(h.group);
-  g.userData.rest = { pos: new THREE.Vector3(0.235, -0.235, -0.43), rot: new THREE.Euler(0.92, 0.34, 0.20) };
+  g.userData.rest = { pos: new THREE.Vector3(0.30, -0.27, -0.42), rot: new THREE.Euler(0.64, -0.04, -0.12) };
   return g;
 }
 

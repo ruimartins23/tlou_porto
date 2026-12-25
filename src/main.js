@@ -100,7 +100,7 @@ const GRAIN_BASE = engine.u.grain.value;          // restored when reduced motio
 let seen = 1;                                     // how much sky there is where we stand
 const near = new Near(scene);
 const _eyeAt = new THREE.Vector3(1e5, 0, 0);
-const eye = (v) => Math.min(3.3, 1.1 / (0.17 + 0.88 * Math.pow(Math.max(0, v), 0.6)));
+const eye = (v) => Math.min(3.1, 0.98 / (0.17 + 0.88 * Math.pow(Math.max(0, v), 0.6)));
 let resScale = 1;                                 // stepped down when frames run long
 function resize() { engine.setSize(window.innerWidth, window.innerHeight, pixelRatioFor(Settings.quality)); }
 window.addEventListener('resize', resize);

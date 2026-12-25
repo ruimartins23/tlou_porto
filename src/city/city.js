@@ -5,7 +5,7 @@
 // back when the player has gone.
 import * as THREE from 'three';
 import { mats, blueTiles } from '../houses.js';
-import { surface, farCity, foliage, card } from '../engine/materials.js';
+import { surface, farCity, foliage, bark, card } from '../engine/materials.js';
 import { LAYER } from '../engine/shadows.js';
 import { building, wallRuns, churchFront, TILE } from './shape.js';
 import { Batch } from './batch.js';
@@ -23,8 +23,8 @@ export class City {
     const m = mats(world);
     this.mats = {
       wall: m.wall, tiles0: m.tiles[0], tiles1: m.tiles[1], tiles2: m.tiles[2], tiles3: m.tiles[3], slabs: m.slabs, stone: m.stone, plinth: m.plinth, roof: m.roof, iron: m.iron, planks: m.planks, zinc: m.zinc, paint: m.paint, glass: m.glass, dark: m.dark, rail: m.rail,
-      far: farCity(), rubble: world.mats.retaining, steps: surface({ scan: 'white_plaster_02', size: 2.2, name: 'steps', tint: '#8d877b', speckle: 0.5, moss: 0.45, wet: 0.35, bump: 1.4, gray: 0.6 }),
-      bark: surface({ scan: 'wood_planks_grey', size: 0.9, name: 'bark', tint: '#6b6054', moss: 0.5 }), leaf: foliage(), tuft: card(world.grassTexture()), ashlar: world.mats.ashlar, azul: blueTiles(),
+      far: farCity(), rubble: world.mats.retaining, steps: surface({ scan: 'white_plaster_02', size: 2.2, name: 'steps', tint: '#a5a29a', speckle: 0.5, moss: 0.45, wet: 0.35, bump: 1.4, gray: 0.6 }),
+      bark: bark(), leaf: foliage(), tuft: card(world.grassTexture()), ashlar: world.mats.ashlar, azul: blueTiles(),
     };
     this.shape = new THREE.MeshBasicNodeMaterial({ fog: false }); this.shape.name = 'city shape';
     this.tiles = new Map(); this.jobs = new Map(); this.next = 0; this.ready = []; this.queue = []; this.detail = 1;

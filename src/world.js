@@ -11,6 +11,7 @@
 //   —   Escadas do Codeçal: two flights + landing down to the bridge (y 6)
 //   Bridge deck y=6, x 108..124, z 12..104 over the Douro (water y=-2, z 30..100)
 //   Gaia bank y=0, z in [100, 148]
+import { BounceLight } from './engine/bounce.js';
 import { RIVER as WATER_Y } from './city/land.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -76,7 +77,7 @@ export class World {
       cobbleStreet: surface({ scan: 'cobblestone_square', size: 2.6, wet: 0.45, moss: 0.4, bump: 1.2, tint: '#c4c0b8' }),
       stoneFloor: surface({ scan: 'large_grey_tiles', size: 3, wet: 0.45, vary: 0.3, tint: '#c8c0b2' }),
       // granite: fine-grained for anything carved, coursed blocks for anything built
-      granite: surface({ scan: 'white_plaster_02', size: 2.2, name: 'granite', tint: '#8f897d', speckle: 0.55, grime: 0.5, moss: 0.3, wet: 0.2, bump: 1.4, gray: 0.6 }),
+      granite: surface({ scan: 'white_plaster_02', size: 2.2, name: 'granite', tint: '#b4b3ae', speckle: 0.55, grime: 0.5, moss: 0.3, wet: 0.2, bump: 1.4, gray: 0.6 }),
       graniteBig: surface({ scan: 'medieval_blocks_03', size: 3.4, moss: 0.45, grime: 0.6, wet: 0.3, tint: '#d3cabb', bump: 1.2 }),
       ashlar: surface({ scan: 'white_plaster_02', size: 2.2, name: 'ashlar', tint: '#d6ccb6', speckle: 0.5, grime: 0.75, moss: 0.2, wet: 0.1, bump: 1.2, gray: 0.5, courses: [0.92, 0.42] }),
       rustic: surface({ scan: 'white_plaster_02', size: 2.2, name: 'rustic', tint: '#c6bca6', speckle: 0.6, grime: 0.85, moss: 0.4, wet: 0.2, bump: 1.5, gray: 0.5, courses: [1.15, 0.56, 0.03, 0.36] }),
@@ -101,7 +102,7 @@ export class World {
       hillside: surface({ scan: 'mossy_rock', size: 5, vary: 0.45, moss: 0.3 }),
       earth: surface({ scan: 'rock_ground_02', size: 3.5, moss: 0.35, wet: 0.35 }),
       rubble: surface({ scan: 'concrete_debris', size: 3 }),
-      masonry: surface({ scan: 'white_plaster_02', size: 1.9, name: 'masonry', tint: '#a3957d', speckle: 0.7, moss: 0.5, bump: 1.7, gray: 0.35, vary: 0.45 }),
+      masonry: surface({ scan: 'white_plaster_02', size: 1.9, name: 'masonry', tint: '#a8a197', speckle: 0.7, moss: 0.5, bump: 1.7, gray: 0.35, vary: 0.45 }),
       rubbleRock: surface({ scan: 'medieval_blocks_03', size: 2.9, name: 'rock', moss: 0.35, tint: '#cbc4b8' }),
       metal: corrugated({}),
       metalWide: corrugated({ size: 3.1 }),
@@ -736,7 +737,9 @@ export class World {
     this.sunDir = new THREE.Vector3(160, -76, -95).normalize();       // the way the light travels
     this.toSun = this.sunDir.clone().negate();
     sun.position.copy(this.toSun).multiplyScalar(150);
-    this.scene.add(sun, sun.target);
+    // and what the walls and the paving make of it: the same light, a little of their colour
+    this.bounce = new BounceLight(new THREE.Color(0xffc387).multiply(new THREE.Color(1, 0.88, 0.72)), 6.2);
+    this.scene.add(sun, sun.target, this.bounce);
     this.sun = sun;
   }
 

@@ -193,9 +193,9 @@ function tree(q, [x, z], near) {
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, w = d.map((v) => v / l), s = Math.abs(w[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
     let e = [w[1] * s[2] - w[2] * s[1], w[2] * s[0] - w[0] * s[2], w[0] * s[1] - w[1] * s[0]]; const el = Math.hypot(...e); e = e.map((v) => v / el); const f = [w[1] * e[2] - w[2] * e[1], w[2] * e[0] - w[0] * e[2], w[0] * e[1] - w[1] * e[0]];
     const P = (o, R, t) => { const c = Math.cos(t) * R, n = Math.sin(t) * R; return [o[0] + e[0] * c + f[0] * n, o[1] + e[1] * c + f[1] * n, o[2] + e[2] * c + f[2] * n]; };
-    for (let i = 0; i < sides; i++) { const t0 = (i / sides) * 6.2832, t1 = ((i + 1) / sides) * 6.2832; q.quad(M.bark, P(a, r1, t0), P(a, r1, t1), P(b, r2, t1), P(b, r2, t0)); }
+    for (let i = 0; i < sides; i++) { const t0 = (i / sides) * 6.2832, t1 = ((i + 1) / sides) * 6.2832; const n0 = P([0, 0, 0], 1, t0), n1 = P([0, 0, 0], 1, t1); q.quad(M.bark, P(a, r1, t0), P(a, r1, t1), P(b, r2, t1), P(b, r2, t0), { round: [n0, n1, n1, n0] }); }
   };
-  const top = [x + lean[0] * trunk, y + trunk, z + lean[1] * trunk], R = 0.14 + H * 0.016; limb([x, y - 0.2, z], top, R * 1.25, R * 0.85, near ? 8 : 4);
+  const top = [x + lean[0] * trunk, y + trunk, z + lean[1] * trunk], R = 0.14 + H * 0.016; if (near) limb([x, y - 0.25, z], [x + lean[0] * 0.35, y + 0.35, z + lean[1] * 0.35], R * 1.75, R * 1.18, 14); limb(near ? [x + lean[0] * 0.3, y + 0.3, z + lean[1] * 0.3] : [x, y - 0.2, z], top, R * (near ? 1.2 : 1.25), R * 0.85, near ? 14 : 4);
   const tone = 0.75 + r() * 0.4, dry = r(), tips = [], arms = near ? 6 : 4;
   for (let i = 0; i < arms; i++) {
     const t = (i / arms) * 6.28 + r(), out = H * (0.17 + r() * 0.11), up = H * (0.24 + r() * 0.28), b = [top[0] + Math.cos(t) * out, top[1] + up, top[2] + Math.sin(t) * out]; limb(top, b, R * 0.6, R * 0.26, near ? 5 : 3); tips.push([b, 1]);

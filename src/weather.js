@@ -62,7 +62,7 @@ export class Weather {
     u.storm.value = this.cloud; u.flash.value = flash * this.power * Math.min(1, this.cloud * 1.4);
     const clear = 1 - this.cloud;
     u.beams.value = clear * clear;
-    this.world.sun.intensity = SUN * (0.03 + 0.97 * clear * clear);
+    this.world.sun.intensity = this.world.bounce.intensity = SUN * (0.03 + 0.97 * clear * clear);
     rain.value = this.fall; overcast.value = this.cloud;
     this.audio.setRain(this.fall, outdoors);
     this.world.hush = this.hush; this.world.murk = this.murk;
