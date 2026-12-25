@@ -19,6 +19,8 @@ import { Lang, setLang, tr, UI_TEXT } from './lang.js';
 import { Settings, loadSettings, saveSettings, applySettings, pixelRatioFor } from './settings.js';
 import { hasSave, saveGame, loadGame, clearSave } from './save.js';
 import { Tutorial } from './tutorial.js';
+import { Nav } from './engine/nav.js';
+import { SIGHT } from './engine/physics.js';
 import { installTestHooks, installDiagnostics } from './testhooks.js';
 
 // ---------------------------------------------------------------- localization
@@ -145,8 +147,15 @@ buildDistricts(world);
 const _q = new URLSearchParams(location.search);
 const bakeStats = _q.has('nobake') ? null : world.bakeStatic({ cell: +(_q.get('cell') || 56) });
 world.buildEnvironment(renderer);
+// Everywhere a body can walk, grown out from the shelter door.
+const _navT = performance.now();
+world.nav = new Nav(world.physics, { bounds: { x1: -118, x2: 142, z1: -201, z2: 152 } }).build(-52, 0, 10);
+const navStats = { cells: world.nav.count, ms: Math.round(performance.now() - _navT) };
+world.navBudget = 2;
+world.windups = 0;
 const ui = new UI(audio);
 const player = new Player(camera, world, audio);
+player.nav = world.nav;
 const follower = new Follower(scene, world);
 const weapons = new WeaponSystem(camera, world, audio, player);
 const story = new Story(scene, world, ui, audio, player, follower, weapons);
@@ -233,12 +242,12 @@ const enemies = [
   new Enemy(scene, world, 'errante', [[-8, 25.6, -186], [-8, 25.6, -194]], audio),
   // the Corvos hold the Sé — a coordinated gang
   new Enemy(scene, world, 'corvo', [[64, 28, -52], [80, 28, -68]], audio),
-  new Enemy(scene, world, 'corvo', [[88, 28, -44], [70, 28, -38]], audio),
-  new Enemy(scene, world, 'corvo', [[64, 28, -74], [92, 28, -60]], audio),
+  new Enemy(scene, world, 'corvo', [[88, 28, -38], [70, 28, -38]], audio),
+  new Enemy(scene, world, 'corvo', [[66, 28, -77], [75, 28, -63]], audio),
   new Enemy(scene, world, 'corvo', [[76, 28, -80], [60, 28, -42]], audio),
-  new Enemy(scene, world, 'corvo', [[96, 28, -50]], audio),
-  new Enemy(scene, world, 'corvo', [[84, 28, -76], [68, 28, -50]], audio),    // Sé — added
-  new Enemy(scene, world, 'corvo', [[58, 28, -66], [90, 28, -70]], audio),    // Sé — added
+  new Enemy(scene, world, 'corvo', [[94, 28, -37]], audio),
+  new Enemy(scene, world, 'corvo', [[86, 28, -81], [68, 28, -50]], audio),    // Sé — added
+  new Enemy(scene, world, 'corvo', [[58, 28, -66], [79, 28, -79]], audio),    // Sé — added
   // the herd on the bridge — dormant shamblers: near-blind, slow to rouse,
   // but running wakes the whole deck, and roused they surge
   new Enemy(scene, world, 'errante', [[111, 6, 30], [111, 6, 62]], audio, HERD),
@@ -254,6 +263,7 @@ const enemies = [
   new Enemy(scene, world, 'errante', [[94, 0, 112], [72, 0, 108]], audio),
   new Enemy(scene, world, 'errante', [[40, 0, 116], [20, 0, 110]], audio),
 ];
+world.bodies = enemies;       // who else is taking up room
 // a Corvo gunshot is loud — it wakes every infected in earshot too
 for (const e of enemies) e.onGunNoise = (pos, radius) => { for (const o of enemies) o.hearNoise(pos, radius); };
 // spotting the player rallies nearby allies: a Corvo who sees you shouts and the gang
@@ -282,6 +292,7 @@ player.uiBlocked = () => ui.dialogueActive || paused || journalOpen || craftOpen
 player.onBrickLand = (pos) => { for (const e of enemies) e.hearNoise(pos, 17); };
 // a molotov shattering is loud and bright — it draws the whole block
 player.onMolotovLand = (pos) => { for (const e of enemies) e.hearNoise(pos, 28); };
+player.onVault = () => { for (const e of enemies) e.hearNoise(player.position, 5); };
 player.onSplash = () => ui.toast({ en: 'The Douro grips like a fist. You haul out, soaked and loud — too loud.', pt: 'O Douro agarra como um punho. Sais a custo, encharcada e barulhenta — barulhenta de mais.' });
 
 // weapons wiring
@@ -299,20 +310,19 @@ let forcedReveals = 0;
 const _revFrustum = new THREE.Frustum();
 const _revMat = new THREE.Matrix4();
 const _revPos = new THREE.Vector3();
-const _revDir = new THREE.Vector3();
-const _revRay = new THREE.Raycaster();
 
 function seenByPlayer(pos) {
-  _revPos.set(pos.x, pos.y + 1.0, pos.z);          // chest height, not the feet
+  _revPos.set(pos.x, pos.y + 1.0, pos.z);
   const dist = _revPos.distanceTo(camera.position);
   if (dist > 90) return false;                      // too far for a pop to register
+  camera.updateMatrixWorld();                       // as of now, not as of the last frame drawn
   _revMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   _revFrustum.setFromProjectionMatrix(_revMat);
   if (!_revFrustum.containsPoint(_revPos)) return false;
-  _revDir.copy(_revPos).sub(camera.position).normalize();
-  _revRay.set(camera.position, _revDir);
-  _revRay.far = dist - 0.4;
-  return _revRay.intersectObjects(world.occluders, false).length === 0;
+  const c = camera.position;
+  // the head over a parked car counts as seen just as much as the chest
+  return world.physics.clear(c.x, c.y, c.z, pos.x, pos.y + 1.0, pos.z, SIGHT, 0.4) ||
+    world.physics.clear(c.x, c.y, c.z, pos.x, pos.y + 1.65, pos.z, SIGHT, 0.4);
 }
 
 function armEnemy(e) {
@@ -464,7 +474,7 @@ function doTakedown(target) {
   ui.toast(target.type === 'corvo'
     ? { en: 'You take him from behind — a hand over the mouth, and it is done. No shot, no shout.', pt: 'Apanha-lo por trás — uma mão na boca, e está feito. Sem tiro, sem grito.' }
     : { en: 'You drive the blade home before it can click. Silence holds.', pt: 'Cravas a lâmina antes que ele consiga estalar. O silêncio aguenta-se.' });
-  setTimeout(() => { player.frozen = false; }, 380);
+  after(0.38, () => { player.frozen = false; });
 }
 
 function doShivKill(target) {
@@ -475,7 +485,7 @@ function doShivKill(target) {
   ui.toast(target.type === 'eco'
     ? { en: 'The shiv goes in before it can screech. It folds without a sound.', pt: 'A navalha entra antes que ele guinche. Dobra-se sem um som.' }
     : { en: 'No angle, no time — just the shiv, quick and final.', pt: 'Sem ângulo, sem tempo — só a navalha, rápida e final.' });
-  setTimeout(() => { player.frozen = false; }, 380);
+  after(0.38, () => { player.frozen = false; });
 }
 
 // craft recipe #i from the open menu
@@ -757,30 +767,24 @@ function adaptResolution(delta) {
   grade.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
 }
 
-function frame() {
-  requestAnimationFrame(frame);
-  const cpu0 = performance.now();
-  // one frame = several renderer.render calls (shadow map, scene, post quads). Let the
-  // counters accumulate across all of them and reset once, so the diagnostics report
-  // the real per-frame cost instead of whatever the last fullscreen quad happened to be.
-  renderer.info.reset();
-  // Under automated capture the simulation runs on a fixed step. States settle by
-  // running a counted number of frames, and with a wall-clock delta those frames advance
-  // the world by a slightly different amount every run — enough for enemy AI to land
-  // somewhere else and for a pixel baseline to compare against noise rather than render.
-  const raw = Math.min(clock.getDelta(), 0.05);
-  let dt = frozen ? 0 : (testMode ? 1 / 60 : raw);
+// Things that happen a moment from now, in game time: they wait out a pause and a
+// hitstop the way everything else does, which a setTimeout never did.
+const pending = [];
+function after(sec, fn) { pending.push({ t: sec, fn }); }
+
+// One step of the world. No drawing in here: the loop runs it once or twice a frame, and
+// the test harness can run a minute of play in a second.
+function tick(dt) {
   // Hitstop scales the simulation only; the frame keeps rendering and the timer runs
   // on real time, or the freeze would extend itself.
   if (hitstopT > 0) { hitstopT = Math.max(0, hitstopT - dt); dt *= 0.14; }
   simT += dt;
   const t = simT;
+  for (let i = pending.length - 1; i >= 0; i--) {
+    if ((pending[i].t -= dt) <= 0) pending.splice(i, 1)[0].fn();
+  }
 
   world.update(t, dt);
-  // keep only the nearby lights live and the shadow frustum tight around the player
-  world.updateLights(camera.position, dt);
-  world.updateShadowCamera(player.position);
-
   if (started && !ended && !dead) {
     if (!paused && !frozen) {
       // listen mode (hold V) — focus to sense the infected through walls; roots you to a creep
@@ -801,6 +805,11 @@ function frame() {
       audio.setHeartbeat(player.health > 0 && player.health <= 30);
 
       updateReveals();
+      world.nav.updateField(player.position.x, player.feet, player.position.z, dt);
+      world.navBudget = 2;
+      world.windups = 0;
+      world.nextBlow = Math.max(0, (world.nextBlow ?? 0) - dt);
+      for (const e of enemies) if (!e.dead && e.windT > 0) world.windups++;
 
       // enemies
       let maxSuspicion = 0;
@@ -820,6 +829,7 @@ function frame() {
           continue;
         }
         if (d > 85) { e.setGhost(false); continue; } // too far to matter this frame
+        e.preyLow = player.crouching;
         e.perceiveSteps(player.position, player.running, player.moving, player.crouching, dt);
         e.update(dt, t, player.position, player.moving, player.running, (dmg) => {
           player.takeDamage(dmg);
@@ -907,9 +917,31 @@ function frame() {
     camera.position.set(10 + Math.sin(a) * 14, 14, 44 + Math.cos(a * 0.7) * 8);
     camera.lookAt(20, 8, -30);
   }
+}
+
+function frame() {
+  requestAnimationFrame(frame);
+  const cpu0 = performance.now();
+  // one frame = several renderer.render calls (shadow map, scene, post quads). Let the
+  // counters accumulate across all of them and reset once, so the diagnostics report
+  // the real per-frame cost instead of whatever the last fullscreen quad happened to be.
+  renderer.info.reset();
+  // Under automated capture the simulation runs on a fixed step. States settle by
+  // running a counted number of frames, and with a wall-clock delta those frames advance
+  // the world by a slightly different amount every run — enough for enemy AI to land
+  // somewhere else and for a pixel baseline to compare against noise rather than render.
+  const raw = Math.min(clock.getDelta(), 0.05);
+  const dt = frozen ? 0 : (testMode ? 1 / 60 : raw);
+  // A slow frame is simulated as several short steps, never as one long one.
+  const steps = Math.max(1, Math.ceil(dt / 0.024));
+  for (let n = 0; n < steps; n++) tick(dt / steps);
+  const t = simT;
+  // keep only the nearby lights live and the shadow frustum tight around the player
+  world.updateLights(camera.position, dt);
+  world.updateShadowCamera(player.position);
 
   grade.uniforms.uTime.value = t;
-  composer.render();
+  if (!window.__simOnly) composer.render();      // the checks run the game without drawing it
   adaptResolution(raw);
   // Work actually done this frame. Frame *delta* is pinned to the display refresh, so
   // it looks identical at 60fps whether there is 2ms of headroom or none; this is the
@@ -1001,6 +1033,7 @@ installDiagnostics({
     pendingReveal: pendingReveal.size,
     forcedReveals,
     bake: bakeStats,
+    nav: navStats,
   }),
 });
 
@@ -1032,6 +1065,8 @@ installTestHooks({
       .filter((h) => h.object.isMesh && h.object.visible && !inCam(h.object))[0];
     return hit ? hit.distance : 60;
   },
+  // run the game forward without drawing it
+  advance: (sec) => { for (let n = Math.round(sec * 60); n > 0; n--) tick(1 / 60); },
   setFrozen: (on) => {
     frozen = on;
     // freezing for a capture also pins the clock and re-poses everything that drifts,

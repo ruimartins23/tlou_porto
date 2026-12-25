@@ -55,7 +55,7 @@ await p.evaluate(() => {
   g.ui.endDialogue();
 });
 
-const walk = (name, tx, tz, budget) => p.evaluate(async ([tx, tz, budget]) => {
+const walk = (name, tx, tz, budget, y = null) => p.evaluate(async ([tx, tz, budget, wy]) => {
   const g = window.__game, P = g.player;
   const frame = () => new Promise((r) => requestAnimationFrame(r));
   const t0 = performance.now();
@@ -80,7 +80,7 @@ const walk = (name, tx, tz, budget) => p.evaluate(async ([tx, tz, budget]) => {
 
     const dx = tx - P.position.x, dz = tz - P.position.z;
     const d = Math.hypot(dx, dz);
-    if (d < 2.2) { P.keys = {}; return { ok: true, d: +d.toFixed(2), ms: Math.round(now - t0), shots, kills: g.enemies.filter((e) => e.dead).length - kills0, deaths, heals }; }
+    if (d < (wy === null ? 2.2 : 0.6)) { P.keys = {}; return { ok: true, d: +d.toFixed(2), ms: Math.round(now - t0), shots, kills: g.enemies.filter((e) => e.dead).length - kills0, deaths, heals }; }
 
     // anything on top of us gets dealt with before we keep walking
     let target = null, td = 99;
@@ -131,7 +131,7 @@ const walk = (name, tx, tz, budget) => p.evaluate(async ([tx, tz, budget]) => {
   return { ok: false, d: +Math.hypot(dx, dz).toFixed(2), ms: budget, shots,
     kills: g.enemies.filter((e) => e.dead).length - kills0, deaths, heals,
     stoppedAt: [P.position.x, P.position.y, P.position.z].map((v) => +v.toFixed(1)) };
-}, [tx, tz, budget]);
+}, [tx, tz, budget, y]);
 
 console.log('WALKING THE ROUTE  (no teleports)\n');
 const failures = [];
@@ -142,6 +142,22 @@ for (const [name, x, z] of ROUTE) {
   // 2.5 m/s of walking plus slack for fighting and for going round things
   const budget = Math.min(120000, Math.max(30000, (far / 2.5) * 1000 * 2.2));
   let r = await walk(name, x, z, budget);
+  // Heading straight at a stop pins the bot in the first concave corner on the way. A
+  // player would walk round it: do that, on foot, before calling anything a barrier.
+  if (!r.ok && r.deaths === 0) {
+    const route = await p.evaluate(([x, z]) => {
+      const g = window.__game, P = g.player, N = g.world.nav;
+      for (let y = 30; y >= -1; y -= 1) {
+        const n = N.near(x, y, z, 2, 0.6);
+        const w = n >= 0 && N.path(P.position.x, P.position.y - 1.68, P.position.z, x, N.y[n], z, 90000);
+        if (w) return w;
+      }
+      return null;
+    }, [x, z]);
+    let ok = !!route;
+    for (const w of route || []) { const s = await walk(name, w.x, w.z, 40000, w.y); r.kills += s.kills; r.deaths += s.deaths; if (!s.ok) { ok = false; r.stoppedAt = s.stoppedAt; r.d = s.d; break; } }
+    if (ok) r = { ...r, ok: true, retried: true };
+  }
   // dying sends you back to the last checkpoint, which can be a district away: that is
   // the respawn working, not a barrier, so the leg gets one more run from there
   if (!r.ok && r.deaths > 0) {

@@ -1,6 +1,7 @@
 // CINZA — weapon system: melee plank, revolver, sawn-off shotgun.
 // Owns view-models, firing, hitscan, recoil, reload, ammo.
 import * as THREE from 'three';
+import { SHOT } from './engine/physics.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // A shot has to be able to land at contact range. The old 0.4m floor plus a near-root
@@ -214,7 +215,6 @@ export class WeaponSystem {
     this.reloadTarget = 0;
     this.bobT = 0;
 
-    this.ray = new THREE.Raycaster();
     this.flashTex = muzzleFlashTexture();
 
     // view-models
@@ -431,11 +431,9 @@ export class WeaponSystem {
   }
 
   castPellet(origin, dir, w) {
-    // wall distance first
-    this.ray.set(origin, dir);
-    this.ray.far = w.range;
-    const wallHits = this.ray.intersectObjects(this.world.occluders, false);
-    const wallDist = wallHits.length > 0 ? wallHits[0].distance : w.range;
+    // the world first: whatever stops a bullet, the ground included
+    const wall = this.world.physics.raycast(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, w.range, SHOT);
+    const wallDist = wall ? wall.t : w.range;
 
     // nearest enemy within wallDist — head sphere (smaller, higher reward) + torso.
     let best = null, bestT = wallDist, bestHead = false;
@@ -444,7 +442,7 @@ export class WeaponSystem {
       // head: tighter sphere; torso: broad
       const spheres = [[1.58, 0.34, true], [1.0, 0.64, false]];
       for (const [cy, R, head] of spheres) {
-        const c = e.group.position.clone(); c.y += cy;
+        const c = e.group.position.clone(); c.y += cy * e.group.scale.y;   // crouched is a smaller target
         const oc = origin.clone().sub(c);
         const b = oc.dot(dir);
         const cc = oc.dot(oc) - R * R;
@@ -466,8 +464,8 @@ export class WeaponSystem {
       best.takeHit(dmg, dir.clone().setY(0).normalize(), { stun: bestHead ? 1.2 : 0.5 });
       this.spawnImpact(origin.clone().addScaledVector(dir, bestT), true, dir.clone().negate(), best.type);
       this.onHit?.(bestHead, best.dead);
-    } else if (wallHits.length > 0) {
-      this.spawnImpact(wallHits[0].point, false, wallHits[0].face?.normal || dir.clone().negate());
+    } else if (wall) {
+      this.spawnImpact(new THREE.Vector3(wall.x, wall.y, wall.z), false, new THREE.Vector3(wall.nx, wall.ny, wall.nz));
     }
   }
 

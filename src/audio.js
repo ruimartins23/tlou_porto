@@ -232,6 +232,12 @@ export class GameAudio {
         this.noiseBurst(0.16, 0.16, 240);
         this.blip(52, 0.12, 0.1, 'sine', 0, 34);
         break;
+      case 'vault':
+        // palms on stone, cloth dragging over it
+        this.noiseBurst(0.08, 0.1, 700, 0, 'bandpass');
+        this.noiseBurst(0.22, 0.06, 420, 0.07);
+        this.blip(64, 0.1, 0.05, 'sine', 0.02, 44);
+        break;
       case 'stepInfected':
         // wet, dragging shuffle
         this.noiseBurst(0.14, 0.05, 500, 0, 'bandpass');

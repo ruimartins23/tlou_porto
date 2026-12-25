@@ -91,7 +91,7 @@ export class Story {
     this.makeProp('cScrap2', new THREE.Vector3(84, 22.13, -121), this.componentMesh('scrap'));
     this.makeProp('cRag3', new THREE.Vector3(56, 22.13, -143), this.componentMesh('rag'));
     this.makeProp('cAlc3', new THREE.Vector3(66, 28.13, -46), this.componentMesh('alcohol'));
-    this.makeProp('cBlade2', new THREE.Vector3(90, 28.13, -64), this.componentMesh('blade'));
+    this.makeProp('cBlade2', new THREE.Vector3(79.2, 28.13, -53.5), this.componentMesh('blade'));
     this.makeProp('cScrap3', new THREE.Vector3(112, 6.13, 44), this.componentMesh('scrap'));
     this.makeProp('cAlc4', new THREE.Vector3(88, 0.13, 118), this.componentMesh('alcohol'));
     this.makeProp('cBlade3', new THREE.Vector3(72, 0.13, 121), this.componentMesh('blade'));
@@ -296,7 +296,7 @@ export class Story {
         ]);
       }),
       // fighting toward the far corner, you pass a Corvo you already downed — alive, just.
-      this.trig('woundedReveal', new THREE.Vector3(88, 28, -58), 7, () => this.stage === 5, () => {
+      this.trig('woundedReveal', new THREE.Vector3(76, 28, -66), 9, () => this.stage === 5, () => {
         this.flags.corvoBeaten = true;
         this.wounded.visible = true;
         this.say([
@@ -333,7 +333,7 @@ export class Story {
 
       // ===================== added story beats — the long way down =====================
       // Ribeira: grief, right outside the shelter
-      this.trig('ruiGrief', new THREE.Vector3(-44, 0, 8), 4.5, () => this.stage >= 1, () => {
+      this.trig('ruiGrief', new THREE.Vector3(-45, 0, 15), 4.5, () => this.stage >= 1, () => {
         this.say([
           { speaker: 'Beatriz', text: tx('You didn\'t close his eyes. My father\'s.', 'Não lhe fechaste os olhos. Ao meu pai.') },
           { speaker: 'Inês', text: tx('I don\'t close the eyes of the living. While you walk, he walks.', 'Não fecho os olhos aos vivos. Enquanto tu andas, ele anda.') },
@@ -636,12 +636,12 @@ export class Story {
   // of your run and colours the ending.
   makeWoundedCorvo() {
     this.wounded = makePerson({ shirt: 0x33302c, pants: 0x26241f, skin: 0xb08a6a, hat: 0x1c1a18 });
-    this.wounded.position.set(84, 28, -66);
+    this.wounded.position.set(79.6, 28, -70.6);
     this.wounded.rotation.set(Math.PI / 2 - 0.1, 0.6, 0); // slumped against the wall
     this.wounded.visible = false;
     this.scene.add(this.wounded);
     return {
-      id: 'wounded', pos: new THREE.Vector3(84, 28, -66), radius: 2.6,
+      id: 'wounded', pos: new THREE.Vector3(79.6, 28, -70.6), radius: 2.6,
       prompt: tx('The wounded Corvo', 'O Corvo ferido'),
       when: () => this.stage === 5 && this.flags.corvoBeaten && this.mercy === null && this.wounded.visible,
       action: () => this.woundedChoice(),

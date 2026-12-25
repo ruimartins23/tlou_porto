@@ -1,5 +1,6 @@
 // CINZA — first-person survivor: movement, health, plank melee, bricks, flashlight.
 import * as THREE from 'three';
+import { BODY, SHOT } from './engine/physics.js';
 
 // crafting recipes — components are scavenged; two of them (alcohol, rag) are shared
 // across recipes, so every craft is a real choice (TLOU resource tension).
@@ -11,12 +12,16 @@ export const RECIPES = [
 ];
 
 const EYE_HEIGHT = 1.68;
-const RADIUS = 0.42;
-const FOOT = 0.38;      // how far out from centre the ground test samples
+const RADIUS = 0.36;
+const STAND_H = 1.78;
+const CROUCH_H = 1.18;
+const STEP = 0.42;      // the highest thing you walk up without thinking about it
 const WALK = 3.9;
 const RUN = 7.0;
 const CROUCH = 2.5;
 const GRAVITY = 22;
+const HOP = 4.7;        // a hop clears half a metre: enough for a kerb, not for a parapet
+const VAULT_MAX = 1.42; // chest height — what an adult can get a knee onto
 // sprint stamina — generous enough for traversal bursts, but a marathon flee runs you dry
 const STAM_DRAIN = 15;   // per second while sprinting
 const STAM_REGEN = 20;   // per second while recovering
@@ -30,6 +35,13 @@ export class Player {
 
     this.position = new THREE.Vector3(-52, EYE_HEIGHT, 10);
     this.velY = 0;
+    this.vel = { x: 0, z: 0 };       // horizontal, metres per second
+    // the shape of you, as the collision world sees it (y is the feet)
+    this.body = { x: 0, y: 0, z: 0, r: RADIUS, h: STAND_H, step: STEP, nx: 0, nz: 0 };
+    this.stepOff = 0;                // how far the view still has to catch up with a step
+    this.landDip = 0;
+    this.vault = null;
+    this.nav = null;                 // set by main: where it is legal to land
     this.yaw = 2.6;
     this.pitch = 0;
     this.grounded = true;
@@ -69,9 +81,6 @@ export class Player {
     this.shakeMag = 0;
     this._shakeOsc = 0;
 
-    this.downRay = new THREE.Raycaster();
-    this.downRay.far = 60;
-
     // flashlight
     this.torchOn = false;
     this.torch = new THREE.SpotLight(0xfff2d8, 0, 34, 0.46, 0.45, 1.4);
@@ -93,6 +102,7 @@ export class Player {
       // the length of a district is not a thing to ask of anyone's hand. The guard on
       // the previous key state is what stops auto-repeat flickering it every frame.
       if (e.code === 'KeyC' && !this.keys.KeyC && this.canControl) this.crouchToggle = !this.crouchToggle;
+      if (e.code === 'Space' && !this.keys.Space && this.canControl) { this.jumpWanted = 0.14; e.preventDefault(); }
       this.keys[e.code] = true;
     });
     document.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
@@ -226,65 +236,96 @@ export class Player {
     if (this.onMolotovLand) this.onMolotovLand(pos.clone());   // loud — wakes/draws the block
   }
 
-  rayDown(x, z, fromY) {
-    this.downRay.set(new THREE.Vector3(x, fromY + 0.1, z), new THREE.Vector3(0, -1, 0));
-    const hits = this.downRay.intersectObjects(this.world.walkables, false);
-    return hits.length > 0 ? hits[0].point.y : null;
-  }
-
-  // The ground test used a single ray down the middle, which treats a body 0.84m wide as
-  // a point: any seam between two floor planes narrower than the player still swallowed
-  // them whole, and the city has several. Sample the footprint instead — if any part of
-  // your feet is over ground, you are standing on it. The ring only runs when the centre
-  // finds nothing, so it cannot lift you onto a ledge you are not actually on.
   groundHeightAt(x, z, fromY) {
-    const direct = this.rayDown(x, z, fromY);
-    if (direct !== null) return direct;
-    let best = null;
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.4;
-      const y = this.rayDown(x + Math.cos(a) * FOOT, z + Math.sin(a) * FOOT, fromY);
-      if (y !== null && (best === null || y > best)) best = y;
-    }
-    return best;
+    return this.world.physics.support(x, z, fromY, 0.1, 0.05);
   }
 
-  resolveCollisions(pos) {
-    const footY = pos.y - EYE_HEIGHT;
-    const headY = pos.y + 0.1;
-    for (let pass = 0; pass < 3; pass++) {
-      for (const s of this.world.solids) {
-        if (footY + 0.35 > s.y2 || headY < s.y1) continue;
-        const cx = Math.max(s.x1, Math.min(pos.x, s.x2));
-        const cz = Math.max(s.z1, Math.min(pos.z, s.z2));
-        const dx = pos.x - cx, dz = pos.z - cz;
-        const d2 = dx * dx + dz * dz;
-        if (d2 < RADIUS * RADIUS) {
-          const d = Math.sqrt(Math.max(d2, 1e-8));
-          if (d > 1e-4) {
-            const push = (RADIUS - d) / d;
-            pos.x += dx * push;
-            pos.z += dz * push;
-          } else {
-            const pens = [
-              [pos.x - s.x1 + RADIUS, -1, 0], [s.x2 - pos.x + RADIUS, 1, 0],
-              [pos.z - s.z1 + RADIUS, 0, -1], [s.z2 - pos.z + RADIUS, 0, 1],
-            ];
-            pens.sort((a, b) => a[0] - b[0]);
-            const [pen, px, pz] = pens[0];
-            pos.x += px * pen;
-            pos.z += pz * pen;
-          }
-        }
-      }
+  get feet() { return this.position.y - EYE_HEIGHT; }
+
+  // Move the body and slide it along whatever it meets. Speed into a wall is lost, speed
+  // along it is kept, so brushing a corner does not stop you dead.
+  slide(dx, dz) {
+    const b = this.body;
+    b.x = this.position.x; b.z = this.position.z; b.y = this.feet;
+    const hit = this.world.physics.move(b, dx, dz);
+    this.position.x = b.x; this.position.z = b.z;
+    if (hit) {
+      const into = this.vel.x * b.nx + this.vel.z * b.nz;
+      if (into < 0) { this.vel.x -= b.nx * into; this.vel.z -= b.nz * into; }
     }
+    return hit;
+  }
+
+  roomToStand() {
+    return !this.world.physics.blocked(this.position.x, this.position.z, this.feet, RADIUS * 0.9, STAND_H, STEP);
+  }
+
+  // Space, read by what is in front of you: over it, up onto it, or just a hop.
+  // A vault only ever lands somewhere the map says you could have walked to, so it
+  // shortens a route and never leaves the city.
+  tryVault(dirX, dirZ) {
+    const P = this.world.physics, x = this.position.x, z = this.position.z, feet = this.feet;
+    let near = null, top = 0;
+    for (const h of [0.5, 0.85, 1.2]) {
+      const hit = P.raycast(x, feet + h, z, dirX, 0, dirZ, 1.25, BODY);
+      if (hit && hit.collider && (near === null || hit.t < near - 0.02)) { near = hit.t; top = hit.collider.y2 - feet; }
+    }
+    if (near === null || top <= STEP * 0.8 || top > VAULT_MAX) return false;
+    const r = RADIUS * 0.86;
+    // the first clear landing past it
+    for (let d = near + 0.5; d < near + 2.9; d += 0.2) {
+      const lx = x + dirX * d, lz = z + dirZ * d;
+      const y = P.support(lx, lz, feet, 0.5, 0.15);
+      if (y === null || feet - y > 1.6) continue;
+      if (P.blocked(lx, lz, y, r, CROUCH_H, STEP)) continue;
+      if (this.nav && !this.nav.reachable(lx, y, lz)) continue;
+      return this.startVault(lx, y, lz, feet + top + 0.12, d);
+    }
+    // nothing on the far side: get up on top, if there is room to stand there
+    for (let d = near + 0.45; d < near + 1.1; d += 0.2) {
+      const lx = x + dirX * d, lz = z + dirZ * d;
+      const y = P.support(lx, lz, feet, top + 0.1, 0.2);
+      if (y === null || y - feet < STEP * 0.8 || P.blocked(lx, lz, y, r, STAND_H, 0.2)) continue;
+      return this.startVault(lx, y, lz, y + 0.1, d);
+    }
+    return false;
+  }
+
+  startVault(x, y, z, peak, dist) {
+    this.vault = {
+      t: 0, dur: 0.34 + dist * 0.09,
+      x0: this.position.x, y0: this.feet, z0: this.position.z, x1: x, y1: y, z1: z, peak,
+    };
+    this.stamina = Math.max(0, this.stamina - 8);
+    this.audio?.play('vault');
+    this.onVault?.();
+    return true;
+  }
+
+  // Advance something thrown by one frame, stopping it just short of what it meets.
+  sweep(p, vel, dt) {
+    const d = Math.hypot(vel.x, vel.y, vel.z) * dt;
+    if (d < 1e-6) return null;
+    const k = dt / d;
+    const hit = this.world.physics.raycast(p.x, p.y, p.z, vel.x * k, vel.y * k, vel.z * k, d + 0.08, SHOT);
+    if (!hit) { p.addScaledVector(vel, dt); return null; }
+    p.set(hit.x + hit.nx * 0.08, hit.y + hit.ny * 0.08, hit.z + hit.nz * 0.08);
+    return hit;
   }
 
   updateBricks(dt, scene, enemies) {
     for (const b of this.thrownBricks) {
       if (!b.alive) continue;
       b.vel.y -= GRAVITY * 0.85 * dt;
-      b.mesh.position.addScaledVector(b.vel, dt);
+      const wall = this.sweep(b.mesh.position, b.vel, dt);
+      if (wall && wall.ny < 0.5) {
+        // a brick thrown at a wall comes back off it, and that is a noise too
+        const into = b.vel.x * wall.nx + b.vel.y * wall.ny + b.vel.z * wall.nz;
+        b.vel.x = (b.vel.x - 1.35 * into * wall.nx) * 0.6;
+        b.vel.y = (b.vel.y - 1.35 * into * wall.ny) * 0.6;
+        b.vel.z = (b.vel.z - 1.35 * into * wall.nz) * 0.6;
+        if (!b.struck) { b.struck = true; this.audio?.play('brickLand'); this.onBrickLand?.(b.mesh.position.clone()); }
+      }
       b.mesh.rotation.x += b.spin * dt;
       b.mesh.rotation.z += b.spin * 0.7 * dt;
       const p = b.mesh.position;
@@ -302,7 +343,7 @@ export class Player {
       }
       if (!b.alive) continue;
       const ground = this.groundHeightAt(p.x, p.z, p.y) ?? -2;
-      if (p.y <= ground + 0.08 || p.y < -1.8) {
+      if ((wall && wall.ny >= 0.5) || p.y <= ground + 0.08 || p.y < -1.8) {
         b.alive = false;
         p.y = Math.max(ground + 0.06, -1.9);
         this.audio?.play('brickLand');
@@ -316,7 +357,7 @@ export class Player {
     for (const m of this.thrownMolotovs) {
       if (!m.alive) continue;
       m.vel.y -= GRAVITY * 0.85 * dt;
-      m.mesh.position.addScaledVector(m.vel, dt);
+      const wall = this.sweep(m.mesh.position, m.vel, dt);
       m.mesh.rotation.x += m.spin * dt;
       const p = m.mesh.position;
       let hitEnemy = false;
@@ -326,11 +367,11 @@ export class Player {
         if (Math.hypot(p.x - ep.x, p.z - ep.z) < 0.7 && p.y > ep.y && p.y < ep.y + 2) { hitEnemy = true; break; }
       }
       const gy = this.groundHeightAt(p.x, p.z, p.y) ?? -2;
-      if (hitEnemy || p.y <= gy + 0.1 || p.y < -1.8) {
+      if (hitEnemy || wall || p.y <= gy + 0.1 || p.y < -1.8) {
         m.alive = false;
         m.mesh.traverse((o) => { if (o.isLight) this.world.removeCullableLight(o); });
         scene.remove(m.mesh);
-        this.igniteFire(scene, new THREE.Vector3(p.x, Math.max(gy, Math.min(p.y, gy + 0.1)), p.z));
+        this.igniteFire(scene, new THREE.Vector3(p.x, Math.max(gy, -1.9), p.z));
       }
     }
     this.thrownMolotovs = this.thrownMolotovs.filter((m) => m.alive);
@@ -375,11 +416,14 @@ export class Player {
     // in the middle of a stealth kill read as a glitch. Recomputed below when you have
     // control again.
     this.crouching = this.crouchToggle && this.grounded && !this.canControl;
+    let wx = 0, wz = 0;
 
     if (this.canControl) {
       // crouch is bound to C, not Ctrl — Ctrl+W would close the browser tab
       // asking to run stands you up, rather than Shift silently doing nothing
-      if (this.crouchToggle && (this.keys['ShiftLeft'] || this.keys['ShiftRight'])) this.crouchToggle = false;
+      if (this.crouchToggle && (this.keys['ShiftLeft'] || this.keys['ShiftRight']) && this.roomToStand()) this.crouchToggle = false;
+      // and you cannot stand up inside a table
+      if (!this.crouchToggle && this.crouchBlend > 0.5 && !this.roomToStand()) this.crouchToggle = true;
       const crouchKey = this.crouchToggle;
       const wantRun = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) && !crouchKey && !this.focusing;
       const run = wantRun && !this.staminaLock && this.stamina > 0;   // no sprint on an empty tank
@@ -387,26 +431,33 @@ export class Player {
       // focusing (listen mode) slows you to a careful creep
       let speed = run ? RUN : this.crouching ? CROUCH : WALK;
       if (this.focusing) speed = Math.min(speed, CROUCH);
-      const f = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-      const r = new THREE.Vector3(-f.z, 0, f.x);
-      const move = new THREE.Vector3();
-      if (this.keys['KeyW']) move.add(f);
-      if (this.keys['KeyS']) move.sub(f);
-      if (this.keys['KeyD']) move.add(r);
-      if (this.keys['KeyA']) move.sub(r);
-      if (move.lengthSq() > 0) {
-        this.running = run;
-        move.normalize().multiplyScalar(speed * dt);
-        this.position.x += move.x;
-        this.position.z += move.z;
-        this.stepAccum += move.length();
-        // crouch = long, near-silent stride; run = short, loud
-        const stride = run ? 2.6 : this.crouching ? 2.4 : 1.9;
-        if (this.stepAccum > stride && this.grounded) {
-          this.stepAccum = 0;
-          this.audio?.play(run ? 'stepRun' : this.crouching ? 'stepCrouch' : 'step');
+      const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+      const ahead = (this.keys['KeyW'] ? 1 : 0) - (this.keys['KeyS'] ? 1 : 0);
+      const side = (this.keys['KeyD'] ? 1 : 0) - (this.keys['KeyA'] ? 1 : 0);
+      wx = fx * ahead - fz * side; wz = fz * ahead + fx * side;
+      const l = Math.hypot(wx, wz);
+      if (l > 0) {
+        this.running = run && !this.vault;
+        if (ahead < 0) speed *= 0.82;       // nobody backs away at a full run
+        wx = (wx / l) * speed; wz = (wz / l) * speed;
+      }
+      if (this.jumpWanted > 0 && this.grounded && !this.vault) {
+        this.jumpWanted = 0;
+        const dx = l > 0 ? wx / speed : fx, dz = l > 0 ? wz / speed : fz;
+        if (this.crouchToggle && this.roomToStand()) this.crouchToggle = false;
+        if (!this.tryVault(dx, dz) && !this.crouchToggle) {
+          this.velY = HOP; this.grounded = false; this.stamina = Math.max(0, this.stamina - 4);
         }
       }
+    }
+    this.jumpWanted = Math.max(0, (this.jumpWanted || 0) - dt);
+    // Weight. Speed used to be on or off; now a body takes a step or so to get going and
+    // to stop, quicker on the ground than off it.
+    {
+      const k = 1 - Math.exp(-dt * (this.grounded ? (wx || wz ? 13 : 17) : 3.2));
+      this.vel.x += (wx - this.vel.x) * k;
+      this.vel.z += (wz - this.vel.z) * k;
+      if (!wx && !wz && Math.hypot(this.vel.x, this.vel.z) < 0.05) this.vel.x = this.vel.z = 0;
     }
     this.crouchBlend += ((this.crouching ? 1 : 0) - this.crouchBlend) * Math.min(1, dt * 11);
 
@@ -421,33 +472,78 @@ export class Player {
       if (this.staminaLock && this.stamina >= STAM_RECOVER) this.staminaLock = false;
     }
 
-    this.resolveCollisions(this.position);
-
-    const ground = this.groundHeightAt(this.position.x, this.position.z, this.position.y);
-    const targetY = ground !== null ? ground + EYE_HEIGHT : null;
-    if (targetY !== null && this.position.y <= targetY + 0.25 && this.velY <= 0) {
-      // landing from a fall — thud scaled to impact
-      if (!this.grounded && this.velY < -6) this.audio?.play('land');
-      this.position.y += (targetY - this.position.y) * Math.min(1, dt * 18);
-      if (Math.abs(targetY - this.position.y) < 0.02) this.position.y = targetY;
+    const body = this.body;
+    body.h = this.crouchBlend > 0.5 ? CROUCH_H : STAND_H;
+    if (this.vault) {
+      const v = this.vault;
+      v.t = Math.min(1, v.t + dt / v.dur);
+      const e = v.t * v.t * (3 - 2 * v.t);
+      this.position.x = v.x0 + (v.x1 - v.x0) * e;
+      this.position.z = v.z0 + (v.z1 - v.z0) * e;
+      // hands on it, over the top, down the other side
+      const up = v.peak - v.y0, down = v.peak - v.y1;
+      const y = v.t < 0.5
+        ? v.y0 + up * Math.sin((v.t / 0.5) * Math.PI / 2)
+        : v.peak - down * (1 - Math.cos(((v.t - 0.5) / 0.5) * Math.PI / 2));
+      this.position.y = y + EYE_HEIGHT;
       this.velY = 0;
       this.grounded = true;
-      this.lastSafe.set(this.position.x, this.position.y, this.position.z);
+      if (v.t >= 1) {
+        this.vault = null;
+        this.landDip = Math.max(this.landDip, 0.09);
+        this.audio?.play('step');
+      }
     } else {
-      this.grounded = false;
-      this.velY -= GRAVITY * dt;
-      this.position.y += this.velY * dt;
+      const px = this.position.x, pz = this.position.z;
+      this.slide(this.vel.x * dt, this.vel.z * dt);
+      this.pushThrough(enemies, dt);
+      const moved = Math.hypot(this.position.x - px, this.position.z - pz);
+      if (this.grounded && moved > 0) {
+        this.stepAccum += moved;
+        // crouch = long, near-silent stride; run = short, loud
+        const stride = this.running ? 2.6 : this.crouching ? 2.4 : 1.9;
+        if (this.stepAccum > stride) {
+          this.stepAccum = 0;
+          this.audio?.play(this.running ? 'stepRun' : this.crouching ? 'stepCrouch' : 'step');
+        }
+      }
+
+      // What is under you is asked from where you were, before gravity moves you, so no
+      // fall is ever fast enough to pass through a floor between two frames.
+      const feet = this.feet;
+      const g = this.world.physics.support(this.position.x, this.position.z, feet, this.grounded ? STEP : 0.12, 0.2);
+      if (this.velY <= 0 && g !== null && feet - g < (this.grounded ? 0.5 : 0.001)) {
+        // Walking: stay stuck to the ground, up steps and down slopes. The feet go there
+        // at once; only the view takes a moment, which is what makes stairs feel like
+        // stairs instead of like a lift.
+        const dy = g - feet;
+        if (Math.abs(dy) > Math.max(0.09, moved * 1.1)) this.stepOff -= dy;
+        this.position.y = g + EYE_HEIGHT;
+        this.land();
+      } else {
+        this.grounded = false;
+        this.velY = Math.max(-40, this.velY - GRAVITY * dt);
+        const ny = feet + this.velY * dt;
+        if (g !== null && this.velY <= 0 && ny <= g) {
+          this.position.y = g + EYE_HEIGHT;
+          this.land();
+        } else {
+          this.position.y = ny + EYE_HEIGHT;
+        }
+      }
     }
+    this.stepOff *= Math.exp(-dt * 13);
+    this.landDip *= Math.exp(-dt * 9);
 
     // Out of the world: falling with nothing at all beneath you. Checking absolute y
     // meant a step into a seam at the station (y=22) fell 23m before anything caught it,
     // which is what "falling forever" was. A legitimate drop always has ground below it,
     // so this cannot fire on one.
     if (!this.grounded && this.velY < -7 && this.position.y < this.lastSafe.y - 3 &&
-        this.groundHeightAt(this.position.x, this.position.z, this.position.y) === null &&
-        this.position.z < 28) {
+        this.position.z < 28 &&
+        this.world.physics.support(this.position.x, this.position.z, this.feet, 0.1) === null) {
       this.position.copy(this.lastSafe);
-      this.velY = 0;
+      this.velY = 0; this.vel.x = this.vel.z = 0;
       this.grounded = true;
     }
 
@@ -462,13 +558,14 @@ export class Player {
     }
 
     this.updateBricks(dt, scene, enemies);
+    const pace = Math.hypot(this.vel.x, this.vel.z);
 
     // head bob + hurt shake + impact shake + crouch dip
     let bob = 0;
-    if (this.moving && this.grounded) {
-      this.bobT = (this.bobT || 0) + dt * (this.running ? 11 : this.crouching ? 5 : 8);
-      bob = Math.sin(this.bobT) * (this.crouching ? 0.02 : 0.045);
-    }
+    // tied to ground actually covered, so walking into a wall does not nod your head
+    this.bobAmt = (this.bobAmt || 0) + ((this.grounded && !this.vault ? Math.min(1, pace / WALK) : 0) - (this.bobAmt || 0)) * Math.min(1, dt * 9);
+    this.bobT = (this.bobT || 0) + dt * (this.running ? 11 : this.crouching ? 5 : 8) * Math.min(1, pace / 1.5);
+    bob = Math.sin(this.bobT) * (this.crouching ? 0.02 : 0.045) * this.bobAmt;
     const hurt = this.hurtT > 0 ? Math.sin(this.hurtT * 60) * 0.02 * this.hurtT : 0;
     this._shakeOsc += dt * 46;
     this.trauma = Math.max(0, (this.trauma || 0) - dt * 1.7);
@@ -481,7 +578,12 @@ export class Player {
     // reduced motion (accessibility, and stable screenshot baselines): no bob, no shake
     if (this.reducedMotion) { bob = 0; shx = 0; shy = 0; this.camera.rotation.z = 0; }
     const crouchDip = this.crouchBlend * 0.52;
-    this.camera.position.set(this.position.x + shx, this.position.y + bob - crouchDip + shy, this.position.z);
+    // vaulting drops the shoulder toward the obstacle; landing gives at the knees
+    if (this.vault && !this.reducedMotion) this.camera.rotation.z += Math.sin(this.vault.t * Math.PI) * -0.07;
+    this.camera.position.set(this.position.x + shx,
+      this.position.y + bob - crouchDip + shy + this.stepOff - this.landDip, this.position.z);
+
+    this.camera.updateMatrixWorld();
 
     // flashlight follows the view — origin pushed forward so the view-model
     // weapon never sits point-blank inside the cone
@@ -495,10 +597,47 @@ export class Player {
     this.torchTarget.position.copy(this.camera.position).addScaledVector(fwd, 10);
   }
 
+  land() {
+    if (!this.grounded && this.velY < -3) {
+      // a thud and a give at the knees, scaled to the fall
+      if (this.velY < -6) this.audio?.play('land');
+      this.landDip = Math.min(0.34, -this.velY * 0.026);
+      if (this.velY < -11) this.shake(0.12);
+    }
+    this.velY = 0;
+    this.grounded = true;
+    this.lastSafe.copy(this.position);
+  }
+
+  // The infected are bodies, not pictures of bodies: you shoulder past them, they give
+  // way a little, and a crowd slows you down.
+  pushThrough(enemies, dt) {
+    const P = this.world.physics;
+    for (const e of enemies) {
+      if (!e.active || e.dead) continue;
+      const q = e.group.position;
+      if (Math.abs(q.y - this.feet) > 1.4) continue;
+      const dx = this.position.x - q.x, dz = this.position.z - q.z;
+      const d = Math.hypot(dx, dz), need = RADIUS + 0.32;
+      if (d >= need || d < 1e-4) continue;
+      const push = Math.min(need - d, dt * 5), nx = dx / d, nz = dz / d;
+      this.slide(nx * push * 0.55, nz * push * 0.55);
+      const b = e.body;
+      if (b) {
+        b.x = q.x; b.y = q.y; b.z = q.z;
+        P.move(b, -nx * push * 0.45, -nz * push * 0.45);
+        q.x = b.x; q.z = b.z;
+      }
+    }
+  }
+
   teleport(x, y, z, yaw = null) {
     this.crouchToggle = false;      // never respawn crouched
     this.position.set(x, y + EYE_HEIGHT, z);
     this.velY = 0;
+    this.vel.x = this.vel.z = 0;
+    this.vault = null;
+    this.stepOff = this.landDip = 0;
     if (yaw !== null) this.yaw = yaw;
     this.lastSafe.copy(this.position);
   }

@@ -24,6 +24,7 @@ const r = await p.evaluate(async () => {
       // Standing inside a wall is not a situation play can produce, and sampling it
       // just measures the push-out. Keep points that are beside a solid, not in one.
       if (w.insideSolid(x, y + 0.9, z)) continue;
+      if (!w.nav.reachable(x, y, z)) continue;            // sealed off: nobody can be there
       let nearWall = false;
       for (const s of w.solids) {
         if (x > s.x1 - 1.8 && x < s.x2 + 1.8 && z > s.z1 - 1.8 && z < s.z2 + 1.8 &&
@@ -40,6 +41,7 @@ const r = await p.evaluate(async () => {
     for (let a = 0; a < 8; a++) {
       g.player.teleport(s.x, s.y, s.z, (a / 8) * Math.PI * 2);
       g.player.velY = 0;
+      g.ui.endDialogue();
       await new Promise((r2) => requestAnimationFrame(r2));
       const from = g.player.position.clone();
       g.player.keys.KeyW = true;

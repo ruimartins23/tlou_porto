@@ -1,6 +1,7 @@
 // CINZA — people, infected, and companion AI.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { SIGHT, SHOT } from './engine/physics.js';
 
 // Per-body variation has to be reproducible or every page load renders a different
 // roster, which makes visual baselines meaningless. Each figure draws from its own
@@ -202,6 +203,117 @@ function makeInfected(type, seed = 1) {
   return g;
 }
 
+// How anyone who is not the player gets around. Straight at the target while the map says
+// a body can walk that line; otherwise down the shared field if the target is the player,
+// or along a path of their own.
+class Walker {
+  constructor(world, position, r) {
+    this.world = world;
+    this.p = position;
+    this.body = { x: 0, y: 0, z: 0, r, h: 1.6, step: 0.45, nx: 0, nz: 0 };
+    this.vx = 0; this.vz = 0; this.fall = 0;
+    this.checkT = 0; this.direct = true;
+    this.path = null; this.pathTo = { x: 0, y: 0, z: 0 }; this.pathT = 0;
+    this.aim = { x: 0, y: 0, z: 0 };
+    this.stillT = 0;
+  }
+
+  reset() { this.vx = this.vz = this.fall = this.checkT = this.stillT = 0; this.path = null; this.direct = true; }
+
+  // Where to put the next step on the way to `to`.
+  steer(to, dt) {
+    const nav = this.world.nav, p = this.p;
+    if (!nav) return to;
+    this.checkT -= dt;
+    if (this.checkT <= 0) {
+      this.checkT = 0.16;
+      this.direct = nav.walkable(p.x, p.y, p.z, to.x, to.y, to.z);
+    }
+    if (this.direct && this.stillT < 0.6) { this.path = null; return to; }
+    if (nav.goal >= 0 && Math.hypot(nav.cx(nav.goal) - to.x, nav.cz(nav.goal) - to.z) < 3) {
+      const f = nav.flow(p.x, p.y, p.z, this.aim);
+      if (f) return f;
+    }
+    this.pathT -= dt;
+    const moved = Math.hypot(this.pathTo.x - to.x, this.pathTo.z - to.z);
+    if ((!this.path && this.pathT <= 0) || moved > 2 || (this.stillT > 1 && this.pathT < 2)) {
+      if (this.world.navBudget > 0) {        // a couple of searches a frame, at most
+        this.world.navBudget--;
+        this.path = nav.path(p.x, p.y, p.z, to.x, to.y, to.z);
+        this.pathTo.x = to.x; this.pathTo.y = to.y; this.pathTo.z = to.z;
+        this.pathT = 3;
+        this.stillT = 0;
+      }
+    }
+    while (this.path && this.path.length > 1 && Math.hypot(this.path[0].x - p.x, this.path[0].z - p.z) < 0.7) this.path.shift();
+    return this.path && this.path.length ? this.path[0] : to;
+  }
+
+  // One frame of walking. Returns the direction actually taken.
+  walk(to, speed, dt, crowd = null, self = null) {
+    const p = this.p, P = this.world.physics;
+    const aim = this.steer(to, dt);
+    let dx = aim.x - p.x, dz = aim.z - p.z;
+    const l = Math.hypot(dx, dz) || 1;
+    dx /= l; dz /= l;
+    // room for each other: a pack closes round you instead of standing in one spot
+    if (crowd) {
+      for (const o of crowd) {
+        if (o === self || !o.active || o.dead) continue;
+        const q = o.group.position, ox = p.x - q.x, oz = p.z - q.z;
+        const d2 = ox * ox + oz * oz;
+        if (d2 > 1.3 || d2 < 1e-6 || Math.abs(q.y - p.y) > 1.5) continue;
+        const d = Math.sqrt(d2), w = (1.14 - d) * 1.5;
+        dx += (ox / d) * w; dz += (oz / d) * w;
+      }
+      const m = Math.hypot(dx, dz);
+      if (m > 1) { dx /= m; dz /= m; }
+    }
+    const k = 1 - Math.exp(-dt * 8);
+    this.vx += (dx * speed - this.vx) * k;
+    this.vz += (dz * speed - this.vz) * k;
+    const b = this.body, x0 = p.x, z0 = p.z;
+    b.x = p.x; b.y = p.y; b.z = p.z;
+    P.move(b, this.vx * dt, this.vz * dt);
+    p.x = b.x; p.z = b.z;
+    const got = Math.hypot(p.x - x0, p.z - z0);
+    this.stillT = got < speed * dt * 0.2 ? this.stillT + dt : Math.max(0, this.stillT - dt * 2);
+    this.settle(dt);
+    return Math.atan2(this.vx, this.vz);
+  }
+
+  // Shoved by something: slides along walls like any other movement.
+  shove(dx, dz) {
+    const p = this.p, b = this.body;
+    b.x = p.x; b.y = p.y; b.z = p.z;
+    this.world.physics.move(b, dx, dz);
+    p.x = b.x; p.z = b.z;
+  }
+
+  // Feet on the ground. A step is eased, a drop is a fall.
+  settle(dt) {
+    const p = this.p;
+    let g = this.world.physics.support(p.x, p.z, p.y, 0.55, 0.15);
+    if (g === null) {
+      g = this.world.groundNear(p.x, p.z, p.y);
+      if (g === null) return;
+      if (g > p.y) { p.y = g; this.fall = 0; return; }   // under a floor: back on top of it
+    }
+    const d = g - p.y;
+    if (d > -0.55) { p.y += d * Math.min(1, dt * 15); this.fall = 0; } else {
+      this.fall += 20 * dt;
+      p.y = Math.max(g, p.y - this.fall * dt);
+    }
+  }
+}
+
+function turnTo(group, yaw, rate) {
+  let d = yaw - group.rotation.y;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  group.rotation.y += d * Math.min(1, rate);
+}
+
 // Static NPC that faces the player when close.
 export class NPC {
   constructor(scene, opts, x, y, z, faceYaw = 0) {
@@ -231,7 +343,7 @@ export class NPC {
 // but sprinting is loud and wakes everything, so fleeing rarely ends well (TLOU balance).
 const CONFIG = {
   errante: {   // runner: fast, sees you, swarms
-    speed: 1.0, chaseSpeed: 6.2, hp: 90, damage: 26, attackRange: 1.6, attackCooldown: 1.0,
+    speed: 1.0, chaseSpeed: 6.2, hp: 90, damage: 21, attackRange: 1.6, attackCooldown: 1.25,
     sightRange: 21, fovCos: Math.cos(THREE.MathUtils.degToRad(62)), hearRun: 17, hearWalk: 3.3, hearCrouch: 1.2,
     growl: 'errante',
   },
@@ -241,7 +353,7 @@ const CONFIG = {
     growl: 'eco',
   },
   corvo: {     // scavenger: coordinated, hits hard, flanks
-    speed: 1.7, chaseSpeed: 5.9, hp: 70, damage: 22, attackRange: 1.7, attackCooldown: 0.95,
+    speed: 1.7, chaseSpeed: 5.9, hp: 70, damage: 20, attackRange: 1.7, attackCooldown: 1.15,
     sightRange: 27, fovCos: Math.cos(THREE.MathUtils.degToRad(56)), hearRun: 15, hearWalk: 3.3, hearCrouch: 1.2,
     growl: 'corvo',
   },
@@ -302,7 +414,9 @@ export class Enemy {
     this.windT = 0;
     this.windMax = this.cfg.windup ?? 0.36;
     this.looted = false;   // bodies can be searched once
-    this.ray = new THREE.Raycaster();
+    this.walker = new Walker(world, this.group.position, 0.32);
+    this.body = this.walker.body;
+    this.preyLow = false;   // set by main: the player is crouched
 
     // cover-combat state (Corvos)
     this.myCover = null;
@@ -381,7 +495,7 @@ export class Enemy {
     // a swing wound up at the moment you died must not land on the respawn
     this.cancelAttack();
     this.attackT = 0;
-    this.avoidT = 0;
+    this.walker.reset();
   }
 
   // begin (or refresh) a search of a spot — walk there, then sweep a couple of nearby points
@@ -411,7 +525,9 @@ export class Enemy {
   // continuous player noise (footsteps) — called every frame from main
   perceiveSteps(playerPos, running, moving, crouching, dt) {
     if (!this.active || this.dead || this.stunT > 0 || !moving) return;
-    const d = this.group.position.distanceTo(playerPos);
+    let d = this.group.position.distanceTo(playerPos);
+    // a storey of granite between you muffles a footstep
+    if (Math.abs((playerPos.y - EYE) - this.group.position.y) > 2.6) d *= 1.9;
     const range = running ? this.cfg.hearRun
       : crouching ? (this.cfg.hearCrouch ?? 1.2)
       : this.cfg.hearWalk;
@@ -430,119 +546,29 @@ export class Enemy {
     }
   }
 
+  // How well the player can be seen from here, 0..1. Sight runs to the part of them that
+  // shows: the chest standing, well under a counter's height crouched, so low cover is
+  // cover and a wall between you is a wall.
   canSee(playerPos) {
     if (this.cfg.sightRange <= 0) return 0;
-    const eye = this.group.position.clone();
-    eye.y += 1.6;
-    const to = playerPos.clone().sub(eye);
-    const dist = to.length();
-    if (dist > this.cfg.sightRange) return 0;
-    const flat = new THREE.Vector3(to.x, 0, to.z).normalize();
-    const fwd = new THREE.Vector3(Math.sin(this.group.rotation.y), 0, Math.cos(this.group.rotation.y));
-    if (flat.dot(fwd) < this.cfg.fovCos) return 0;
-    this.ray.set(eye, to.normalize());
-    this.ray.far = dist - 0.3;
-    if (this.ray.intersectObjects(this.world.occluders, false).length > 0) return 0;
-    return 1 - dist / this.cfg.sightRange;
-  }
-
-  // Is there room to walk this way? Samples a short distance ahead at body height.
-  pathClear(p, dx, dz, dist) {
-    const steps = 3;
-    for (let i = 1; i <= steps; i++) {
-      const t = (dist * i) / steps;
-      const x = p.x + dx * t, z = p.z + dz * t;
-      if (this.world.insideSolid(x, p.y + 0.9, z)) return false;
-      // and enough width for shoulders, or they clip the corner and jam
-      if (this.world.insideSolid(x - dz * 0.34, p.y + 0.9, z + dx * 0.34)) return false;
-      if (this.world.insideSolid(x + dz * 0.34, p.y + 0.9, z - dx * 0.34)) return false;
-    }
-    return true;
+    const p = this.group.position;
+    const range = this.cfg.sightRange * (this.preyLow ? 0.78 : 1);
+    const dx = playerPos.x - p.x, dz = playerPos.z - p.z;
+    const ty = playerPos.y - EYE + (this.preyLow ? 0.85 : 1.45);
+    const dist = Math.hypot(dx, ty - p.y - 1.6, dz);
+    if (dist > range) return 0;
+    const flat = Math.hypot(dx, dz) || 1;
+    const facing = (dx * Math.sin(this.group.rotation.y) + dz * Math.cos(this.group.rotation.y)) / flat;
+    if (facing < this.cfg.fovCos) return 0;
+    if (!this.world.physics.clear(p.x, p.y + 1.6, p.z, playerPos.x, ty, playerPos.z, SIGHT, 0.3)) return 0;
+    return 1 - dist / range;
   }
 
   moveToward(target, speed, dt) {
     const p = this.group.position;
-    const d = new THREE.Vector3(target.x - p.x, 0, target.z - p.z);
-    const dist = d.length();
-    if (dist < 0.4) return true;
-    d.normalize();
-
-    // There is no pathfinder here — they steer straight at you and slide along walls.
-    // Against a wall square-on the slide cancels the step entirely and they stall, which
-    // wedged chases in the market rows, on the Sé and among the bridge girders. So when
-    // the way ahead is blocked, fan out and commit to the first clear heading for a
-    // moment; that is enough to follow a wall round a corner without oscillating.
-    // Probe no further than the gap you are trying to fit through, or a market aisle
-    // reads as blocked from every direction.
-    const probe = Math.min(1.5, Math.max(0.7, dist * 0.8));
-    // Releasing the detour the instant the line opens makes them ping-pong along the
-    // face of a big building and never get round it, so once committed they need to see
-    // a decisively clear line — twice the probe — before going direct again.
-    const release = this.avoidDir ? Math.min(4, probe * 2.4) : probe;
-    const directClear = this.pathClear(p, d.x, d.z, release);
-    this.avoidT = (this.avoidT || 0) - dt;
-    if (directClear || dist < 2.5) {
-      this.avoidT = 0;
-      this.avoidDir = null;
-    } else if (this.avoidT > 0 && this.avoidDir) {
-      d.x = this.avoidDir.x; d.z = this.avoidDir.z;
-    } else {
-      // Keep going round the same way. Re-choosing a side each time is how a body ends
-      // up rocking against the middle of a wall instead of walking to the end of it.
-      const bias = (this.avoidSide || (this.avoidSide = Math.random() < 0.5 ? 1 : -1));
-      let found = null;
-      for (const deg of [40, 75, 110, 145]) {
-        for (const sign of [bias, -bias]) {
-          const a = (deg * Math.PI / 180) * sign;
-          const nx = d.x * Math.cos(a) - d.z * Math.sin(a);
-          const nz = d.x * Math.sin(a) + d.z * Math.cos(a);
-          if (this.pathClear(p, nx, nz, probe)) { found = { x: nx, z: nz }; break; }
-        }
-        if (found) break;
-      }
-      if (found) {
-        this.avoidDir = found;
-        this.avoidT = 0.7;
-        d.x = found.x; d.z = found.z;
-      } else {
-        this.avoidSide = -(this.avoidSide);   // boxed in — try the other way next time
-      }
-    }
-
-    p.x += d.x * Math.min(speed * dt, dist);
-    p.z += d.z * Math.min(speed * dt, dist);
-    // slide along solids
-    const R = 0.34;
-    for (const s of this.world.solids) {
-      if (s.y1 > p.y + 1.5 || s.y2 < p.y + 0.3) continue;
-      const cx = Math.max(s.x1, Math.min(p.x, s.x2));
-      const cz = Math.max(s.z1, Math.min(p.z, s.z2));
-      const dx = p.x - cx, dz = p.z - cz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < R * R && d2 > 1e-8) {
-        const dd = Math.sqrt(d2);
-        p.x += dx * ((R - dd) / dd);
-        p.z += dz * ((R - dd) / dd);
-      }
-    }
-    // ground snap — cast from well above for the same reason as the follower: a ray
-    // starting below the floor cannot find it, and the body never recovers
-    const g = this.world.groundNear(p.x, p.z, p.y);
-    if (g !== null) {
-      const dy = g - p.y;
-      if (dy > 0.4) p.y = g;                                 // never leave it under the floor
-      else if (dy > -2.2) p.y += dy * Math.min(1, dt * 12);  // ease down a step
-      // A drop bigger than that used to match no branch at all, so an infected that
-      // walked off the Bolhão gallery simply hung 3.6m over the courtyard and fought
-      // from up there — the floating attacker. Fall instead.
-      else p.y += dy * Math.min(1, dt * 4);
-    }
-    // face movement
-    const targetYaw = Math.atan2(d.x, d.z);
-    let dy = targetYaw - this.group.rotation.y;
-    while (dy > Math.PI) dy -= Math.PI * 2;
-    while (dy < -Math.PI) dy += Math.PI * 2;
-    this.group.rotation.y += dy * Math.min(1, dt * 7);
+    if (Math.hypot(target.x - p.x, target.z - p.z) < 0.4) return true;
+    const yaw = this.walker.walk(target, speed, dt, this.world.bodies, this);
+    turnTo(this.group, yaw, dt * 7);
     return false;
   }
 
@@ -550,7 +576,8 @@ export class Enemy {
     if (this.dead) return false;
     this.hp -= dmg;
     this.stunT = Math.max(this.stunT, stun);
-    this.group.position.addScaledVector(fromDir, melee ? 0.32 : (silent ? 0.12 : 0.45));
+    const back = melee ? 0.32 : (silent ? 0.12 : 0.45);
+    this.walker.shove(fromDir.x * back, fromDir.z * back);
     this.flinchT = 0.18;          // visible recoil (read in update)
     this.hitPunch = 1;            // squash on contact — impact you can see, not just hear
     this.releaseCover?.();
@@ -738,8 +765,7 @@ export class Enemy {
         const canTrack = this.cfg.sightRange > 0 ? (seen > 0 || this.lastSeenT < 4) : false;
         if (canTrack || d < 2.6) this.noiseTarget = playerPos.clone();
         const arrived = this.moveToward(this.noiseTarget || playerPos, this.cfg.chaseSpeed, dt);
-        // a strike needs the body on the player's level, not on a gallery over their head
-        if (Math.abs((playerPos.y - EYE) - p.y) < 1.6) this.beginAttack(d, onAttack);
+        if (this.inReach(playerPos)) this.beginAttack(d, onAttack);
         if (arrived && d > 3.5 && this.lastSeenT > 4) {
           this.suspicion = 0.4;
           this.state = 'investigate';
@@ -797,8 +823,21 @@ export class Enemy {
   // take half your health in one frame with no warning. Now a strike telegraphs — the
   // snarl fires at the start of a wind-up, the body coils, and the damage lands at the
   // end and only if you are still there.
+  // A strike needs the body on the player's level, not on a gallery over their head. It
+  // does reach up a little: getting on top of a car is a head start, not a safe room.
+  inReach(playerPos) {
+    const up = (playerPos.y - EYE) - this.group.position.y;
+    return up > -1.6 && up < 2.1;
+  }
+
   beginAttack(d, onAttack) {
     if (this.windT > 0 || this.attackT > 0 || d >= this.cfg.attackRange) return;
+    // two at a time: a third has to wait for an opening, so being surrounded is something
+    // you can still fight your way out of
+    // and they take turns: two blows landing together leave nothing to react to
+    if (this.world.windups >= 2 || (this.world.nextBlow ?? 0) > 0) return;
+    this.world.nextBlow = 0.6;
+    this.world.windups++;
     this.attackT = this.cfg.attackCooldown;
     this.windMax = this.windT = this.cfg.windup ?? 0.36;
     this._pendingAttack = onAttack;
@@ -830,9 +869,12 @@ export class Enemy {
     this.group.rotation.x = -0.16 * Math.sin(k * Math.PI);   // coil and release
     if (this.windT <= 0) {
       const d = Math.hypot(this.group.position.x - playerPos.x, this.group.position.z - playerPos.z);
-      const level = Math.abs((playerPos.y - EYE) - this.group.position.y) < 1.6;
-      // step out of reach during the wind-up and it misses
-      if (d < this.cfg.attackRange + 0.45 && level) this._pendingAttack?.(this.cfg.damage, this);
+      // step out of reach during the wind-up, or put something solid in the way, and it misses
+      const p = this.group.position;
+      if (d < this.cfg.attackRange + 0.45 && this.inReach(playerPos) &&
+          this.world.physics.clear(p.x, p.y + 1.5, p.z, playerPos.x, playerPos.y - 0.2, playerPos.z, SHOT, 0.2)) {
+        this._pendingAttack?.(this.cfg.damage, this);
+      }
       this.cancelAttack();
     }
     return true;
@@ -925,23 +967,16 @@ export class Enemy {
   }
 
   faceToward(target, dt, rate = 6) {
-    const dx = target.x - this.group.position.x, dz = target.z - this.group.position.z;
-    const yaw = Math.atan2(dx, dz);
-    let dy = yaw - this.group.rotation.y;
-    while (dy > Math.PI) dy -= Math.PI * 2;
-    while (dy < -Math.PI) dy += Math.PI * 2;
-    this.group.rotation.y += dy * Math.min(1, dt * rate);
+    turnTo(this.group, Math.atan2(target.x - this.group.position.x, target.z - this.group.position.z), dt * rate);
   }
 
   // line of sight ignoring FoV (for shooting from cover)
   hasLineTo(playerPos) {
-    const eye = this.group.position.clone(); eye.y += 1.4;
-    const to = playerPos.clone(); to.y += 0.2; to.sub(eye);
-    const dist = to.length();
+    const p = this.group.position;
+    const ty = playerPos.y - EYE + (this.preyLow ? 0.85 : 1.4);
+    const dist = Math.hypot(playerPos.x - p.x, ty - p.y - 1.4, playerPos.z - p.z);
     if (dist > this.cfg.shootRange + 4) return false;
-    this.ray.set(eye, to.normalize());
-    this.ray.far = dist - 0.4;
-    return this.ray.intersectObjects(this.world.occluders, false).length === 0;
+    return this.world.physics.clear(p.x, p.y + 1.4, p.z, playerPos.x, ty, playerPos.z, SHOT, 0.4);
   }
 }
 
@@ -953,95 +988,71 @@ export class Follower {
     this.group.visible = false;
     scene.add(this.group);
     this.active = false;
-    this.tmp = new THREE.Vector3();
+    this.walker = new Walker(world, this.group.position, 0.28);
+    this.lostT = 0;
   }
 
   setActive(on, pos = null) {
     this.active = on;
     this.group.visible = on;
-    if (on && pos) this.group.position.copy(pos);
+    if (on && pos) this.teleportTo(pos);
   }
 
   teleportTo(pos) {
     this.group.position.copy(pos);
+    this.walker.reset();
+    this.lostT = 0;
   }
 
-  // Push out of anything she is standing in. This used to run only while she was
-  // walking, so once she came to rest within 2.3m of the player she stayed wherever she
-  // stopped — inside a Bolhão stall, in the case the follower test caught.
-  resolveSolids(p) {
-    const R = 0.3;
-    for (let pass = 0; pass < 2; pass++) {
-      for (const s of this.world.solids) {
-        if (s.y1 > p.y + 1.4 || s.y2 < p.y + 0.3) continue;
-        const cx = Math.max(s.x1, Math.min(p.x, s.x2));
-        const cz = Math.max(s.z1, Math.min(p.z, s.z2));
-        const ddx = p.x - cx, ddz = p.z - cz;
-        const d2 = ddx * ddx + ddz * ddz;
-        if (d2 >= R * R) continue;
-        if (d2 > 1e-8) {
-          const dd = Math.sqrt(d2);
-          p.x += ddx * ((R - dd) / dd);
-          p.z += ddz * ((R - dd) / dd);
-        } else {
-          // dead centre of the box: leave by the nearest face
-          const outs = [[p.x - s.x1 + R, -1, 0], [s.x2 - p.x + R, 1, 0],
-            [p.z - s.z1 + R, 0, -1], [s.z2 - p.z + R, 0, 1]];
-          outs.sort((a, b) => a[0] - b[0]);
-          p.x += outs[0][1] * outs[0][0];
-          p.z += outs[0][2] * outs[0][0];
-        }
-      }
+  // Somewhere behind the player that she could have been standing all along.
+  catchUp(playerPos, playerYaw) {
+    const nav = this.world.nav, feet = playerPos.y - EYE;
+    for (const [back, side] of [[2.2, 0.8], [2.2, -0.8], [1.6, 0], [1, 0]]) {
+      const x = playerPos.x + Math.sin(playerYaw) * back + Math.cos(playerYaw) * side;
+      const z = playerPos.z + Math.cos(playerYaw) * back - Math.sin(playerYaw) * side;
+      const n = nav ? nav.near(x, feet, z, 1, 2) : -1;    // a flight of stairs drops a metre in two
+      if (n < 0) continue;
+      this.teleportTo(new THREE.Vector3(nav.cx(n), nav.y[n], nav.cz(n)));
+      return;
     }
+    this.teleportTo(new THREE.Vector3(playerPos.x, feet, playerPos.z));
   }
 
   update(dt, t, playerPos, playerYaw, playerMoving) {
     if (!this.active) return;
     const p = this.group.position;
+    const feet = playerPos.y - EYE;
     const dx = playerPos.x - p.x, dz = playerPos.z - p.z;
     const d = Math.hypot(dx, dz);
-    if (d > 15) {
-      // catch up instantly if left far behind (never lose her)
-      p.set(playerPos.x - Math.sin(playerYaw) * -2, playerPos.y - 1.68, playerPos.z - Math.cos(playerYaw) * -2);
-    } else if (d > 2.3) {
-      const speed = d > 6 ? 6.6 : 4.4;
-      const nx = dx / d, nz = dz / d;
-      p.x += nx * speed * dt;
-      p.z += nz * speed * dt;
-      const targetYaw = Math.atan2(nx, nz);
-      let dy = targetYaw - this.group.rotation.y;
-      while (dy > Math.PI) dy -= Math.PI * 2;
-      while (dy < -Math.PI) dy += Math.PI * 2;
-      this.group.rotation.y += dy * Math.min(1, dt * 8);
-      this.group.rotation.z = Math.sin(t * 7.5) * 0.05;
+    // She walks the city on the same map as everyone else, so she keeps up through doors
+    // and round corners. If something still separates you, she turns up behind you, where
+    // you were not looking.
+    const nav = this.world.nav;
+    const far = d > 14 || Math.abs(feet - p.y) > 9 || (nav && d > 6 && nav.walkTo(p.x, p.y, p.z) === Infinity);
+    this.lostT = far || this.walker.stillT > 1.6 ? this.lostT + dt : 0;
+    if (this.lostT > (d > 26 ? 0 : 0.8)) { this.catchUp(playerPos, playerYaw); return; }
+
+    this.walking = this.walking ? d > 1.9 : d > 2.6;      // no dithering on the threshold
+    if (this.walking) {
+      const speed = d > 8 ? 7.4 : d > 4.5 ? 5.8 : 3.6;
+      const to = this._to || (this._to = { x: 0, y: 0, z: 0 });
+      to.x = playerPos.x; to.y = feet; to.z = playerPos.z;
+      turnTo(this.group, this.walker.walk(to, speed, dt), dt * 8);
+      this.group.rotation.z = Math.sin(t * 7.5) * 0.03;
       this.gaitPhase = (this.gaitPhase || 0) + dt * (speed > 5 ? 9 : 5.2);
       this.gaitAmp = Math.min(speed > 5 ? 0.8 : 0.46, (this.gaitAmp ?? 0) + dt * 3);
       this.group.userData.gait?.(this.gaitPhase, this.gaitAmp);
     } else {
       this.group.rotation.z = 0;
+      this.walker.vx = this.walker.vz = 0;
       this.gaitAmp = Math.max(0, (this.gaitAmp ?? 0) - dt * 2.4);
       this.gaitPhase = (this.gaitPhase || 0) + dt * 2;
       this.group.userData.gait?.(this.gaitPhase, this.gaitAmp);
-      // face where the player faces when idle close by
-      const fx = playerPos.x - p.x, fz = playerPos.z - p.z;
-      if (Math.hypot(fx, fz) > 0.8) {
-        const targetYaw = Math.atan2(fx, fz);
-        let dy = targetYaw - this.group.rotation.y;
-        while (dy > Math.PI) dy -= Math.PI * 2;
-        while (dy < -Math.PI) dy += Math.PI * 2;
-        this.group.rotation.y += dy * Math.min(1, dt * 3);
-      }
-    }
-    this.resolveSolids(p);      // every frame, standing still included
-    // Ground snap. The ray used to start 1.7m above her, so once she slipped further
-    // than that below a floor — easy on the Flores ramp at 6.6 m/s — it began underneath
-    // the floor, found nothing, and she stayed under the world permanently.
-    const g = this.world.groundNear(p.x, p.z, p.y);
-    if (g !== null) {
-      const dy = g - p.y;
-      if (dy > 0.4) p.y = g;                                  // never leave her under it
-      else if (dy > -3) p.y += dy * Math.min(1, dt * 12);     // ease down small steps
-      else p.y += dy * Math.min(1, dt * 4);                   // a real drop, taken faster
+      if (d > 0.8) turnTo(this.group, Math.atan2(dx, dz), dt * 3);
+      // walked into: step out of the way
+      if (d < 0.7 && d > 1e-3) this.walker.shove(-(dx / d) * dt * 3, -(dz / d) * dt * 3);
+      else this.walker.shove(0, 0);        // and never come to rest inside anything
+      this.walker.settle(dt);
     }
   }
 }

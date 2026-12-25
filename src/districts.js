@@ -427,7 +427,7 @@ function buildSaoBento(world) {
   floor.position.set((X1 + X2) / 2, FY + 0.02, (Z1 + Z2) / 2);
   floor.receiveShadow = true;
   world.scene.add(floor);
-  world.walkables.push(floor);
+  world.walkable(floor);
 
   // interior dressing: benches, ticket booth, luggage, rubble
   for (const bz of [-142, -136, -124, -118]) {
@@ -566,6 +566,8 @@ function buildSe(world) {
       const bell = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 4), M.dark);
       bell.rotation.y = -Math.PI / 2; bell.position.set(80.7, 28 + 24, tz + oz); add(bell);
     }
+    // the wall between tower and front: left open it was a slot just wide enough to wedge in
+    world.box(8.4, 20, 1.6, M.graniteBig, 86.6, 28 + 9.98, tz < -60 ? -67.9 : -52.1, { occlude: true });
     crenellate(85.5, tz, 4.4, 4.4, 28 + 30);
     cupola(85.5, 28 + 30.5, tz);
   }
@@ -578,7 +580,7 @@ function buildSe(world) {
   for (const cz of [-62.4, -57.6]) {
     const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 6.2, 10), M.granite);
     col.position.set(WF - 1.4, 28 + 3.1, cz); col.castShadow = true; add(col);
-    world.solid(WF - 1.9, WF - 0.9, 28, 28 + 6.2, cz - 0.5, cz + 0.5);
+    world.physics.addCylinder(WF - 1.4, cz, 0.5, 28, 28 + 6.2);
     const cap = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.5, 1.3), M.granite);
     cap.position.set(WF - 1.4, 28 + 6.4, cz); add(cap);
   }
@@ -586,6 +588,11 @@ function buildSe(world) {
   entab.position.set(WF - 1.4, 28 + 6.9, -60); entab.castShadow = true; add(entab);
   const steps = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.6, 8), M.granite);
   steps.position.set(WF - 2.6, 28 + 0.3, -60); add(steps);
+  // two treads up to the portal, stood on rather than walked through
+  world.solid(WF - 4.2, WF - 1, 28, 28.6, -64, -56);
+  const tread = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 8.8), M.granite);
+  tread.position.set(WF - 4.45, 28.15, -60); tread.castShadow = true; tread.receiveShadow = true; add(tread);
+  world.solid(WF - 4.7, WF - 4.2, 28, 28.3, -64.4, -55.6);
 
   // pelourinho — the Manueline twisted column on the terrace
   const twist = new THREE.CylinderGeometry(0.26, 0.34, 5.4, 8, 6);
@@ -599,7 +606,7 @@ function buildSe(world) {
   twist.computeVertexNormals();
   const pel = new THREE.Mesh(twist, M.granite);
   pel.position.set(66, 28 + 2.7, -44); pel.castShadow = true; add(pel);
-  world.solid(65.5, 66.5, 28, 33.5, -44.5, -43.5);
+  world.physics.addCylinder(66, -44, 0.36, 28, 33.5);
   const pelCap = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.9, 8), M.granite);
   pelCap.position.set(66, 28 + 5.9, -44); add(pelCap);
 
@@ -612,7 +619,7 @@ function buildSe(world) {
   // Corvo cover positions — beside the barricades, wreck, rubble, pillar and steps
   world.coverPoints = [
     [60, -63], [63, -57], [74, -33], [71, -39], [62, -71], [65, -77],
-    [92, -37], [89, -31], [66, -47], [82, -66], [78, -78], [58, -50],
+    [92, -37], [89, -31], [66, -47], [79.4, -66], [78, -78], [58, -50],
   ].map(([x, z]) => ({ pos: new THREE.Vector3(x, 28, z), taken: false }));
   // campfire (lit — the Corvos were just here)
   const fire = new THREE.PointLight(0xff8038, 16, 14, 1.8);
@@ -1051,7 +1058,8 @@ function dressStreets(world) {
   world.puddles(-18, 30, -17, 9, 0, 10);
   world.debrisScatter(-18, 30, -17, 9, 0, 20);
   // Largo de São Domingos
-  world.kerb(-28, 38, -57.4, 12, 'x');
+  world.kerb(-28, 5.8, -57.4, 12, 'x');      // broken where Rua de São João comes up
+  world.kerb(16.2, 38, -57.4, 12, 'x');
   world.puddles(-28, 38, -88, -58, 12, 16);
   world.debrisScatter(-28, 38, -88, -58, 12, 30);
   // Praça de Almeida Garrett

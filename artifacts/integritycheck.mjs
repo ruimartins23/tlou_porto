@@ -123,10 +123,10 @@ const reveal = await p.evaluate(async () => {
   const frames = async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r)); };
   g.enemies.forEach((e) => e.setActive(false));
   // open quay, clear line of sight, well beyond the close-range valve
-  g.player.teleport(-40, 0, 14, -Math.PI / 2);   // forward is (-sin yaw, -cos yaw): this faces +x
+  g.player.teleport(-34, 0, 17, -Math.PI / 2);   // forward is (-sin yaw, -cos yaw): this faces +x
   await frames(6);
   const e = g.enemies.find((x) => !x.dead);
-  e.group.position.set(-20, 0, 14);           // 20m dead ahead
+  e.group.position.set(-14, 0, 17);           // 20m dead ahead
   await frames(2);
   const seen = g.seenByPlayer(e.group.position);
   g.armEnemy(e);

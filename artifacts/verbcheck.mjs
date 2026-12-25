@@ -18,15 +18,33 @@ const r = await p.evaluate(async () => {
   const out = {};
   const base = new T.Vector3(2, 12, -74);
 
+  // real ground with a real height difference 1.6m apart, off the walkable map
+  const nav = g.world.nav;
+  const pair = (dy) => {
+    let best = null;
+    for (let n = 0; n < nav.count; n += 3) {
+      const x = nav.x0 + (nav.ix[n] + 0.5) * nav.cell, z = nav.z0 + (nav.iz[n] + 0.5) * nav.cell, y = nav.y[n];
+      for (const [ox, oz] of [[0, -1.5], [0, 1.5], [1.5, 0], [-1.5, 0]]) {
+        const m = nav.near(x + ox, y + dy, z + oz, 0, 0.3);
+        if (m < 0) continue;
+        const err = Math.abs(nav.y[m] - y - dy);
+        if (!best || err < best.err) best = { err, x, y, z, ex: x + ox, ey: nav.y[m], ez: z + oz };
+      }
+      if (best && best.err < 0.04) break;
+    }
+    return best;
+  };
+
   // put a docile enemy at a chosen offset in front of the player and ask the game whether
   // the stealth affordances are offered
   const stealthAt = async (dy) => {
     g.enemies.forEach((e) => e.setActive(false));
     const e = g.enemies.find((x) => !x.dead && x.type === 'errante');
     e.setActive(true); e.suspicion = 0; e.state = 'patrol'; e.stunT = 0;
-    e.group.position.set(base.x, base.y + dy, base.z - 1.6);
-    e.group.rotation.y = Math.PI;                    // facing away from us
-    g.player.teleport(base.x, base.y, base.z, 0);
+    const s = pair(dy);
+    e.group.position.set(s.ex, s.ey, s.ez);
+    e.group.rotation.y = Math.atan2(s.ex - s.x, s.ez - s.z);      // facing away from us
+    g.player.teleport(s.x, s.y, s.z, 0);
     g.player.shivs = 2;
     await frame(); await frame();
     return { takedown: e.takedownReady(g.player.position),
@@ -38,6 +56,9 @@ const r = await p.evaluate(async () => {
   out.takedownStep8 = await stealthAt(0.8);     // enemy up a full step
   out.takedownDown8 = await stealthAt(-0.8);
 
+  // nobody left standing behind the player for the rest of this
+  g.enemies.forEach((e) => e.setActive(false));
+
   // throwables
   g.player.teleport(base.x, base.y, base.z, 0);
   g.player.bricks = 3; g.player.molotovs = 2;
@@ -48,7 +69,7 @@ const r = await p.evaluate(async () => {
     inFlight: (g.player.bricksInFlight || g.player.thrown || []).length ?? null };
   const mol0 = g.player.molotovs;
   const threwMol = g.player.throwMolotov(g.scene);
-  await wait(300);
+  await wait(1500);                                 // it has to land first
   out.molotov = { returned: threwMol, spent: mol0 - g.player.molotovs, fires: g.player.fires.length };
 
   // heal

@@ -21,12 +21,17 @@ const r = await p.evaluate(async () => {
     g.enemies.forEach((e) => e.setActive(false));
   }, 100);
 
+  const log = [];
+  const note = (where) => log.push({ where, stage: g.story.stage,
+    notebook: !!g.story.hasNotebook, ended: window.__THREE_GAME_DIAGNOSTICS__.state.ended });
+  let seen = g.story.stage;
   const settle = async (ms) => {
     const t0 = performance.now();
     while (performance.now() - t0 < ms) {
       await frame();
       if (g.ui.dialogueActive) g.ui.endDialogue();
       g.player.frozen = false;
+      if (g.story.stage !== seen) { seen = g.story.stage; note('stage change'); }
     }
   };
   const takeAvailable = async () => {
@@ -49,10 +54,8 @@ const r = await p.evaluate(async () => {
     return took;
   };
 
-  const log = [];
+
   const diag = [];
-  const note = (where) => log.push({ where, stage: g.story.stage,
-    notebook: !!g.story.hasNotebook, ended: window.__THREE_GAME_DIAGNOSTICS__.state.ended });
 
   // the prologue: talk to Rui, then take what he left
   g.player.teleport(-55.5, 0, 7.0, Math.PI);

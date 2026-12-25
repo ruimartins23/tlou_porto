@@ -1,0 +1,39 @@
+// Every check at once, a few at a time. `node artifacts/runall.mjs [names...]`
+// Prints one line per check, and the tail of the output for anything that failed.
+import { spawn } from 'node:child_process';
+import os from 'node:os';
+
+const ALL = {
+  engine: 'enginecheck', play: 'playtest', progression: 'progression', verbs: 'verbcheck',
+  save: 'savecheck', follower: 'followercheck', chase: 'chasecheck', stuck: 'stuckcheck',
+  fall: 'falltest', audio: 'audiocheck', input: 'inputcheck', mech: 'mechcheck',
+  integrity: 'integritycheck', raised: 'floatcheck2', kill: 'killcheck',
+  zfight: 'zfightscan', walk: 'playthrough', story: 'playstory',
+};
+// these are about the browser itself, so they keep the real clock
+const REAL = new Set(['audio', 'input', 'engine', 'zfight']);
+const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(ALL);
+const LANES = Math.max(2, Math.min(5, Math.floor(os.cpus().length / 3)));
+const queue = [...names], failed = [];
+const t0 = Date.now();
+
+function run(name) {
+  return new Promise((done) => {
+    const t = Date.now(), c = spawn(process.execPath, [...(REAL.has(name) ? [] : ['--import', './artifacts/simclock.mjs']), `artifacts/${ALL[name]}.mjs`]);
+    let out = '';
+    c.stdout.on('data', (d) => { out += d; });
+    c.stderr.on('data', (d) => { out += d; });
+    const kill = setTimeout(() => { out += '\n[timed out after 150s]'; c.kill(); }, 150000);
+    c.on('close', (code) => {
+      clearTimeout(kill);
+      const last = out.trim().split('\n').slice(-1)[0] || '';
+      console.log(`${code === 0 ? 'ok  ' : 'FAIL'} ${name.padEnd(12)} ${((Date.now() - t) / 1000).toFixed(0).padStart(4)}s  ${last.slice(0, 130)}`);
+      if (code !== 0) failed.push([name, out]);
+      done();
+    });
+  });
+}
+await Promise.all(Array.from({ length: LANES }, async () => { while (queue.length) await run(queue.shift()); }));
+for (const [n, out] of failed) console.log(`\n---- ${n}\n${out.trim().split('\n').slice(-22).join('\n')}`);
+console.log(`\n${names.length - failed.length}/${names.length} green in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+process.exit(failed.length ? 1 : 0);
