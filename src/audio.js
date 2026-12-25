@@ -302,6 +302,13 @@ export class GameAudio {
         for (let i = 0; i < 5; i++) this.noiseBurst(0.05 + Math.random() * 0.05, 0.05 + Math.random() * 0.04, 2600 + Math.random() * 2600, i * 0.055 + Math.random() * 0.03, 'bandpass');
         this.noiseBurst(0.2, 0.035, 900, 0.2);
         break;
+      case 'plop':
+        // something small and wooden, let down gently into a river
+        this.noiseBurst(0.09, 0.05, 1500, 0, 'bandpass');
+        this.blip(260, 0.12, 0.06, 'sine', 0.01, 620);
+        this.blip(330, 0.09, 0.03, 'sine', 0.16, 700);
+        this.noiseBurst(0.5, 0.018, 700, 0.1);
+        break;
       case 'pickup':
         this.blip(620, 0.16, 0.05);
         this.blip(930, 0.2, 0.04, 'sine', 0.08);

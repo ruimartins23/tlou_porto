@@ -347,6 +347,38 @@ export const HILL = [
   I('I met a man with a horse.', 'Conheci um homem com um cavalo.'),
   B('...Okay. Okay. Let\'s go and meet your doctors.', '...Está bem. Está bem. Vamos lá conhecer os teus médicos.'),
 ];
+// ------------------------------------------------------------ the pencil marks, and the boat
+export const MARKS = [
+  I('Eight of them. One a year.', 'Oito. Uma por ano.'),
+  B('Every first rain after the summer. He said the rain was the only calendar nobody could burn.', 'Na primeira chuva a seguir ao verão. Dizia que a chuva era o único calendário que ninguém podia queimar.'),
+  I('There\'s a line up here with nothing written next to it.', 'Há aqui um risco em cima, sem nada escrito ao lado.'),
+  B('That\'s next year\'s. He was guessing.', 'Esse é o do ano que vem. Estava a adivinhar.'),
+];
+export const BOAT = [
+  B('He makes me one every winter. ...Made.', 'Faz-me um todos os invernos. ...Fazia.'),
+  I('This one has no sail.', 'Este não tem vela.'),
+  B('He didn\'t get to the sail. You\'re supposed to put them in the river. I never did. I told him they weren\'t ready.', 'Não chegou à vela. A ideia é deitá-los ao rio. Nunca deitei nenhum. Dizia-lhe que não estavam prontos.'),
+  I('Then bring the one that\'s least ready.', 'Então traz o menos pronto de todos.'),
+];
+export const TO_RIVER = [
+  B('Inês. The river\'s down there. I can smell it.', 'Inês. O rio é lá em baixo. Já lhe sinto o cheiro.'),
+  I('The caves are straight on. Ten minutes.', 'As caves são sempre em frente. Dez minutos.'),
+  B('I\'ve still got the boat.', 'Ainda tenho o barco.'),
+  I('...Down to the water, then. Then the caves.', '...Até à água, então. E depois as caves.'),
+];
+export const LAUNCH = [
+  B('I made it a sail. It\'s one of your bandages. And there\'s a candle end in it, so it can be seen.', 'Fiz-lhe uma vela. É uma das tuas ligaduras. E pus-lhe um coto de velinha, para se ver.'),
+  I('Best use any of them ever had.', 'Nunca nenhuma teve melhor uso.'),
+  B('Do you think it\'s ready?', 'Achas que está pronto?'),
+  I('No. Put it in anyway.', 'Não. Deita-o na mesma.'),
+];
+export const SAILED = [
+  B('...It floats. Dad. It floats.', '...Flutua. Pai. Flutua.'),
+  I('It\'s going to the sea.', 'Vai para o mar.'),
+  B('Nobody gets to the sea. There are nets. And men with guns.', 'Ninguém chega ao mar. Há redes. E homens com armas.'),
+  I('It\'s as long as my forearm, Bia. Let them try.', 'É do tamanho do meu braço, Bia. Eles que tentem.'),
+];
+export const RIVER_STEP = tx('Take Beatriz and her boat down to the river', 'Leva a Beatriz e o barco dela até ao rio');
 export const WOUNDED = [
   V('Wait— wait. I have nothing. Falcão took all of it. Please, don\'t.', 'Espera— espera. Não tenho nada. O Falcão levou tudo. Por favor, não.'),
   B('(quiet) He\'s younger than you said they\'d be.', '(baixinho) É mais novo do que disseste que eram.'),

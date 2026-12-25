@@ -34,8 +34,8 @@ export async function rehearse(engine, { extra = [], water = null, batch = 48, l
   // looking down the river, so that its mirror takes part
   const eye = engine.camera, was = [eye.position.clone(), eye.quaternion.clone()], cull = water?.frustumCulled;
   if (water) { eye.position.set(water.position.x, water.position.y + 9, water.position.z); eye.quaternion.set(0, 0, 0, 1); water.frustumCulled = false; }
-  // WebGL makes each shader while everything waits, ten times as slowly: do what fits
-  const old = !engine.renderer.backend.isWebGPUBackend, began = performance.now(); if (old) { batch = 8; limit = 9000; }
+  // a WebGL that cannot make shaders on the side makes each while everything waits: do what fits
+  const back = engine.renderer.backend, old = !back.isWebGPUBackend && !back.parallel, began = performance.now(); if (old) { batch = 8; limit = 9000; }
   for (let i = 0, n; i < cast.length; i += n) {
     if (i < kinds && performance.now() - began > limit) i = kinds;
     n = i < kinds ? Math.min(batch, kinds - i) : 700;

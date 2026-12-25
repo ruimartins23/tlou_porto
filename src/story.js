@@ -7,9 +7,11 @@ import { L as tx, tr } from './lang.js';
 import * as S from './script.js';
 import { NOTES } from './notes.js';
 import { PLACES, place, onDeck, DECK, DECK_YAW } from './city/places.js';
-import { prop, partSize } from './engine/props.js';
+import { prop, partSize, flame } from './engine/props.js';
 import { Guide } from './guide.js';
 import { rules } from './settings.js';
+import { toyBoat } from './city/rooms.js';
+import { RIVER } from './city/land.js';
 
 // what is lying about: [kind, how many, first chapter it matters, where]
 const st = (x, z, y = 22) => ({ site: 'station', at: [x, y, z] }), mk = (x, z, y = 22) => ({ site: 'market', at: [x, y, z] }), se = (x, z) => ({ site: 'se', at: [x, 28, z] }), cv = (x, z) => ({ site: 'caves', at: [x, 0, z] }), dk = (z, x) => ({ xz: onDeck(z, x), y: DECK });
@@ -60,7 +62,9 @@ export class Story {
     this.makeProp('notebook', at('crateTop'), this.scan('binder_notebook', 1.1)); take('notebook', tx('Take the notebook', 'Pegar no caderno'), () => { this.hasNotebook = true; ui.addJournal(tx("Mariana's notebook", 'O caderno da Mariana'), tx('Beatriz\'s mother filled every page: blood counts, spore cultures, lists of names, one word underlined three times — "imune". The Corvos burned her hospital for this. Now it goes to Gaia.', 'A mãe da Beatriz encheu todas as páginas: análises, culturas de esporos, listas de nomes, uma palavra sublinhada três vezes — "imune". Os Corvos queimaram-lhe o hospital por isto. Agora vai para Gaia.')); this.checkPrologueDone(); }, () => this.stage === 0);
     this.makeProp('plank', at({ site: 'shelter', at: [-52.5, 0.62, 10.5] }), new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, 1.1), world.mats.wood)); take('plank', tx('Take the nailed plank', 'Pegar na tábua com pregos'), () => { weapons.give('plank'); ui.toast(tx('A plank with old nails. [1] to hold it, click to swing. It is not much — swing like it is.', 'Uma tábua com pregos velhos. [1] para a empunhar, clique para bater. Não é grande coisa — mas bate como se fosse.')); this.checkPrologueDone(); }, () => this.stage === 0);
     this.makeProp('revolver', at({ site: 'shelter', at: [-49.5, 0.72, 10.4] }), this.revolverMesh()); take('revolver', tx("Take Rui's revolver", 'Pegar no revólver do Rui'), () => { weapons.give('revolver', 6); ui.addJournal(tx("Rui's revolver", 'O revólver do Rui'), tx('An old service revolver and a half-box of rounds. "Six shots and a bad temper," Rui used to say. Loud enough to bring the whole street — save it for when the plank is not enough.', 'Um velho revólver de serviço e meia caixa de munições. "Seis tiros e mau feitio", dizia o Rui. Barulhento o suficiente para trazer a rua inteira — guarda-o para quando a tábua não chegar.')); ui.toast(tx('Revolver +6 rounds. [2] to draw, [R] to reload. A gunshot wakes every infected in earshot.', 'Revólver +6 munições. [2] para sacar, [R] para recarregar. Um tiro acorda todos os infetados por perto.')); }, () => this.stage >= 0);
-    this.makeProp('shelfBandage', at({ site: 'shelter', at: [-47.5, 1.5, 6] }), this.scan('medical_box', 0.7)); take('shelfBandage', FIND.bandage[0], () => { this.give('bandage', 1); }, () => this.stage >= 0);
+    this.makeProp('shelfBandage', at({ site: 'shelter', at: [-47.6, 1.185, 6] }), this.scan('medical_box', 0.7)); take('shelfBandage', FIND.bandage[0], () => { this.give('bandage', 1); }, () => this.stage >= 0);
+    use('marks', { site: 'shelter', at: [-47.2, 0, 10.75] }, 1.35, tx('Look at the marks on the wall', 'Ver os riscos na parede'), () => (this.stage === 0 || this.stage === 1) && !this.flags.marks, () => { this.flags.marks = true; this.say(S.MARKS, { onEnd: () => ui.addJournal(tx('Eight marks and a guess', 'Oito riscos e um palpite'), tx('Rui measured Beatriz against the cellar wall every year, at the first rain. The ninth line is higher than she is. It has nothing written beside it.', 'O Rui media a Beatriz na parede da cave todos os anos, à primeira chuva. O nono risco está mais alto do que ela. Não tem nada escrito ao lado.')) }); });
+    this.makeProp('boat', at({ site: 'shelter', at: [-46.62, 1.256, 8.72] }), toyBoat(world, false)); this.props.boat.mesh.scale.setScalar(1.25); this.props.boat.mesh.rotation.y = world.sites.shelter.yaw + 1.75; take('boat', tx('Take the boat without a sail', 'Pegar no barco sem vela'), () => { this.s.boat = true; this.say(S.BOAT, { onEnd: () => ui.addJournal(tx('A boat without a sail', 'Um barco sem vela'), tx('A rabelo as long as a forearm, the last of eight and the biggest. Rui carved one every winter. They are meant for the river, and not one has ever been in it. Beatriz is carrying it wrapped in her spare socks.', 'Um rabelo do tamanho de um antebraço, o último de oito e o maior. O Rui talhava um todos os invernos. São para o rio, e nenhum lá entrou. A Beatriz leva-o embrulhado nas meias de reserva.')) }); }, () => this.stage === 0 || this.stage === 1);
     // --- the rest of the city
     FINDS.forEach(([kind, n, ch, p], i) => { const id = `f${i}_${kind}`; this.makeProp(id, at(p, 0.02), this.findMesh(kind)); take(id, FIND[kind][0], () => this.give(kind, n, i === 0), () => this.stage >= ch); });
     this.makeProp('rings', at([25, -410], 0.02), this.ringsMesh()); take('rings', tx('Take the rings', 'Pegar nos anéis'), () => { this.s.rings = true; ui.addJournal(tx('Two gold rings', 'Dois anéis de ouro'), tx('From an open safe on Rua das Flores. The note asked only that somebody take them. They weigh nothing. They are the heaviest thing in the bag.', 'De um cofre aberto na Rua das Flores. O recado só pedia que alguém ficasse com eles. Não pesam nada. São a coisa mais pesada do saco.')); }, () => this.stage >= 3);
@@ -71,6 +75,7 @@ export class Story {
     use('amparo', 'amparo', 3, tx('Speak to Dona Amparo', 'Falar com a Dona Amparo'), () => this.stage === 6 && !this.s.crank, () => this.barter());
     use('crank', 'tower', 2.8, tx('Turn the handle', 'Dar à manivela'), () => this.stage === 7 && this.flags.towerFoot && this.turning <= 0 && this.s.wound < TURNS, () => this.wind());
     use('bench', 'morro', 3.2, tx('Sit down with Beatriz', 'Sentar-te com a Beatriz'), () => this.stage === 10, () => this.hill());
+    use('launch', [-30, 308.4], 3.2, tx('Let Beatriz put the boat in the river', 'Deixar a Beatriz pôr o barco no rio'), () => this.stage === 11 && this.s.boat && !this.s.sailed, () => this.launch());
     use('amelia', 'amelia', 3, tx('Speak to Dr. Amélia', 'Falar com a Dra. Amélia'), () => this.stage === 12, () => this.finale());
     this.sets();
 
@@ -79,6 +84,7 @@ export class Story {
     use('wounded', 'wounded', 2.6, tx('The wounded Corvo', 'O Corvo ferido'), () => this.stage === 8 && this.flags.woundedReveal && this.mercy === null && this.wounded.visible, () => this.woundedChoice());
 
     this.triggers = S.BEATS.map((b) => { const [lo, hi] = Array.isArray(b.ch) ? b.ch : [b.ch, b.ch]; return { id: b.id, pos: at(b.at), radius: b.r, when: () => this.stage >= lo && this.stage <= hi && !this.flags[b.id], action: () => this.play(b) }; });
+    this.triggers.push({ id: 'toRiver', pos: at([61, 470]), radius: 13, when: () => this.stage === 11 && this.s.boat && !this.s.sailed && !this.flags.toRiver, action: () => { this.flags.toRiver = true; this.say(S.TO_RIVER, { onEnd: () => this.step(S.RIVER_STEP, this.at([-30, 308.4])) }); } });
     this.triggers.push({ id: 'shut', pos: at('deckSouth'), radius: 6, when: () => this.stage === 9 && this.s.falcao && !this.flags.shut, action: () => { this.flags.shut = true; this.shutGate(); } });
   }
 
@@ -271,6 +277,16 @@ export class Story {
   // ---- São Bento
   radio() { this.audio.play('radio'); this.say(S.RADIO, { onEnd: () => { this.ui.addJournal(tx('The radio', 'O rádio'), tx('The low deck is in the river. The top deck is full of the dead, but they go to the bells of the Clérigos whenever they ring. Somebody stopped the bells. The crank is with a flower seller at the Bolhão: Amparo.', 'O tabuleiro de baixo está no rio. O de cima está cheio de mortos, mas vão aos sinos dos Clérigos sempre que tocam. Alguém os calou. A manivela está com uma vendedora de flores no Bolhão: a Amparo.')); this.setStage(5); this.setCheckpoint(this.at('stationHall'), 1.4, 5); } }); }
   // ---- Aliados
+  // down the quay wall on a string, round once, and away with the current
+  launch() {
+    this.say(S.LAUNCH, { onEnd: () => {
+      this.s.sailed = true; const b = toyBoat(this.world, true), q = this.at([-30, 304.6]), top = this.at([-30, 308.4]).y + 0.1; b.scale.setScalar(1.75); this.scene.add(b); const lit = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.world.glowTex, color: 0xffb060, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, opacity: 0 })), pool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.world.glowTex, color: 0xffa65a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 })), wick = flame(0.022, 0.05, 5); wick.position.set(-0.03, 0.03, 0); lit.position.set(-0.03, 0.055, 0); b.add(wick, lit); this.scene.add(pool); let t = 0, wet = false;
+      const drift = { update: (_, dt) => { t += dt; const fall = Math.min(1, t / 3.4), w = Math.max(0, t - 3.4), go = w * w / (w + 5) * 0.55; b.position.set(q.x - go, top + (RIVER + 0.01 - top) * fall + (w > 0 ? Math.sin(t * 1.9) * 0.014 : 0), q.z - 5.6 * (1 - Math.exp(-w / 3.2)) - go * 0.12); { const on = Math.min(1, w / 1.5), f = 1 + Math.sin(t * 11) * 0.06 + Math.sin(t * 17.3) * 0.04; lit.material.opacity = 0.5 * on * f; lit.scale.setScalar(0.2 + Math.min(0.5, w * 0.012)); pool.material.opacity = 0.3 * on * f; pool.position.set(b.position.x, RIVER + 0.045, b.position.z); pool.scale.set(2.3, 1, 3.1); } b.rotation.set(Math.sin(t * 1.7) * 0.05, 0.4 + Math.PI + Math.min(1, w / 6) * 5.9, Math.sin(t * 1.3 + 1) * 0.045);
+        if (!wet && w > 0) { wet = true; this.audio.play('plop', b.position); this.queue.push({ t: 2.6, fn: () => this.say(S.SAILED, { onEnd: () => { this.step(S.OBJECTIVES[11], this.at('cavesDoor')); this.setCheckpoint(this.at([-30, 310]), 3.1, 11); } }) }); }
+        if (t > 150) { this.scene.remove(b, pool); this.world.animated.splice(this.world.animated.indexOf(drift), 1); } } };
+      this.world.animated.push(drift);
+    } });
+  }
   desk() { this.s.letter = true; this.say(S.DESK, { onEnd: () => { this.ui.addJournal(tx('A letter in a drawer', 'Uma carta numa gaveta'), tx('Mariana\'s last letter to Beatriz, in the one drawer that didn\'t burn. "It is yours to give or to keep. Not even for all of Porto." Beatriz has it folded inside her jacket. She has checked twice that it is still there.', 'A última carta da Mariana para a Beatriz, na única gaveta que não ardeu. "É teu, para dar ou para guardar. Nem pelo Porto inteiro." A Beatriz tem-na dobrada dentro do casaco. Já viu duas vezes se ainda lá está.')); this.s.leg = 3; this.goal = this.route[3]; } }); }
   // ---- the Bolhão
   barter() {
@@ -340,6 +356,11 @@ export class Story {
         'Ninguém encontrou um corpo no tabuleiro de cima. Mas aos domingos, às dez, quando o vento vem do norte, ouve-se um sino nas caves — um só, o pequenino, tocado por alguém que não precisa de saltar.'))
       : tr(tx('Page twelve is still in the notebook. Amélia reads the seven names aloud before every trial, all of them, slowly. The first time she got to Tiago, Beatriz made her stop and say it again.',
         'A página doze continua no caderno. A Amélia lê os sete nomes em voz alta antes de cada ensaio, todos, devagar. Da primeira vez que chegou ao Tiago, a Beatriz mandou-a parar e dizer outra vez.'));
+    const boatLine = this.s.sailed
+      ? tr(tx('In April a fisherman at Afurada found a wooden rabelo in his net, as long as his forearm, with a bandage for a sail and a candle burnt down to nothing. He looked at it for some time. Then he leaned out and put it back in the water, on the other side of the net.',
+        'Em abril, um pescador da Afurada encontrou na rede um rabelo de madeira, do tamanho do antebraço, com uma ligadura a fazer de vela e uma vela de cera gasta até ao fim. Ficou a olhar para ele um bocado. Depois debruçou-se e voltou a pô-lo na água, do outro lado da rede.'))
+      : this.s.boat
+        ? tr(tx('The boat without a sail stands on the windowsill, facing the river. Beatriz says it isn\'t ready.', 'O barco sem vela está no parapeito da janela, virado para o rio. A Beatriz diz que ainda não está pronto.')) : '';
     const amparoLine = this.s.amparo === 'promise'
       ? tr(tx('In March a packet of seeds went north in the lining of a coat. By June there were white carnations on the gallery of the Bolhão, and a cockerel who bit anyone that came too near them.',
         'Em março seguiu para norte um pacote de sementes no forro de um casaco. Em junho havia cravos brancos na galeria do Bolhão, e um galo que bicava quem se chegasse perto.'))
@@ -379,7 +400,7 @@ export class Story {
     };
     // stitch the moral/lore reflections into the chosen ending
     const chosen = endings[this.endingChoice].slice();
-    chosen.splice(chosen.length - 1, 0, [mercyLine, pageLine, amparoLine, loreLine].filter(Boolean).join('<br><br>'));
+    chosen.splice(chosen.length - 1, 0, [mercyLine, pageLine, amparoLine, boatLine, loreLine].filter(Boolean).join('<br><br>'));
     setTimeout(() => {
       if (this.onGameEnd) this.onGameEnd(chosen.filter(Boolean).join('<br><br>'));
     }, 1700);

@@ -96,6 +96,8 @@ export const UI_TEXT = {
   setClose: L('Close', 'Fechar'),
   continueRun: L('Continue', 'Continuar'),
   loadingBuild: L('building Porto…', 'a construir o Porto…'),
+  loadingFirst: L('Getting the city ready for your graphics card. Only the first visit takes this long.',
+    'A preparar a cidade para a tua placa gráfica. Só a primeira visita demora tanto.'),
   saved: L('Progress saved', 'Progresso guardado'),
   craftEmpty: L('You have nothing to build with. Search the ruins for parts.', 'Não tens nada para construir. Vasculha as ruínas por peças.'),
   comp_rag: L('Rag', 'Pano'),

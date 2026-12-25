@@ -11,7 +11,7 @@ import { clerigos, camara, beyond } from './city/landmarks.js';
 import { RIVER as WATER_Y } from './city/land.js';
 import { dress } from './city/dress.js';
 import { saoBento, se as seFront, pillory } from './city/monuments.js';
-import { lodge, clinic, railing, marketGate, stall, marketLife } from './city/rooms.js';
+import { lodge, clinic, railing, marketGate, stall, marketLife, cellar } from './city/rooms.js';
 import { buildHall } from './station.js';
 import { prop, flame } from './engine/props.js';
 import { surface } from './engine/materials.js';
@@ -44,9 +44,7 @@ function buildShelter(world) {
   ruinHouse(world, (sx1 + sx2) / 2, sx2 - sx1, 2, 1, { z: 12.4, faceDir: 1, depth: 8.2, groundY: 3.9 });
   // furnishings
   world.box(2.0, 0.35, 1.1, M.woodDark, -55.5, 0.18, 6.2);       // mattress base
-  const mattress = world.box(1.9, 0.22, 1.0, new THREE.MeshStandardMaterial({ color: 0x6a6152, roughness: 1 }), -55.5, 0.46, 6.2, { solid: false });
-  mattress.castShadow = false;
-  world.box(1.2, 1.4, 0.5, M.wood, -47.5, 0.7, 6);               // shelf
+  world.solid(-48.1, -46.9, 0, 1.4, 5.75, 6.25);                 // the shelf
   world.crate(0.9, 0.9, 0.9, -50, 0.45, 5.2);              // crate
   world.box(0.9, 0.5, 1.4, M.wood, -52.5, 0.25, 10.5);           // bench
   // ---- the oil lamp: an actual hurricane lantern hung from the ceiling beam, so the
@@ -78,6 +76,7 @@ function buildShelter(world) {
   lit.position.set(LX, LY - 0.03, LZ);
   world.scene.add(lit);
 
+  cellar(world);
   world.locations.shelter = new THREE.Vector3(-52, 0, 8);
 }
 

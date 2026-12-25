@@ -75,7 +75,7 @@ export class Engine {
     // Only what is drawn once, or over the whole screen, has to be there on time: the light
     // of the sky is, and a city without it is black.
     const back = this.renderer.backend, make = back.createRenderPipeline.bind(back); this.making = new Set(); this.made = 0;
-    if (back.isWebGPUBackend) back.createRenderPipeline = (o, wait) => {
+    if (back.isWebGPUBackend || back.parallel) back.createRenderPipeline = (o, wait) => {
       if (wait || o.scene !== this.scene) return make(o, wait);
       const mine = []; make(o, mine); for (const p of mine) { this.making.add(p); p.then(() => { this.making.delete(p); this.made++; }); }
     };
