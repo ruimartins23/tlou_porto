@@ -548,6 +548,12 @@ whenever anybody spoke:
 - Conversations took the controls away and froze the enemies. They no longer do, and every beat of the story
   survives being walked out of, fought through or died in: `talkcheck`.
 
+**What opening it in the player's own browser found.** At 2556 by 1406, on a 144 Hz screen, a paused game was
+drawing 92 frames a second, and had been for half an hour in a tab nobody was looking at. Beside it a second
+copy of the game sat on its loading screen for minutes: the browser never got round to telling it that its
+shaders were done. A paused game, or a title screen left in the background, now draws a few frames a second;
+the loading screen keeps asking, and stops waiting after 15 seconds without news.
+
 **A picture test that nearly lied.** `--update-snapshots` keeps the old picture when the difference happens to
 fall under the limit, so a change of 1.09% against a limit of 1% was "updated" without being written and
 failed on the next run. Use `--update-snapshots=all`.

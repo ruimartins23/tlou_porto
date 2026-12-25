@@ -255,7 +255,17 @@ export class Engine {
   nextFrame() { this.renderer._nodes.nodeFrame.update(); }
 
   // Every shader asked for so far is ready.
-  async ready(tell = () => {}) { const total = this.making.size, from = this.made; while (this.making.size) { await Promise.race([...this.making]); tell((this.made - from) / total); } }
+  // Every shader asked for has been made. The browser only passes on "this one is done" when it
+  // hears from the page, and with a second tab drawing all the time it can forget for minutes:
+  // so the queue is knocked on while we wait, and nobody waits for ever. What is still missing
+  // when patience runs out appears in the picture as it arrives.
+  async ready(tell = () => {}, patience = 15000) {
+    const total = this.making.size, from = this.made, q = this.renderer.backend.device?.queue; let heard = performance.now(), n = -1;
+    while (this.making.size && performance.now() - heard < patience) {
+      q?.submit([]); await Promise.race([...this.making, new Promise((ok) => setTimeout(ok, 40))]);
+      if (this.made !== n) { n = this.made; heard = performance.now(); tell((n - from) / total); }
+    }
+  }
 
   // Nothing left on the graphics queue. For honest timings.
   idle() {

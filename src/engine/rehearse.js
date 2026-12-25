@@ -54,7 +54,7 @@ export async function rehearse(engine, { extra = [], water = null, batch = 48, l
   // they are all being made at once now, on every core there is
   await engine.ready((k) => progress(0.3 + k * 0.7));
   engine.shadows.reset(); engine.nextFrame(); engine.render();
-  await engine.idle();
+  await Promise.race([engine.idle(), new Promise((ok) => setTimeout(ok, 4000))]);
   strike(engine);
   return cast.length;
 }

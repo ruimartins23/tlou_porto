@@ -923,8 +923,14 @@ function tick(dt) {
   }
 }
 
+// Nothing moves while the game is paused, so nothing needs drawing: once the still picture has
+// gathered itself, a few frames a second are enough to notice a window that was resized. The
+// same goes for a title screen nobody is looking at: left open in another tab, it kept the
+// graphics card so busy that nothing else in the browser could get hold of it.
+let still = 0; addEventListener('resize', () => { still = 0; });
 function frame() {
   requestAnimationFrame(frame);
+  const away = !document.hasFocus(); still = !testMode && !frozen && ((paused && (!settingsOpen || away)) || (!started && away)) ? still + 1 : 0; if (still > 120 && still % 24) return;
   const cpu0 = performance.now();
   // one frame = several renderer.render calls (shadow map, scene, post quads). Let the
   // counters accumulate across all of them and reset once, so the diagnostics report
