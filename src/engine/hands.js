@@ -51,6 +51,12 @@ export class Hand {
     list.forEach((o, i) => { const b = bones[first + i], p = b.parent >= 0 ? bones[b.parent].at : [0, 0, 0]; o.position.set(b.at[0] - p[0], b.at[1] - p[1], b.at[2] - p[2]); if (b.parent >= 0) list[b.parent - first].add(o); });
     const mesh = new THREE.SkinnedMesh(g, material());
     mesh.add(list[0]); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(list)); mesh.frustumCulled = false;
+    // The scan stops short of the elbow. The rest of the sleeve, for when a swing brings it round.
+    { const A = at.fore.clone().sub(at.hand).normalize(), v = new THREE.Vector3(), t = (i) => v.fromArray(pos, i * 3).sub(at.hand).dot(A); let end = 0; for (const i of keep) end = Math.max(end, t(i));
+      const rim = [...new Set(keep)].filter((i) => t(i) > end - 0.025), mid = new THREE.Vector3(); for (const i of rim) mid.add(v.fromArray(pos, i * 3)); mid.divideScalar(rim.length); let r = 0; for (const i of rim) r += v.fromArray(pos, i * 3).sub(mid).cross(A).length() / rim.length;
+      const tube = new THREE.CylinderGeometry(r * 1.25, r * 0.98, 0.42, 26, 8, true), P = tube.attributes.position; for (let i = 0; i < P.count; i++) { const k = 1 + 0.035 * Math.sin(P.getY(i) * 70 + P.getX(i) * 30) + 0.02 * Math.sin(P.getZ(i) * 90 + P.getY(i) * 31); P.setX(i, P.getX(i) * k); P.setZ(i, P.getZ(i) * k); } tube.computeVertexNormals();
+      const edge = rim[0], U = tube.attributes.uv; for (let i = 0; i < U.count; i++) U.setXY(i, u[edge * 2] + (U.getX(i) % 0.5) * 0.02, u[edge * 2 + 1]);
+      const more = new THREE.Mesh(tube, material()); more.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), A); more.position.copy(mid).addScaledVector(A, 0.21 - 0.012); more.frustumCulled = false; mesh.add(more); }
     // model space -> the common frame
     const inv = basis.clone().transpose(); mesh.quaternion.setFromRotationMatrix(inv); mesh.position.copy(origin).applyMatrix4(inv).negate();
     this.group = new THREE.Group(); this.group.add(mesh);
@@ -70,7 +76,9 @@ export class Hand {
   // Point the forearm: the way from wrist to elbow, in the frame of whatever is being held.
   // The hand stays where it grips and the wrist takes up the difference.
   elbow(x, y, z) {
-    const m = this.group.children[0], want = new THREE.Vector3(x, y, z).applyQuaternion(this.group.quaternion.clone().invert()).normalize();
+    const m = this.group.children[0], r = (this.rest ||= { q: m.quaternion.clone(), p: m.position.clone(), h: this.bones.hand.quaternion.clone() });
+    m.quaternion.copy(r.q); m.position.copy(r.p); this.bones.hand.quaternion.copy(r.h);
+    const want = new THREE.Vector3(x, y, z).applyQuaternion(this.group.quaternion.clone().invert()).normalize();
     const now = this.bones.hand.position.clone().negate().applyQuaternion(m.quaternion).normalize();
     const un = new THREE.Quaternion().setFromUnitVectors(now, want);
     const pivot = this.bones.hand.position.clone().add(this.bones.fore.position).applyQuaternion(m.quaternion).add(m.position);

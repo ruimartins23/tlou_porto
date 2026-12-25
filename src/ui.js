@@ -275,7 +275,7 @@ export class UI {
     this.dialogueIndex = 0;
     this.dialogueChoices = choices;
     this.onDialogueEnd = onEnd;
-    this.dialogueActive = true;
+    this.dialogueActive = true; $('caption').classList.remove('on'); this.audio?.voices?.shush();   // whatever was being shouted, this matters more
     document.body.classList.add('talking');
     this.choiceMode = false;
     $('dialogue').style.display = 'block';

@@ -69,7 +69,7 @@ export function plank() {
   for (let i = 0; i < 9; i++) wrap.push(new THREE.TorusGeometry(0.0285, 0.0062, 6, 20).scale(0.72, 1.5, 1).rotateZ(TURN).rotateX(0.16 + (rnd() - 0.5) * 0.1).translate(0, 0, 0.075 - i * 0.0118));
   g.add(weld(wrap, m.cloth));
   const h = new Hand('R').hold(...FIST).at(0.019, -0.012, 0.018, -0.98, 0, 0.0).elbow(0.30, -0.28, 0.92);
-  g.add(h.group);
+  g.add(h.group); g.userData.arm = { h, way: new THREE.Vector3(0.30, -0.28, 0.92).normalize() };
   g.userData.rest = { pos: new THREE.Vector3(0.30, -0.27, -0.42), rot: new THREE.Euler(0.64, -0.04, -0.12) };
   return g;
 }

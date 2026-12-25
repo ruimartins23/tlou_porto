@@ -50,9 +50,9 @@ function frameMetrics(buffer) {
 // variation, and tight enough that a lighting, material or texture regression breaks them.
 const STATES = [
   { name: 'active-play', why: 'street level: cobbles, facades, HUD, weapon',
-    lum: [72, 97], edge: [0.080, 0.140] },
+    lum: [72, 97], edge: [0.090, 0.160] },
   { name: 'combat', why: 'the Se in open light — granite, long shadows',
-    lum: [64, 88], edge: [0.040, 0.075] },
+    lum: [64, 88], edge: [0.050, 0.092] },
   { name: 'bolhao', why: 'the densest interior in the game',
     lum: [76, 106], edge: [0.090, 0.148] },
   { name: 'bridge', why: 'silhouettes, deck, the herd',
@@ -87,7 +87,7 @@ async function settle(page, state) {
   // frozen in the same breath: left to run, everyone walks on by however long the wire takes
   const ack = await page.evaluate(async (n) => { const h = window.__THREE_GAME_TEST_HOOKS__, r = await h.setState(n); h.setPausedForScreenshot(true); return r; }, state);
   expect(ack).toEqual({ state });
-  await page.waitForTimeout(400);     // let the frozen frame render and fonts settle
+  await page.waitForTimeout(1200);    // let the fonts settle, and the frozen frame gather: it is made of the last few dozen
 }
 
 for (const { name, why, lum, edge } of STATES) {

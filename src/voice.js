@@ -73,6 +73,8 @@ export class Voices {
     const said = this.from(id, e.group.position, { gain, reach, who }); if (!said) return false; const long = this.kept.get(id).buffer.duration; e.saidT = t + long + (urgent ? 1.5 : 4); this.hush = t + long + (corvo ? 2.5 : 1.2);
     if (e.group.position.distanceTo(this.audio.listener.position) < reach * 0.62) this.caption?.(corvo ? 'Corvo' : null, line, long * 1000 + 700); e.said = said; return true;
   }
+  // A conversation begins: whoever was shouting trails off within a quarter of a second.
+  shush() { if (!this.audio.ctx) return; for (const v of this.live) if (v.who) { v.gain = 0; try { v.src.stop(this.audio.ctx.currentTime + 0.25); } catch { /* over already */ } } }
   talkers() { let n = 0; for (const v of this.live) if (v.who) n++; return n; }
   // Beatriz, at your elbow, when it is not a conversation.
   her(kind, pos) {

@@ -250,6 +250,19 @@ export class Story {
 
   // ------------------------------------------------------------ turning pages
   say(lines, opts = {}) { this.ui.startDialogue(lines, opts); }
+  // Whoever is talking to you is who you look at, and you go on looking at them while you
+  // answer. A voice on a radio, or somebody round a corner, is nobody to look at; and Beatriz,
+  // who is forever at your shoulder, is not worth spinning round for.
+  regard() {
+    const U = this.ui, q = U.dialogueQueue, i = U.dialogueIndex, name = (l) => l && (typeof l.speaker === 'string' ? l.speaker : l.speaker.en); if (!U.dialogueActive) { this.eyesOn = null; return null; }
+    const people = { Rui: this.ruiBody, Corvo: this.woundedBody, 'Falcão': this.falcao?.figure, Beatriz: this.follower.figure, 'Dr. Amélia': this.amelia.figure, 'Dona Amparo': this.amparo.figure };
+    const f = people[name(q[i])] || (!this.eyesOn && people[name(q[i + 1])]); if (f) this.eyesOn = f;
+    if (!this.eyesOn?.group.visible) return null;
+    const at = this.eyesOn.bones.head.getWorldPosition(this.eyes ||= new THREE.Vector3()), c = this.player.camera.position, d = at.distanceTo(c); at.y += 0.06;
+    if (d < 0.5 || d > 9 || !this.world.physics.clear(c.x, c.y, c.z, at.x, at.y, at.z, 4, 0.4)) return null;
+    if (this.eyesOn === this.follower.figure) { let a = Math.atan2(c.x - at.x, c.z - at.z) - this.player.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(a) > 1.6) return null; }
+    return at;
+  }
   // Whoever is talking moves their mouth to it, and everybody else keeps theirs shut.
   mouths(dt) {
     const v = this.audio.voices, who = v.now?.src ? v.now.who : null, flap = 0.08 + 0.08 * Math.sin(v.audio.ctx?.currentTime * 23) * Math.sin(v.audio.ctx?.currentTime * 7.7);

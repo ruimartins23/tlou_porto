@@ -49,7 +49,7 @@ export class Player {
     this.pitch = 0;
     this.grounded = true;
     this.enabled = false;
-    this.frozen = false;
+    this.frozen = false; this.regard = null; this.turnYaw = this.turnPitch = 0;
     this.uiBlocked = null;
     this.lastSafe = this.position.clone();
     this.keys = {};
@@ -430,7 +430,16 @@ export class Player {
     this.fires = this.fires.filter((f) => !f.done);
   }
 
+  // Turning to somebody the way a person does: off the mark gently, never fast, and settling.
+  attend(at, dt) {
+    if (!at || this.canControl || this.reducedMotion) { this.turnYaw = this.turnPitch = 0; return; }
+    const c = this.camera.position, dx = at.x - c.x, dz = at.z - c.z, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), k = Math.min(1, dt * 5), go = (e, v) => Math.max(-v, Math.min(v, e * 2.6));
+    this.turnYaw += (go(wrap(Math.atan2(-dx, -dz) - this.yaw), 1.9) - this.turnYaw) * k; this.turnPitch += (go(Math.atan2(at.y - c.y, Math.hypot(dx, dz)) - this.pitch, 0.9) - this.turnPitch) * k;
+    this.yaw += this.turnYaw * dt; this.pitch = Math.max(-1.1, Math.min(0.9, this.pitch + this.turnPitch * dt));
+  }
+
   update(dt, scene, enemies = []) {
+    this.attend(this.regard, dt);
     this.camera.rotation.order = 'YXZ';
     this.camera.rotation.y = this.yaw;
     this.camera.rotation.x = this.pitch;

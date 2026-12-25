@@ -82,6 +82,14 @@ function strike(e, o, d, reach) {
   return t < reach ? { t, part } : null;
 }
 
+const REACH = new THREE.Vector3(), WAY = new THREE.Vector3();
+// The swing, as moments: when, then how far from rest the fist is and how far it has turned.
+const BLOW = [[0, 0, 0, 0, 0, 0, 0], [0.13, 0.05, 0.12, 0.05, 0.42, -0.38, -0.30], [0.34, -0.25, -0.03, -0.17, -0.72, 0.72, 0.42], [0.52, -0.33, -0.10, -0.12, -0.95, 0.98, 0.62], [1, 0, 0, 0, 0, 0, 0]], POSE = [0, 0, 0, 0, 0, 0];
+function SWING(t) {
+  let i = 0; while (i < BLOW.length - 2 && t > BLOW[i + 1][0]) i++; const a = BLOW[i], b = BLOW[i + 1]; let k = (t - a[0]) / (b[0] - a[0]);
+  k = i === 0 ? k * (2 - k) : i === 1 ? k * k * (1.6 - 0.6 * k) : i === 2 ? k * (2 - k) : k * k * (3 - 2 * k); for (let n = 0; n < 6; n++) POSE[n] = a[n + 1] + (b[n + 1] - a[n + 1]) * k; return POSE;
+}
+
 export class WeaponSystem {
   constructor(camera, world, audio, player) {
     this.camera = camera;
@@ -223,7 +231,7 @@ export class WeaponSystem {
 
   melee(w) {
     this.cooldown = w.cooldown;
-    this.swingT = 0;
+    this.swingT = 0; this.stick = 0;
     this.audio?.play('swing');
     const fwd = this.forwardVec();
     let hit = false, killed = false;
@@ -245,7 +253,7 @@ export class WeaponSystem {
     if (hit) {
       this.onHit?.(false, killed);               // crosshair hitmarker
       this.player.shake(killed ? 0.17 : 0.1);    // felt impact
-      this.swingHold = 0.05;                      // hit-stick: plank "connects" and holds a beat
+      this.stick = 0.05;                          // hit-stick: plank "connects" and holds a beat
       this.audio?.play('meleeConnect');
     }
     // melee is quiet — only a soft noise
@@ -375,10 +383,18 @@ export class WeaponSystem {
     ).normalize();
   }
 
+  // The fist goes round with the plank; the elbow stays by her side, a little drawn along.
+  reach(model) {
+    const a = model.userData.arm; if (!a) return; const { pos, rot } = model.userData.rest;
+    a.home ||= a.way.clone().multiplyScalar(0.34).add(a.h.group.position).applyEuler(rot).add(pos);
+    const fist = REACH.copy(a.h.group.position).applyEuler(model.rotation).add(model.position), way = WAY.copy(a.home).sub(fist).applyQuaternion(model.quaternion.clone().invert()).normalize();
+    a.bent = true; a.h.elbow(way.x, way.y, way.z);
+  }
+
   update(dt, moving, running) {
     this.cooldown = Math.max(0, this.cooldown - dt);
     if (this.swingHold > 0) this.swingHold -= dt;              // hit-stick: hold the plank on contact
-    else this.swingT = Math.min(1, this.swingT + dt * 3.4);
+    else { const was = this.swingT; this.swingT = Math.min(1, was + dt * 3.4); if (this.stick && was < 0.3 && this.swingT >= 0.3) { this.swingHold = this.stick; this.stick = 0; } }
     this.recoilT = Math.max(0, this.recoilT - dt * 6);
     this.equipT = Math.min(1, (this.equipT ?? 1) + dt * 3.6);  // draw/raise animation
 
@@ -408,12 +424,11 @@ export class WeaponSystem {
     if (w.kind === 'melee') {
       const s = this.swingT;
       if (s < 1 || this.swingHold > 0) {
-        // fast overhead chop that whips across the view, then follows through
-        const arc = Math.sin(Math.min(1, s) * Math.PI);
-        const chop = Math.pow(Math.max(0, 1 - s * 1.6), 2); // sharp downstroke early
-        model.position.set(rest.pos.x - arc * 0.24, rest.pos.y + chop * 0.14 - arc * 0.06, rest.pos.z - arc * 0.26);
-        model.rotation.set(rest.rot.x - arc * 1.9, rest.rot.y - arc * 1.1, rest.rot.z + arc * 0.2);
+        // up and back, across and down to the left, and home again
+        const at = SWING(Math.min(1, s)); model.position.set(rest.pos.x + at[0], rest.pos.y + at[1], rest.pos.z + at[2]); model.rotation.set(rest.rot.x + at[3], rest.rot.y + at[4], rest.rot.z + at[5]);
+        this.reach(model);
       } else {
+        if (model.userData.arm?.bent) { const a = model.userData.arm; a.bent = false; a.h.elbow(a.way.x, a.way.y, a.way.z); }
         model.position.set(rest.pos.x + bobX, rest.pos.y + bobY, rest.pos.z);
         model.rotation.copy(rest.rot);
       }
@@ -452,5 +467,8 @@ export class WeaponSystem {
       model.position.z += ease * 0.13;
       model.rotation.x += ease * 1.0;
     }
+    // nobody holds a plank in a dying man's face: it comes down while people are talking
+    this.down = (this.down ?? 0) + ((this.atEase ? 1 : 0) - (this.down ?? 0)) * Math.min(1, dt * (this.atEase ? 4 : 8));
+    if (this.down > 0.002) { const k = this.down * this.down * (3 - 2 * this.down); model.position.y -= k * 0.7; model.position.z += k * 0.13; model.rotation.x += k * 0.8; }
   }
 }

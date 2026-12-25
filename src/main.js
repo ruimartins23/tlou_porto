@@ -790,8 +790,8 @@ function tick(dt) {
       engine.u.listen.value += ((listening ? 0.9 : 0) - engine.u.listen.value) * Math.min(1, dt * 7);
       const pulse = 0.5 + 0.5 * Math.sin(t * 5);
 
-      player.update(dt, scene, enemies);
-      weapons.update(dt, player.moving, player.running);
+      player.regard = story.regard(); player.update(dt, scene, enemies);
+      weapons.atEase = ui.dialogueActive; weapons.update(dt, player.moving, player.running);
       story.update(t, dt, player.position);
       follower.low = player.crouching;
       follower.update(dt, t, player.position, player.yaw, player.moving);

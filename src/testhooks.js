@@ -68,6 +68,7 @@ export function installTestHooks(ctx) {
     ctx.ui.endDialogue();
     ctx.ui.hideAreaCard();
     ctx.ui.prompt(null);
+    ctx.player.yaw = v.yaw; ctx.player.pitch = v.pitch; ctx.weapons.down = 0;    // whoever spoke was looked at, with the weapon lowered
     await frames(2);
     // a capture framed into a wall measures the wall, not the game
     const clear = ctx.clearanceAhead();

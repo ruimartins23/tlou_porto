@@ -16,7 +16,7 @@ import {
   pmremTexture, fog, positionWorld, cameraPosition, normalize, max, exp, texture, positionWorldDirection, equirectUV, fract, abs,
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
-import { taau } from 'three/addons/tsl/display/TAAUNode.js';
+import { Temporal } from './temporal.js';
 import { SunAir } from './air.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ClipShadows, LAYER, mask } from './shadows.js';
@@ -168,6 +168,7 @@ export class Engine {
       const shapes = new THREE.Layers(); shapes.mask = mask(LAYER.MOVING, LAYER.CITY, LAYER.FLAT);
       pre.setLayers(shapes);
       pre.setMRT(mrt({ output: packNormalToRGB(normalView), velocity }));
+      pre.getTexture('velocity').type = THREE.HalfFloatType;      // named first: a texture asked for later is a copy of the one below, bytes and all
       pre.getTexture('output').type = THREE.UnsignedByteType;
       const depth = pre.getTextureNode('depth'), packed = pre.getTextureNode('output'), motion = pre.getTextureNode('velocity');
       if (q.ao) {
@@ -185,7 +186,7 @@ export class Engine {
       // own order the lit pass can start first and ask for depth halfway through itself.
       const draw = lit.updateBefore.bind(lit);
       lit.updateBefore = (frame) => { frame.updateBeforeNode(pre); if (q.ao) frame.updateBeforeNode(this.ao); return draw(frame); };
-      img = q.taa ? taau(lit, depth, motion, camera) : lit.getTextureNode();
+      img = q.taa ? (this.temporal = new Temporal(lit, depth, motion, camera)) : lit.getTextureNode();
       if (q.air) { this.air = new SunAir(depth, camera, this, q.air); beams = this.air.over(); }
     } else img = lit.getTextureNode();
 
