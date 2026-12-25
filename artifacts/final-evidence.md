@@ -495,7 +495,36 @@ launch, and fire ran on the wall clock (so it also kept burning behind the pause
 The brightness and detail bands for three states were set again for the new renderer, after
 looking at the pictures.
 
+## The real city, everybody's voice, and the first minute
+
+**Everything above this line describes earlier revisions**: a squeezed 260 by 350 m city, a story of
+eight stages and a set of checks since replaced. This is the current one.
+
+| What | Measured |
+| --- | --- |
+| City | 6,063 real buildings at true size; 610 places on the way, all reachable on foot (`waytest`) |
+| Story | thirteen stages played from the title to the ending by a bot on foot: about 4.4 km, on all three difficulties. It never died on normal, and died 12 times on the hardest |
+| Checks | `npm run checks`: 24/24. `npm run test:visual`: 7/7 |
+| Frame cost | 8.7 to 13.6 ms in the five places measured, 2712x1694, headless, M4 Pro (`npm run frames`) |
+| First visit | curtain up after 15.1 s with every shader new to the machine (WebGPU, release build); WebGL measured earlier at 45.9 s |
+| Voices | 844 recordings. Listened back to by a speech recogniser: about 5% of letters misheard in English, 7% in Portuguese |
+
+**What playing the release build with a mouse found, and the checks had not:**
+
+- The first line of the game was silent for anybody whose first click was Begin. The list of recordings was
+  only fetched after a click. `voicetest` now begins cold, with the list held back, and fails on the old code.
+- Nothing could be paused while somebody was speaking, although lines had begun to follow each other by
+  themselves. The game also forgot which language had been chosen. `starttest` covers both.
+- 631 stretches of wall, 4.5 km in all, were blank because a neighbour touched some other part of the same wall.
+
+**A picture test that nearly lied.** `--update-snapshots` keeps the old picture when the difference happens to
+fall under the limit, so a change of 1.09% against a limit of 1% was "updated" without being written and
+failed on the next run. Use `--update-snapshots=all`.
+
 ## Not covered
+
+- **The sound, by ear.** Voices, music and echoes were checked by measurement and by a speech recogniser.
+  Nobody has yet sat down and listened.
 
 - **Mobile.** The game is pointer-lock + WASD and has no touch controls; it is a
   desktop target, so mobile viewports were not captured.

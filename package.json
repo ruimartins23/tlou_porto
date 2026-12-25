@@ -30,7 +30,12 @@
     "mechtest": "node artifacts/mechcheck.mjs",
     "stucktest": "node artifacts/stuckcheck.mjs",
     "chasetest": "node artifacts/chasecheck.mjs",
-    "maptest": "node artifacts/mapcheck.mjs"
+    "maptest": "node artifacts/mapcheck.mjs",
+    "frames": "node artifacts/frames.mjs",
+    "voicetest": "node artifacts/voicecheck.mjs",
+    "padtest": "node artifacts/padcheck.mjs",
+    "bodytest": "node artifacts/bodycheck.mjs",
+    "starttest": "node artifacts/startcheck.mjs"
   },
   "keywords": [],
   "author": "",

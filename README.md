@@ -1,7 +1,7 @@
 # CINZA — uma história do Porto
 
 **A The Last of Us–style first-person survival narrative set in a post-outbreak, ruined Porto.**
-Runs purely in the browser, on its own small engine over **Three.js + WebGPU**. The city, its physics, its sound and its story are built in code; the stone, the props and the people's bodies start from public-domain scans.
+Runs purely in the browser, on its own small engine over **Three.js + WebGPU**. The historic centre is the real one, street for street and at full size: 6,063 buildings, the stairs, the hills and the river gorge, on both banks. The stone, the props and the people's bodies start from public-domain scans; everybody speaks, in English and in European Portuguese.
 
 > Eight years since the spores came up the river and the bridges closed. Porto is a walled ruin of moss and ash — and you, **Inês Moura**, know every stone of it. Tonight your oldest friend is dying in a cellar on the Cais da Ribeira, and what he asks of you weighs more than the city: his daughter, **Beatriz**, and a notebook that could end the plague.
 
@@ -9,17 +9,18 @@ Runs purely in the browser, on its own small engine over **Three.js + WebGPU**. 
 
 ## The game
 
-You play Inês, a smuggler escorting a girl and a cure across the corpse of the city — from Rui's Ribeira shelter, up through the real streets of Porto, over the lower deck of the **Ponte Luís I**, to the wine caves of Gaia. It's a stealth-survival journey with a branching ending: what you carry, who you spare, and whether you **stay or leave** changes how it ends.
+You play Inês, a smuggler escorting a girl and a cure across the corpse of the city, from Rui's cellar on the Ribeira to the wine caves of Gaia. It is a stealth-survival journey of about four and a half kilometres on foot, with a branching ending: what you carry, who you spare, what you promise, and what you decide about the girl and the notebook all change how it ends.
 
-The route follows the actual city:
-**Cais da Ribeira → Rua de São João → Largo de São Domingos → Rua das Flores → São Bento station → Terreiro da Sé → Escadas do Codeçal → Ponte Luís I → the Gaia caves.**
+Twelve chapters, along streets you can find on a map of Porto:
 
-Off the Praça de Almeida Garrett, **Rua de Sá da Bandeira** climbs north to the **Mercado do Bolhão** — an optional detour into the old market quarter. Survivors ran a barter post there for two years before it fell. It holds the richest scavenging in the city, a maze of stalls to sneak through, and walkable upper galleries you can work above the infected.
+**The Quay** (Cais da Ribeira) → **The Climb** (Rua de São João, Largo de São Domingos) → **Street of Flowers** (Rua das Flores) → **The Last Train** (São Bento) → **Field Hospital Three** (Avenida dos Aliados) → **Barter Only** (Mercado do Bolhão) → **The Bells** (Cordoaria, Clérigos) → **Corvos** (the Sé) → **Page Twelve** (the upper deck of the Ponte Luís I) → **The Hill** (Morro, Serra do Pilar) → **The Far Bank** (Gaia) → **What Crosses** (the caves).
+
+There is more off the road than on it: an old woman in the market, a boat, a wall of letters, and twenty-one written things left behind by people who are not coming back for them.
 
 ### Three things hunt you
 - **Errantes** (runners) — fast, they see and swarm you. Loud, and they bring friends.
 - **Ecos** (clickers) — blind but lethal; two hits and you're gone. They hunt by sound alone. Crouch, or die.
-- **Corvos** (scavengers) — a coordinated human gang holding the Sé. They take cover, peek to shoot, flank, and rally the moment one of them spots you.
+- **Corvos** (scavengers) — a coordinated human gang holding the Sé. They take cover, peek to shoot, flank, shout to each other, and rally the moment one of them spots you. Leave one of their dead in plain view and whoever finds him calls it out, and they search in earnest.
 
 ## Features
 
@@ -31,13 +32,17 @@ Off the Praça de Almeida Garrett, **Rua de Sá da Bandeira** climbs north to th
 - **Crafting** (`X`) — scavenge rags, alcohol, blades and scrap, then build bandages, molotovs or shivs. Components are shared between recipes, so every craft is a real choice.
 - **Scavenging** — search the bodies you put down for parts, ammo and bandages. Scavengers came equipped; the infected only carry what they died holding.
 - **Survival economy** — scarce bandages, ammo, and throwables scattered across the ruins.
-- **15 hidden notes** — the city's last writings, telling the story of how Porto fell, for you to find.
+- **21 hidden notes** — the city's last writings, telling the story of how Porto fell, for you to find.
+- **A paper map** (`M`) — the real street plan, where you have walked, the way on, and what Inês has pencilled over it.
+- **Voices** — every line is spoken, in both languages. The Corvos talk among themselves; the infected still mutter the last thing they were saying; Beatriz warns you about what is behind you. Everything shouted is captioned.
+- **Weather** — a storm comes in over the course of the evening. Rain hides your footsteps.
 - **Readable combat** — a directional arc shows which way a hit came from, the crosshair tells you when a melee swing will connect, and shots land exactly where you aim.
-- **Cinematic presentation** — HDR bloom, a custom colour-grade shader, and procedurally-built landmarks (twin-towered Sé, the crescent iron bridge, azulejo-tiled São Bento).
-- **Ambience that changes with the ground under you** — the river on the quays, wind across the terraces, room tone and dripping in the station and the cellars, the herd rumbling under the bridge. Every district mixes its own beds and its own stray sounds, crossfading as you move.
+- **Light** — sun that bounces off the house across the street, eyes that adjust when you go indoors, haze with shafts in it, puddles and a river that mirror the real city.
+- **Ambience that changes with the ground under you** — the river on the quays, wind across the terraces, room tone and dripping in the station and the cellars, the herd rumbling under the bridge. Every place has its own echo, and a guitarra portuguesa keeps you company when nothing is hunting you.
 - **Taught by playing** — the opening lessons wait for you to actually crouch, listen and craft rather than flashing a message you can miss, and step aside on their own if you already know the game.
-- **Saves and settings** — checkpoint saves with Continue on the title screen, plus mouse sensitivity, brightness, volume and a graphics-quality preset.
-- **Fully bilingual** — English / European Portuguese, switchable live.
+- **Saves and settings** — checkpoint saves with Continue on the title screen; three difficulties; sensitivity, field of view, brightness, separate volumes for voices and music, reduced motion, and a graphics-quality preset.
+- **Controllers** — Xbox and PlayStation pads, with their own button labels.
+- **Fully bilingual** — English / European Portuguese, switchable live, and remembered.
 
 ## Run it
 
@@ -78,6 +83,8 @@ npm run preview   # serve the built bundle locally
 | **F** | Flashlight |
 | **X** | Crafting kit |
 | **J** | Notebook (collected notes) |
+| **M** | Map |
+| **P** | Frame counter |
 | **Esc** | Pause |
 
 **Tips:** Aim for the head. Take them silently from behind. Runners are loud; walkers live longer. The ecos can't see you — but they hear everything.
@@ -86,17 +93,38 @@ npm run preview   # serve the built bundle locally
 
 - **[Three.js](https://threejs.org/)** — WebGPU rendering, falling back to WebGL2 by itself (`?webgl` forces it)
 - **[Vite](https://vitejs.dev/)** — dev server & bundler
-- **WebAudio** — all sound is synthesized at runtime (no audio files)
+- **WebAudio** — footsteps, weapons, rain and the river are synthesised as you play; voices and music are recordings made by the tools below
 
-The engine lives in [`src/engine/`](src/engine/): `physics.js` (solids, slopes, sliding, vaulting), `nav.js` (the map enemies and Beatriz walk by), `render.js` (the frame: shadows, contact shading, temporal anti-aliasing, bloom, grade), `shadows.js`, `materials.js` (scanned surfaces that weather, run with damp and mirror the street in puddles), `skylight.js` (how much sky every corner sees), `people.js` and `hands.js` (skinned bodies), `props.js`, `water.js`.
+The engine lives in [`src/engine/`](src/engine/): `physics.js` (solids, slopes, sliding, vaulting), `nav.js` (the map enemies and Beatriz walk by), `render.js` (the frame: shadows, contact shading, temporal anti-aliasing, bloom, grade), `shadows.js`, `materials.js` (scanned surfaces that weather, run with damp and mirror the street in puddles), `bounce.js` and `skylight.js` (light off the houses, and how much sky every corner sees), `air.js` and `rain.js`, `people.js` and `hands.js` (skinned bodies), `rehearse.js` (everything drawn once behind the loading screen, so nothing is drawn for the first time in play), `water.js`.
 
-The game is the rest of [`src/`](src/): `world.js` (terrain, bridge), `districts.js`, `houses.js` and `station.js` (buildings & interiors), `characters.js` (enemy AI & companion), `player.js`, `weapons.js`, `story.js`, `audio.js`, `ui.js`, and `main.js` (the loop).
+The city is built by [`src/city/`](src/city/), square by square, in workers. The game is the rest of [`src/`](src/): `script.js` (every word of the story) and `story.js` (what makes it happen), `characters.js` (enemy AI and Beatriz), `crowd.js`, `company.js`, `player.js`, `weapons.js`, `weather.js`, `voice.js`, `barks.js`, `music.js`, `echo.js`, `audio.js`, `pad.js`, `paper.js` (the map), `ui.js`, and `main.js` (the loop).
 
-**After moving a wall, a roof or the ground**, bake the light again with the dev server running: `node tools/skylight.mjs`. `npm run checks` runs every gameplay check at once; `npm run test:visual` compares seven pictures.
+### Making the parts that are made ahead of time
+
+| | |
+|---|---|
+| `node tools/porto.mjs <osm.json> <dem.tif>` then `node tools/bounce.mjs` | the city, its ground and its light, from an OpenStreetMap extract and a Copernicus elevation tile. Run both after changing how the map is read. `public/skylight.bin` holds the light of the four halls, which do not move |
+| `node tools/people.mjs <makehuman> [who…]` | the people |
+| `node tools/props.mjs <folder of glTF props>` | the props |
+| `tools/voices/` | the voices: `lines.mjs` lists every line in the script, `make.py` speaks the new ones and listens back to check them. A line that is rewritten has to be recorded again, or it is read in silence |
+| `python tools/music/make.py` | the music |
+
+### Checking it
+
+With the dev server on port 5188 (`npx vite --port 5188`):
+
+| | |
+|---|---|
+| `npm run checks` | twenty-four checks at once, in about two minutes. One of them plays the whole story on foot |
+| `npm run test:visual` | seven pictures compared with the last accepted ones |
+| `npm run frames -- id,x,0,z,yaw,pitch` | what a real frame costs, standing there |
+| `node artifacts/firstvisit.mjs` | how long the loading screen lasts on a machine that has never seen the game |
 
 ## Credits
 
 Scanned materials, sky and props from [Poly Haven](https://polyhaven.com/), human bodies from [MakeHuman](http://www.makehumancommunity.org/). Both are released under CC0.
+
+The voices were synthesised with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and its [European Portuguese fine-tune by logus2k](https://huggingface.co/logus2k/kokoro_tts_eu_pt), both under the Apache License 2.0. The infected are made from CC0 recordings by [artisticdude](https://opengameart.org/content/zombies-sound-pack) and [Darsycho](https://opengameart.org/content/zombie-moans).
 
 The streets, buildings, stairs, walls and trees of Porto and Gaia are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the Open Database License. The hills come from the Copernicus DEM: © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
 
