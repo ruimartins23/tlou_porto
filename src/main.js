@@ -96,6 +96,11 @@ const ESSENTIALS = [
 
 const $ = (id) => document.getElementById(id);
 
+// how it was left last time, before anything is built or written on the screen
+loadSettings();
+setLang(Settings.lang ?? (/^pt\b/i.test(navigator.language || '') ? 'pt' : 'en'));
+$('loading-msg').textContent = tr(UI_TEXT.loadingBuild);
+
 // ---------------------------------------------------------------- renderer
 setProgress((k) => { const bar = $('loading-bar'); if (bar) bar.style.transform = `scaleX(${(k * 0.8).toFixed(3)})`; });
 const engine = await new Engine($('app')).init();
@@ -152,7 +157,6 @@ const wake = () => { removeEventListener('pointerdown', wake, true); removeEvent
 addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true);
 
 // ---------------------------------------------------------------- settings
-loadSettings();
 const applyAll = () => {
   applySettings({ engine, audio });
   world.water.setMirror(engine.quality.mirror);
@@ -538,7 +542,7 @@ document.addEventListener('keydown', (e) => {
     setFpsShown(!fpsShown);
   } else if (e.code === 'Escape' && !document.pointerLockElement) {
     if (settingsOpen) { openSettings(false); return; }
-    if (!ui.dialogueActive) setPaused(!paused);
+    setPaused(!paused);
   }
 });
 
@@ -579,7 +583,7 @@ document.addEventListener('wheel', (e) => {
 
 document.addEventListener('pointerlockchange', () => {
   if (!started || ended || dead || testMode) return;
-  if (!document.pointerLockElement && !ui.dialogueActive) setPaused(true);
+  if (!document.pointerLockElement && !paused) setPaused(true);     // in the middle of a sentence too: it is held, and picked up again
 });
 
 // autosave on every checkpoint, and surface it quietly
@@ -612,7 +616,7 @@ function setPaused(on) {
 applyStaticLang();
 $('btn-lang').addEventListener('click', (e) => {
   e.currentTarget.blur();
-  setLang(Lang.cur === 'en' ? 'pt' : 'en'); audio.voices.learn();
+  setLang(Lang.cur === 'en' ? 'pt' : 'en'); Settings.lang = Lang.cur; saveSettings(); audio.voices.learn();
   applyStaticLang();
   ui.refreshObjective();
   ui.renderJournal();

@@ -12,6 +12,7 @@ export const Settings = {
   quality: 'high',    // high | medium | low
   difficulty: 'normal', // story | normal | grim
   fov: 72,            // vertical field of view, degrees
+  lang: null,         // en | pt; until somebody chooses, whatever the browser speaks
   reducedMotion: false, // no head bob, camera shake or film grain
 };
 

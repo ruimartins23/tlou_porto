@@ -26,6 +26,7 @@ export class GameAudio {
   init() {
     if (this.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;                     // no sound here: everything else still works
     this.ctx = new AC();
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.68;

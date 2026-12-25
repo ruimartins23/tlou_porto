@@ -3,7 +3,7 @@
 // it against the current language at render time, falling back to English.
 export const Lang = { cur: 'en' };
 
-export function setLang(l) { Lang.cur = (l === 'pt') ? 'pt' : 'en'; }
+export function setLang(l) { Lang.cur = (l === 'pt') ? 'pt' : 'en'; if (typeof document !== 'undefined') document.documentElement.lang = Lang.cur === 'pt' ? 'pt-PT' : 'en'; }
 
 export function tr(v) {
   if (v && typeof v === 'object' && !Array.isArray(v) && ('en' in v || 'pt' in v)) {

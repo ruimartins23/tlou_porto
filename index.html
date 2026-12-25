@@ -49,6 +49,7 @@
      screen put the objective bar, the kit strip and the tutorial toast straight through
      the menu — three competing layers arguing over the same pixels. */
   body.overlay #hud.visible { opacity: 0; }
+  body.overlay #dialogue, body.overlay #caption { visibility: hidden; }
   /* During dialogue the kit readout is not the decision being made, and it sat inside
      the subtitle's own gradient. It steps back for the duration. */
   body.talking #vitals, body.talking #stance { opacity: 0.18; transition: opacity 0.3s ease; }
