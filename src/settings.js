@@ -33,9 +33,9 @@ export function saveSettings() {
 // so the frame never exceeds the budget — a laptop keeps its full sharpness, a 5K
 // monitor renders at about 1.1x and still looks crisp under SMAA.
 const PRESETS = {
-  high:   { pixelCap: 2,   pixelBudget: 4.6e6, shadow: 2048, rings: [13, 48, 180], ao: true,  aoScale: 0.5, aoSamples: 16, taa: true,  bloom: true,  mirror: 0.5 },
-  medium: { pixelCap: 1.5, pixelBudget: 2.6e6, shadow: 1536, rings: [13, 48, 180], ao: true,  aoScale: 0.5, aoSamples: 8,  taa: true,  bloom: true,  mirror: 0.25 },
-  low:    { pixelCap: 1,   pixelBudget: 1.5e6, shadow: 1024, rings: [16, 56, 180],  ao: false, aoScale: 0.5, aoSamples: 8,  taa: false, bloom: false, mirror: 0 },
+  high:   { pixelCap: 2,   pixelBudget: 4.6e6, shadow: 2048, rings: [13, 48, 180], scale: 0.72, ao: true,  aoScale: 0.42, aoSamples: 16, taa: true,  bloom: true,  mirror: 0.5,  air: { scale: 0.34, steps: 18 } },
+  medium: { pixelCap: 1.5, pixelBudget: 2.6e6, shadow: 1536, rings: [13, 48, 180], scale: 0.66, ao: true,  aoScale: 0.4, aoSamples: 8,  taa: true,  bloom: true,  mirror: 0.25, air: { scale: 0.28, steps: 12 } },
+  low:    { pixelCap: 1,   pixelBudget: 1.5e6, shadow: 1024, rings: [16, 56, 180],  scale: 1,    ao: false, aoScale: 0.5, aoSamples: 8,  taa: false, bloom: false, mirror: 0,    air: null },
 };
 
 export function pixelRatioFor(preset, width = window.innerWidth, height = window.innerHeight) {

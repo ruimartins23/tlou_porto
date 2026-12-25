@@ -1,0 +1,42 @@
+// The weather: that it comes with the story, stays out of rooms, is heard by the enemies as
+// well as seen by the player, and that the brightness slider reaches the picture.
+import { chromium } from '@playwright/test';
+const b = await chromium.launch({ channel: 'chromium' }); const p = await b.newPage({ viewport: { width: 640, height: 360 } }); const errs = []; let bad = 0;
+p.on('pageerror', (e) => errs.push(String(e).slice(0, 200)));
+await p.goto('http://127.0.0.1:5188/', { waitUntil: 'domcontentloaded' });
+await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 20000 });
+const r = await p.evaluate(async () => {
+  const g = window.__game, w = g.weather, out = {}, H = window.__THREE_GAME_TEST_HOOKS__; await H.setState('active-play');
+  g.enemies.forEach((e) => e.setActive(false));
+  const step = (s, open = 1) => { for (let t = 0; t < s; t += 0.05) w.update(0.05, g.camera.position, open); };
+  w.setStage(2, true); step(1); out.dry = [w.fall, g.world.hush, g.world.murk, g.world.sun.intensity];
+  w.setStage(6); step(8); out.building = [w.cloud, w.fall]; step(60); out.storm = [w.cloud, w.fall, g.world.sun.intensity];
+  w.rollT = 0; w.claps.length = 0; w.toStrike = 99; step(0.1); out.hush = g.world.hush; step(0.1, 0); out.hushIn = g.world.hush;
+  w.toStrike = 99; w.strike(1); const flash = []; for (let t = 0; t < 1.6; t += 0.02) { w.update(0.02, g.camera.position, 1); flash.push(g.engine.u.flash.value); }
+  out.beats = flash.filter((v, i) => i && i < flash.length - 1 && v > flash[i - 1] + 0.05 && v >= flash[i + 1]).length + (flash[0] > 0.3 ? 1 : 0); out.thunder = g.world.hush;
+  w.calm = true; w.strike(1); let top = 0; for (let t = 0; t < 1; t += 0.02) { w.update(0.02, g.camera.position, 1); top = Math.max(top, g.engine.u.flash.value); } out.calm = top;
+  // the same footstep, dry and in the rain
+  const e = g.enemies.find((q) => q.type === 'errante'); e.setActive(true); const at = e.group.position.clone(); at.y += 1.68; at.x += e.cfg.hearWalk * 0.8;
+  const hears = (h) => { e.suspicion = 0; e.state = 'patrol'; g.world.hush = h; e.perceiveSteps(at, false, true, false, 0.1); return e.suspicion > 0; };
+  out.steps = [hears(1), hears(0.62)];
+  const N = (sharp) => { e.suspicion = 0; e.state = 'patrol'; g.world.hush = 0.3; const q = at.clone(); q.x = e.group.position.x + 10; e.hearNoise(q, 17, sharp); return e.state === 'investigate' || e.suspicion > 0; };
+  out.shot = N(false); out.brick = N(true);
+  const wait = (n) => new Promise((ok) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : ok()); f(); });
+  w.setStage(2, true); const slide = document.getElementById('set-bright'), ex = async (v) => { slide.value = v; slide.dispatchEvent(new Event('input', { bubbles: true })); await wait(3); return g.engine.u.exposure.value; };
+  const lo = await ex(slide.min), hi = await ex(slide.max); out.bright = [lo, hi, +slide.min, +slide.max]; await ex(1);
+  return out;
+});
+const ok = (n, c, d) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${n.padEnd(46)} ${d}`); if (!c) bad++; };
+const f = (a) => JSON.stringify([].concat(a).map((v) => (typeof v === 'number' ? +v.toFixed(2) : v)));
+ok('fair weather leaves hearing and sight alone', r.dry[0] === 0 && r.dry[1] === 1 && r.dry[2] === 1 && r.dry[3] > 6, f(r.dry));
+ok('the storm builds, it does not switch on', r.building[0] > 0.2 && r.building[0] < 0.5, f(r.building));
+ok('then breaks, and hides the sun', r.storm[0] === 1 && r.storm[1] === 1 && r.storm[2] < 0.5, f(r.storm));
+ok('rain hushes footsteps outside, less under a roof', r.hush < 0.7 && r.hushIn > r.hush + 0.2, f([r.hush, r.hushIn]));
+ok('thunder hushes far more', r.thunder < 0.35, f(r.thunder));
+ok('lightning beats at most twice', r.beats >= 1 && r.beats <= 2, f(r.beats));
+ok('reduced motion takes the flash out', r.calm < 0.25, f(r.calm));
+ok('a walker hears a step when dry, misses it in rain', r.steps[0] && !r.steps[1], f(r.steps));
+ok('under thunder a shot is missed, a brick is not', !r.shot && r.brick, f([r.shot, r.brick]));
+ok('the brightness slider changes the picture', r.bright[1] / r.bright[0] > (r.bright[3] / r.bright[2]) * 0.95, f(r.bright));
+ok('no page errors', !errs.length, errs[0] || 'none');
+await b.close(); process.exit(bad ? 1 : 0);

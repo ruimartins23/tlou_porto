@@ -8,7 +8,7 @@ const ALL = {
   save: 'savecheck', follower: 'followercheck', chase: 'chasecheck', stuck: 'stuckcheck',
   fall: 'falltest', audio: 'audiocheck', input: 'inputcheck', mech: 'mechcheck',
   integrity: 'integritycheck', raised: 'floatcheck2', kill: 'killcheck',
-  zfight: 'zfightscan', walk: 'playthrough', story: 'playstory',
+  zfight: 'zfightscan', walk: 'playthrough', story: 'playstory', weather: 'weathercheck',
 };
 // these are about the browser itself, so they keep the real clock
 const REAL = new Set(['audio', 'input', 'engine', 'zfight']);

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import {
   Fn, vec2, vec3, float, texture, positionWorld, cameraPosition, cameraViewMatrix, normalize, mix, dot, max, pow, reflector, uniform, smoothstep, clamp,
 } from 'three/tsl';
-import { NOISE, skySeen } from './materials.js';
+import { NOISE, skySeen, rain } from './materials.js';
 
 export function makeWater({ x1, x2, z1, z2, y, time }) {
   const geo = new THREE.PlaneGeometry(x2 - x1, z2 - z1);
@@ -23,7 +23,7 @@ export function makeWater({ x1, x2, z1, z2, y, time }) {
   const h0 = h(p).toVar();
   // ripples too small for a pixel become roughness instead of sparkle
   const calm = clamp(float(26).div(dist.add(10)), 0.1, 1).toVar();
-  const slope = vec2(h(p.add(vec2(e, 0))).sub(h0), h(p.add(vec2(0, e))).sub(h0)).div(e).mul(calm).mul(0.34).toVar();
+  const slope = vec2(h(p.add(vec2(e, 0))).sub(h0), h(p.add(vec2(0, e))).sub(h0)).div(e).mul(calm).mul(0.34).add(texture(NOISE, p.div(1.1).add(time.mul(0.9))).rg.sub(0.5).mul(rain).mul(calm).mul(0.30)).toVar();
   const N = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
   const fres = float(0.02).add(float(0.98).mul(pow(float(1).sub(max(dot(normalize(toEye), N), 0)), 5))).toVar();
 
@@ -35,7 +35,7 @@ export function makeWater({ x1, x2, z1, z2, y, time }) {
   const on = uniform(1);
 
   m.colorNode = mix(vec3(0.030, 0.040, 0.030), vec3(0.060, 0.066, 0.046), smoothstep(0.8, 1.6, h0));
-  m.roughnessNode = mix(float(0.22), float(0.055), calm);
+  m.roughnessNode = mix(float(0.22), float(0.055), calm).add(rain.mul(0.10));
   m.metalnessNode = float(0);
   m.normalNode = normalize(cameraViewMatrix.mul(vec3(N).toVec4(0)).xyz);
   m.emissiveNode = mirror.rgb.mul(fres).mul(on);

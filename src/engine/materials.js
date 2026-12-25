@@ -47,6 +47,24 @@ function makeNoise(size = 256) {
 }
 export const NOISE = makeNoise();
 export const wetness = uniform(1);            // 1 after rain, 0 bone dry
+export const rain = uniform(0);               // how hard it is raining now
+export const overcast = uniform(0);           // 1 when the storm has closed over the sun
+export const clock = uniform(0);              // seconds of game time, stands still on pause
+
+// Drops landing in standing water: the slope of the rings they leave. Each cell of a grid
+// is hit in its own time, somewhere new every time, and two grids keep it from showing.
+const ringed = Fn(([p]) => {
+  const out = vec2(0).toVar();
+  for (const [scale, rate, off] of [[2.6, 1.25, 0], [4.3, 1.6, 19.3]]) {
+    const q = p.mul(scale).add(off).toVar(), cell = q.floor().toVar();
+    const seed = hashOf(cell).toVar(), T = clock.mul(rate).add(seed.mul(7)).toVar(), age = T.fract().toVar(), n = T.floor();
+    const at = vec2(hashOf(cell.add(n.mul(3.1))), hashOf(cell.add(n.mul(5.7)).add(11.3))).mul(0.4).add(0.3);
+    const d = q.fract().sub(at).toVar(), r = d.length().toVar(), x = r.sub(age.mul(0.42)).toVar();
+    const wave = sin(x.mul(46)).mul(smoothstep(0.09, 0, abs(x))).mul(float(1).sub(age).mul(float(1).sub(age)));
+    out.addAssign(d.div(max(r, 0.02)).mul(wave));
+  }
+  return out;
+});
 
 // ---------------------------------------------------------------- skylight volume
 // How much open sky each point of the city sees, and from which side. Filled in by
@@ -168,12 +186,14 @@ export function surface(o) {
     // damp first darkens the joints, then stands in the low places and goes still
     const low = far.g.mul(0.6).add(mid.r.mul(0.4)).toVar();
     const rained = smoothstep(0.13, 0.30, sky.tex.sample(positionWorld.add(vec3(0, 1.2, 0)).sub(sky.min).div(sky.size)).a).toVar();     // not under a roof
-    const damp = smoothstep(0.34, 0.62, low.add(float(1).sub(ao).mul(0.25))).mul(wetness).mul(select(g.up, float(1), float(0.25))).mul(rained).toVar();
-    const edge = float(1).sub(float(o.wet).mul(0.39)).toVar();
+    const damp = max(smoothstep(0.34, 0.62, low.add(float(1).sub(ao).mul(0.25))), rain.mul(0.82)).mul(wetness).mul(select(g.up, float(1), float(0.25))).mul(rained).toVar();
+    const edge = float(1).sub(float(o.wet).mul(0.39)).sub(rain.mul(0.07)).toVar();
     const pool = mirror = smoothstep(edge, edge.add(0.075), low.add(float(1).sub(D.g).mul(0.14))).mul(wetness).mul(select(g.up, float(1), float(0))).mul(rained).toVar();
     color = color.mul(mix(float(1), float(0.56), damp)).mul(mix(float(1), float(0.62), pool));
     rough = mix(mix(rough, rough.mul(0.62), damp), float(0.045), pool);
     n = mix(n, vec3(0, 0, 1), pool.mul(0.94));
+    const off = positionWorld.sub(cameraPosition).length(), hit = pool.mul(rain).mul(smoothstep(24, 8, off)).toVar();
+    n = n.add(vec3(Fn(() => { const v = vec2(0).toVar(); If(hit.greaterThan(0.01), () => { v.assign(ringed(g.uv).mul(hit).mul(0.5)); }); return v; })(), 0));
   }
 
   const w = normalize(g.T.mul(n.x).add(g.B.mul(n.y)).add(g.N.mul(n.z))).toVar();
@@ -182,7 +202,7 @@ export function surface(o) {
     const V = normalize(positionWorld.sub(cameraPosition)), M = mirrored(positionWorld, V, mirror).toVar();
     const f = pow(float(1).sub(abs(V.y)), 5).mul(0.96).add(0.03);
     ao = ao.mul(mix(float(1), float(0.45), M.x.mul(mirror)));
-    m.emissiveNode = vec3(0.40, 0.36, 0.32).mul(M.y).mul(M.x).mul(f).mul(mirror);
+    m.emissiveNode = mix(vec3(0.40, 0.36, 0.32), vec3(0.10, 0.115, 0.13), overcast).mul(M.y).mul(M.x).mul(f).mul(mirror);
   }
   m.roughnessNode = clamp(rough, 0.04, 1);
   m.metalnessNode = float(o.metal ?? 0);

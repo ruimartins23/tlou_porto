@@ -4,17 +4,19 @@
 //   depth, normals and motion      one light pass over the city
 //   ambient occlusion              half resolution, applied to skylight only
 //   the lit scene                  sun in cascaded shadow, skylight from the baked volume
-//   temporal anti-aliasing         sixteen sub-pixel positions, resolved by motion
+//   temporal upscaling             drawn smaller, rebuilt at full size from many frames
+//   light in the air               the sun's shadow maps, walked through
 //   the weapon in hand             its own pass, so it never sinks into a wall
 //   bloom, film response, grade
 import * as THREE from 'three';
 import {
   pass, mrt, output, normalView, velocity, packNormalToRGB, unpackRGBToNormal, sample, screenUV, builtinAOContext,
-  vec2, vec3, vec4, float, uniform, mix, smoothstep, dot, pow, clamp, hash, screenCoordinate, renderOutput, Fn, sin,
-  fog, positionWorld, cameraPosition, normalize, max, exp, texture, positionWorldDirection, equirectUV, fract, abs,
+  vec2, vec3, vec4, float, uniform, mix, smoothstep, dot, pow, clamp, min, hash, screenCoordinate, renderOutput, Fn, sin,
+  pmremTexture, fog, positionWorld, cameraPosition, normalize, max, exp, texture, positionWorldDirection, equirectUV, fract, abs,
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
-import { traa } from 'three/addons/tsl/display/TRAANode.js';
+import { taau } from 'three/addons/tsl/display/TAAUNode.js';
+import { SunAir } from './air.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ClipShadows, LAYER, mask } from './shadows.js';
 import { NOISE } from './materials.js';
@@ -55,6 +57,7 @@ export class Engine {
     this.u = {
       time: uniform(0), exposure: uniform(1), listen: uniform(0), grain: uniform(0.035), vignette: uniform(0.17),
       sunDir: uniform(new THREE.Vector3(0, 1, 0)), haze: uniform(1), hurt: uniform(0),
+      storm: uniform(0), flash: uniform(0), beams: uniform(1),
     };
     this.quality = null;
     this._ahead = new THREE.Vector3();
@@ -78,20 +81,29 @@ export class Engine {
   setSky({ sky, env }, toSun) {
     this.u.sunDir.value.copy(toSun);
     const dome = new THREE.Mesh(new THREE.SphereGeometry(800, 48, 24), new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false }));
+    dome.material.colorNode = Fn(() => {
     const d = normalize(positionWorldDirection);
     const c = texture(sky, equirectUV(d)).rgb.toVar();
+    // a storm closes over the same sky: two decks of cloud sliding at their own pace
+    const up = d.xz.div(max(d.y, 0.05).add(0.14)).toVar(), T = this.u.time;
+    const deck = texture(NOISE, up.div(5.2).add(vec2(T.mul(0.0032), T.mul(0.0011)))).r.mul(0.62).add(texture(NOISE, up.div(1.7).add(vec2(T.mul(0.0064), T.mul(-0.002)))).g.mul(0.38)).toVar();
+    const cloud = mix(vec3(0.105, 0.125, 0.155), vec3(0.40, 0.44, 0.49), smoothstep(0.28, 0.80, deck)).toVar();
+    cloud.assign(cloud.mul(this.u.flash.mul(smoothstep(0.75, 0.2, deck)).mul(5).add(1)));
+    c.assign(mix(c, cloud, smoothstep(deck.mul(0.55), deck.mul(0.55).add(0.45), this.u.storm)));
     // the same haze that hides the far bank, lying along the horizon
     const s = max(dot(d, this.u.sunDir), 0);
     const low = smoothstep(0.16, -0.02, d.y);
-    dome.material.colorNode = mix(c, this._air(s), low.mul(0.72));
+    return mix(c, this._air(s), low.mul(0.72));
+    })();
     dome.frustumCulled = false;
     dome.renderOrder = -10;
     dome.userData.dynamic = true;
     dome.layers.enable(LAYER.FLAT);
     this.dome = dome;
     this.scene.add(dome);
-    this.scene.environment = env;
-    this.scene.environmentIntensity = 1;
+    // the same light from the sky, with the gold taken out of it as the weather closes in
+    const e = pmremTexture(env).rgb, grey = min(dot(e, vec3(0.35, 0.5, 0.15)), 0.55);
+    this.scene.environmentNode = mix(e, vec3(0.80, 0.93, 1.08).mul(grey), this.u.storm.mul(0.9)).mul(this.u.flash.mul(2.6).add(1));
 
     // air: thick over the river and in the low streets, thinner up at the Sé, gold towards
     // the sun and blue-grey away from it
@@ -100,13 +112,14 @@ export class Engine {
     const dir = V.div(max(dist, 0.001));
     const midY = positionWorld.y.add(cameraPosition.y).mul(0.5);
     const drift = texture(NOISE, positionWorld.xz.div(150).add(vec2(this.u.time.mul(0.0016), 0))).r;
-    const density = exp(max(midY, 0).div(-26)).mul(0.0062).add(0.0021).mul(drift.mul(0.7).add(0.65)).mul(this.u.haze);
+    const density = exp(max(midY, 0).div(-26)).mul(0.0062).add(0.0021).mul(drift.mul(0.7).add(0.65)).mul(this.u.haze).mul(this.u.storm.mul(0.9).add(1));
     const amount = float(1).sub(exp(density.mul(max(dist.sub(4), 0)).negate())).min(0.94);
     this.scene.fogNode = fog(this._air(max(dot(dir, this.u.sunDir), 0)), amount);
   }
 
   _air(s) {
-    return mix(vec3(0.34, 0.40, 0.49), vec3(0.98, 0.74, 0.50), pow(s, 5).mul(0.75)).add(vec3(0.9, 0.55, 0.26).mul(pow(s, 40)).mul(0.5));
+    const fair = mix(vec3(0.34, 0.40, 0.49), vec3(0.98, 0.74, 0.50), pow(s, 5).mul(0.62)).add(vec3(0.9, 0.55, 0.26).mul(pow(s, 40)).mul(0.4));
+    return mix(fair, vec3(0.215, 0.245, 0.285), this.u.storm.mul(0.95)).mul(this.u.flash.mul(1.7).add(1));
   }
 
   setSun(sun) {
@@ -122,15 +135,17 @@ export class Engine {
     this.shadows?.dispose();
     this.shadows = new ClipShadows(this.sun, this.u.sunDir.value, { res: q.shadow, sizes: q.rings });
     this.sun.shadow.shadowNode = this.shadows;
-    this.pipeline?.dispose?.();
+    this.pipeline?.dispose?.(); this.air?.dispose(); this.air = null;
     const post = this.pipeline = new THREE.RenderPipeline(renderer);
     post.outputColorTransform = false;
 
     const lit = pass(scene, camera);
-    let img;
+    let img, beams = null;
+    this.scaled = [lit];
     if (q.ao || q.taa) {
       const pre = pass(scene, camera);
       pre.transparent = false;
+      this.scaled.push(pre);
       const shapes = new THREE.Layers(); shapes.mask = mask(LAYER.MOVING, LAYER.CITY, LAYER.FLAT);
       pre.setLayers(shapes);
       pre.setMRT(mrt({ output: packNormalToRGB(normalView), velocity }));
@@ -147,12 +162,22 @@ export class Engine {
         const occl = gt.getTextureNode().sample(screenUV).r;
         lit.contextNode = builtinAOContext(pow(occl, 1.25));
       }
-      img = q.taa ? traa(lit, depth, motion, camera) : lit.getTextureNode();
+      // depth first, then occlusion, then the picture that needs them both. Left to find its
+      // own order the lit pass can start first and ask for depth halfway through itself.
+      const draw = lit.updateBefore.bind(lit);
+      lit.updateBefore = (frame) => { frame.updateBeforeNode(pre); if (q.ao) frame.updateBeforeNode(this.ao); return draw(frame); };
+      img = q.taa ? taau(lit, depth, motion, camera) : lit.getTextureNode();
+      if (q.air) { this.air = new SunAir(depth, camera, this, q.air); beams = this.air.over(); }
     } else img = lit.getTextureNode();
 
     const hand = pass(scene, this.handCamera, { samples: q.taa ? 4 : 0 });
     const h = hand.getTextureNode();
-    let col = mix(img.rgb, h.rgb, h.a).toVar();
+    this.rain?.wire(this.scaled.at(-1).getTextureNode('depth'), camera);
+    this.setScale(1);
+    let far = img.rgb;
+    if (beams) far = far.add(vec3(1.0, 0.70, 0.42).mul(beams).mul(u.beams));
+    // the hand is drawn over nothing, so its colour already carries its own coverage
+    let col = far.mul(float(1).sub(h.a)).add(h.rgb).toVar();
     if (q.bloom) col = col.add(bloom(vec4(col, 1), 0.16, 0.7, 1.1).rgb);
     post.outputNode = this._grade(col);
     post.needsUpdate = true;
@@ -180,6 +205,10 @@ export class Engine {
       return vec4(clamp(c, 0, 1), 1);
     })();
   }
+
+  // How large the city is drawn before it is rebuilt at full size: the preset's share, and
+  // then whatever the machine is keeping up with. The screen itself never changes size.
+  setScale(k) { this.scale = k; for (const p of this.scaled) p.setResolutionScale(this.quality.scale * k); }
 
   setSize(w, h, ratio) {
     this.camera.aspect = this.handCamera.aspect = w / h;

@@ -11,7 +11,7 @@ export class Near {
   gather() {
     const known = new Map(this.list.map((e) => [e.o, e])), list = [];
     const walk = (o) => {
-      if (o.isCamera || o.userData.baked || o.isSkinnedMesh || o.isBone || o.isInstancedMesh || o.isLight) return;
+      if (o.isCamera || o.userData.baked || o.isSkinnedMesh || o.isBone || o.isInstancedMesh || o.isLight || (o.isMesh && !o.frustumCulled)) return;   // rain and sky go wherever the eye goes
       if ((o.isMesh || o.isSprite) && !o.isPoints) {
         const e = known.get(o);
         if (e) list.push(e);

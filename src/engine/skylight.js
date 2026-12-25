@@ -8,14 +8,15 @@ import { sky } from './materials.js';
 import { track, BASE } from './assets.js';
 
 export const GRID = { x: -118, y: -2, z: -201, cell: 2, nx: 130, ny: 26, nz: 177 };
-let data = null;
+let data = null, tops = null;
 
 export async function loadSkylight() {
   const { nx, ny, nz, cell } = GRID;
   const res = await track(fetch(`${BASE}skylight.bin`));
   data = new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   const top = await track(fetch(`${BASE}heights.bin`));
-  const h = new THREE.DataTexture(new Uint8Array(await new Response(top.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), nx * cell, nz * cell, THREE.RedFormat);
+  tops = new Uint8Array(await new Response(top.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const h = new THREE.DataTexture(tops, nx * cell, nz * cell, THREE.RedFormat);
   h.minFilter = h.magFilter = THREE.LinearFilter; h.unpackAlignment = 1; h.needsUpdate = true;
   sky.tall.value = h;
   const t = new THREE.Data3DTexture(data, nx, ny, nz);
@@ -24,6 +25,12 @@ export async function loadSkylight() {
   sky.tex.value = t;
   sky.min.value.set(GRID.x, GRID.y, GRID.z); sky.size.value.set(nx * cell, ny * cell, nz * cell);
   sky.floor.value = 0.035;
+}
+
+// The highest thing standing over a point, in metres.
+export function tallAt(x, z) {
+  const w = GRID.nx * GRID.cell, d = GRID.nz * GRID.cell, i = Math.floor(x - GRID.x), j = Math.floor(z - GRID.z);
+  return !tops || i < 0 || j < 0 || i >= w || j >= d ? -1e3 : tops[j * w + i] / 4 + GRID.y;
 }
 
 // The same thing on this side of the fence, for the eye: 0 shut in, 1 under open sky.

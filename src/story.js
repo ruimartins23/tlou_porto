@@ -311,6 +311,10 @@ export class Story {
         this.ui.areaCard('Escadas do Codeçal', tx('down the old wall', 'pela muralha velha'));
         if (this.stage === 5) this.setStage(6);
         this.setCheckpoint(new THREE.Vector3(102, 16, -3), Math.PI * 0.75, 6);
+        this.say([
+          { speaker: 'Beatriz', text: tx('It\'s coming down so hard I can\'t hear my own feet.', 'Chove tanto que nem oiço os meus próprios passos.') },
+          { speaker: 'Inês', text: tx('Then neither can they. And under thunder they\'d miss a gunshot. Watch for the flash, wait for the sound — then move.', 'Então eles também não. E debaixo de um trovão nem um tiro ouviam. Vês o clarão, esperas pelo som — e só depois avanças.') },
+        ]);
       }),
       this.trig('bridgeTalk', L.bridgeNorth, 7, () => this.stage >= 6, () => {
         this.ui.areaCard('Ponte de D. Luís I', tx('the lower deck', 'o tabuleiro inferior'));

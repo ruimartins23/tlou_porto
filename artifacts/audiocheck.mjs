@@ -134,7 +134,7 @@ const zones = await page.evaluate(async () => {
   const bridge = await goTo(114, 6, 56);    // mid-span, the herd below
   return { beds, quay, station, bridge };
 });
-check('ambience beds exist', zones.beds === 4, `${zones.beds} beds`);
+check('ambience beds exist', zones.beds === 6, `${zones.beds} beds`);
 check('the zone follows the player',
   zones.quay.zone !== zones.station.zone && zones.station.zone !== zones.bridge.zone,
   `${zones.quay.zone} / ${zones.station.zone} / ${zones.bridge.zone}`);

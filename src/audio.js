@@ -26,6 +26,12 @@ export class GameAudio {
     if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
   }
 
+  whiteBuffer(seconds = 3) {
+    const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * seconds), this.ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+
   noiseBuffer(seconds = 2) {
     const len = Math.floor(this.ctx.sampleRate * seconds);
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -42,9 +48,9 @@ export class GameAudio {
   // ---- ambience beds -------------------------------------------------------------
   // One bed for the whole city made every district sound identical. Each zone now mixes
   // its own set of loops, crossfaded over a couple of seconds as you move between them.
-  makeBed({ filter = 'lowpass', freq = 360, q = 0.7, gain = 0, lfoRate = 0.09, lfoDepth = 80 }) {
+  makeBed({ filter = 'lowpass', freq = 360, q = 0.7, gain = 0, lfoRate = 0.09, lfoDepth = 80, white = false }) {
     const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer(4);
+    src.buffer = white ? this.whiteBuffer(4) : this.noiseBuffer(4);
     src.loop = true;
     const filt = this.ctx.createBiquadFilter();
     filt.type = filter;
@@ -75,6 +81,9 @@ export class GameAudio {
       room:  this.makeBed({ filter: 'lowpass', freq: 190, gain: 0, lfoRate: 0.04, lfoDepth: 40 }),
       // the herd: hundreds of feet dragging, felt more than heard
       herd:  this.makeBed({ filter: 'bandpass', freq: 240, q: 0.9, gain: 0, lfoRate: 0.5, lfoDepth: 120 }),
+      // rain on stone and water, and the same rain heard from under a roof
+      rainOut: this.makeBed({ filter: 'bandpass', freq: 3400, q: 0.35, gain: 0, lfoRate: 0.11, lfoDepth: 700, white: true }),
+      rainIn: this.makeBed({ filter: 'lowpass', freq: 520, gain: 0, lfoRate: 0.07, lfoDepth: 90, white: true }),
     };
     this.zone = null;
     this.spotT = 4;
@@ -97,6 +106,27 @@ export class GameAudio {
     const m = MIX[zone] || MIX.city;
     const keys = ['river', 'wind', 'room', 'herd'];
     keys.forEach((k, i) => { if (this.beds[k]) this.beds[k].target = m[i]; });
+  }
+
+  setRain(level, outdoors) {
+    if (!this.beds) return;
+    this.beds.rainOut.target = level * (0.012 + 0.075 * outdoors);
+    this.beds.rainIn.target = level * 0.085 * (1 - outdoors * 0.55);
+  }
+
+  // A clap close by cracks first; all of them roll away over the river.
+  thunder(near = 0.5, outdoors = 1) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, dur = 4.5 + near * 1.5, loud = (0.30 + near * 0.42) * (0.55 + 0.45 * outdoors);
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuffer(dur);
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass';
+    f.frequency.setValueAtTime(outdoors > 0.4 ? 420 + near * 900 : 260, t); f.frequency.exponentialRampToValueAtTime(75, t + dur * 0.8);
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, t);
+    let at = t + 0.05; g.gain.linearRampToValueAtTime(loud, at);
+    for (const k of [0.35, 0.8, 0.4, 0.55, 0.22]) { at += 0.28 + Math.random() * 0.4; g.gain.linearRampToValueAtTime(loud * k, at); }
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(this.master); src.start(t); src.stop(t + dur);
+    if (near > 0.45 && outdoors > 0.4) { this.noiseBurst(0.09, 0.30 * near, 2600, 0, 'highpass'); this.noiseBurst(0.4, 0.26 * near, 1300, 0.03); }
   }
 
   // a zone-flavoured one-shot: gulls on the water, crows in the streets, drips indoors,

@@ -58,6 +58,7 @@ export function installTestHooks(ctx) {
     const fy = y === null ? v.pos[1] : y;
     ctx.follower.teleportTo(new THREE.Vector3(v.pos[0] + 1.4, fy, v.pos[2] + 1.2));
     if (ctx.story.stage < v.stage) ctx.story.setStage(v.stage);
+    ctx.weather.setStage(ctx.story.stage, true);
     // a capture at stage N should carry the kit the player would actually have by then
     for (const k of v.kit) ctx.weapons.give(k, 24);
     ctx.weapons.switchTo(v.weapon);

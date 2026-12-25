@@ -15,8 +15,9 @@ import { Lang, setLang, tr, UI_TEXT } from './lang.js';
 import { Settings, loadSettings, saveSettings, applySettings, pixelRatioFor } from './settings.js';
 import { hasSave, saveGame, loadGame, clearSave } from './save.js';
 import { Tutorial } from './tutorial.js';
+import { Weather } from './weather.js';
 import { Nav } from './engine/nav.js';
-import { light } from './engine/materials.js';
+import { light, clock as gameClock } from './engine/materials.js';
 import { stage } from './engine/stage.js';
 import { loadCast } from './bodies.js';
 import { loadSkylight, skyAt } from './engine/skylight.js';
@@ -94,7 +95,7 @@ const near = new Near(scene);
 const _eyeAt = new THREE.Vector3(1e5, 0, 0);
 const eye = (v) => Math.min(3.3, 1.1 / (0.17 + 0.88 * Math.pow(Math.max(0, v), 0.6)));
 let resScale = 1;                                 // stepped down when frames run long
-function resize() { engine.setSize(window.innerWidth, window.innerHeight, pixelRatioFor(Settings.quality) * resScale); }
+function resize() { engine.setSize(window.innerWidth, window.innerHeight, pixelRatioFor(Settings.quality)); }
 window.addEventListener('resize', resize);
 
 // ---------------------------------------------------------------- systems
@@ -126,6 +127,7 @@ player.nav = world.nav;
 const follower = new Follower(scene, world);
 const weapons = new WeaponSystem(camera, world, audio, player);
 const story = new Story(scene, world, ui, audio, player, follower, weapons);
+const weather = new Weather(scene, engine, world, audio);
 
 // ---------------------------------------------------------------- settings
 loadSettings();
@@ -257,9 +259,9 @@ let journalOpen = false;
 let craftOpen = false;
 
 player.uiBlocked = () => ui.dialogueActive || paused || journalOpen || craftOpen || settingsOpen || dead;
-player.onBrickLand = (pos) => { for (const e of enemies) e.hearNoise(pos, 17); };
+player.onBrickLand = (pos) => { for (const e of enemies) e.hearNoise(pos, 17, true); };
 // a molotov shattering is loud and bright — it draws the whole block
-player.onMolotovLand = (pos) => { for (const e of enemies) e.hearNoise(pos, 28); };
+player.onMolotovLand = (pos) => { for (const e of enemies) e.hearNoise(pos, 28, true); };
 player.onVault = () => { for (const e of enemies) e.hearNoise(player.position, 5); };
 player.onSplash = () => ui.toast({ en: 'The Douro grips like a fist. You haul out, soaked and loud — too loud.', pt: 'O Douro agarra como um punho. Sais a custo, encharcada e barulhenta — barulhenta de mais.' });
 
@@ -317,6 +319,7 @@ function updateReveals() {
 story.onCheckpoint = () => autosave();
 story.onStageChange = (n) => {
   audio.setDrone(n === 4 || n === 6);
+  weather.setStage(n);
   if (n >= 1) autosave();
   // arm the city the moment you leave the shelter — no cheap deaths mid-prologue
   if (n >= 1 && !combatArmed) {
@@ -636,6 +639,7 @@ $('btn-start').addEventListener('click', (e) => {
     const ok = loadGame({ story, player, weapons, ui, follower, enemies,
       onStage: (n) => { combatArmed = n >= 1; for (const en of enemies) { if (n >= 1) armEnemy(en); else en.setActive(false); } } });
     if (ok) {
+      weather.setStage(story.stage, true);
       ui.setHealth(player.health, player.maxHealth);
       ui.setSupplies(player.bandages, player.bricks, player.molotovs);
       ui.setShivs(player.shivs);
@@ -711,25 +715,29 @@ const clock = new THREE.Timer();
 let frozen = false;
 let simT = 0;
 
-// Dynamic resolution. The presets pick a pixel ratio for the display, but the display
-// is not the machine: a 5K monitor on integrated graphics, or a browser without the
-// fast paths, still drops under 60. Watch the real frame delta and trade pixels for
-// frames — down a notch when a second averages worse than 17.5ms, back up when it
-// averages under 10 — never below 60% of the preset, never above it. The capture
-// harness runs on a fixed step and keeps its exact resolution.
-let resEma = 16.7, resHold = 0;
+// Dynamic resolution. The target is 60 frames a second: when a second averages longer than
+// that, the city is drawn a step smaller before it is rebuilt at full size. A 60Hz screen
+// never shows a frame faster than 16.7ms, so "there is room" cannot be read off the clock.
+// Instead it tries the step back up now and then, and waits longer after each try that fails.
+// The capture harness runs on a fixed step and keeps its exact resolution.
+let resEma = 16.7, resHold = 0, resTry = 6, resWait = 6, resUp = false;
 function adaptResolution(delta) {
   if (testMode || frozen || paused || !started) return;
-  resEma += (delta * 1000 - resEma) * 0.05;
-  resHold += delta;
-  if (resHold < 1) return;
+  resEma += (Math.min(delta, 0.05) * 1000 - resEma) * 0.05;
+  resHold += delta; resTry -= delta;
+  if (resHold < 1.2) return;
   resHold = 0;
   let next = resScale;
-  if (resEma > 17.5 && resScale > 0.6) next = Math.max(0.6, resScale * 0.88);
-  else if (resEma < 10 && resScale < 1) next = Math.min(1, resScale * 1.08);
+  if (resEma > 18 && resScale > 0.62) {
+    next = Math.max(0.62, resScale * 0.9);
+    if (resUp) resWait = Math.min(60, resWait * 2);          // the last step up did not hold
+    resTry = resWait; resUp = false;
+  } else if (resScale < 1 && (resEma < 11 || (resEma < 17.2 && resTry <= 0))) {
+    next = Math.min(1, resScale * 1.1); resTry = resWait; resUp = true;
+  } else resUp = false;
   if (next === resScale) return;
-  resScale = next;
-  resize();
+  resScale = next; resEma = 16.7;
+  engine.setScale(resScale);
 }
 
 // Things that happen a moment from now, in game time: they wait out a pause and a
@@ -905,13 +913,15 @@ function frame() {
   // keep only the nearby lights live and the shadow frustum tight around the player
   world.updateLights(camera.position, dt);
 
-  engine.u.time.value = propTime.value = t;
+  engine.u.time.value = propTime.value = gameClock.value = t;
   near.update(camera.position, dt);
   // the eye opens up in the dark and the haze stays out of doors
   seen += (skyAt(camera.position) - seen) * (_eyeAt.distanceToSquared(camera.position) > 36 ? 1 : Math.min(1, dt * 1.6));     // at once after a jump
   _eyeAt.copy(camera.position);
-  engine.u.exposure.value = eye(seen);
+  engine.u.exposure.value = eye(seen) * Settings.brightness;
   engine.u.haze.value = 0.10 + 0.90 * Math.min(1, seen * 2.2);
+  weather.calm = Settings.reducedMotion;
+  weather.update(dt, camera.position, Math.min(1, seen * 1.8));
   if (!window.__simOnly) engine.render();      // the checks run the game without drawing it
   adaptResolution(raw);
   // Work actually done this frame. Frame *delta* is pinned to the display refresh, so
@@ -982,7 +992,7 @@ if (QA_HOOKS) installQaHooks();
 
 function installQaHooks() {
 window.__settings = Settings;
-window.__game = { THREE, player, story, world, enemies, follower, weapons, ui, camera, scene, audio, engine, renderer, armEnemy, seenByPlayer, getFps: () => fpsValue };
+window.__game = { THREE, weather, player, story, world, enemies, follower, weapons, ui, camera, scene, audio, engine, renderer, armEnemy, seenByPlayer, getFps: () => fpsValue };
 
 // Canvas-inspector / visual-harness contract. Real implementations only: a no-op
 // hook captures a live animating scene and then every rerun diffs against noise.
@@ -1015,7 +1025,7 @@ installDiagnostics({
 window.__save = () => saveGame({ story, player, weapons, ui });
 
 installTestHooks({
-  player, story, world, enemies, follower, weapons, ui, camera, scene, audio,
+  weather, player, story, world, enemies, follower, weapons, ui, camera, scene, audio,
   start: async () => {
     if (!started) $('btn-start').click();
     // the title screen fades out over 1s; capturing through it measures the overlay

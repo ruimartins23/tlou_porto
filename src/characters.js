@@ -303,8 +303,10 @@ export class Enemy {
   }
 
   // point noise burst (brick impact, loud events)
-  hearNoise(pos, radius = 18) {
+  // `sharp` sounds (glass, stone on stone) carry through rain; the rest is dulled by it
+  hearNoise(pos, radius = 18, sharp = false) {
     if (!this.active || this.dead || this.stunT > 0) return;
+    if (!sharp) radius *= this.world.hush ?? 1;
     if (this.group.position.distanceTo(pos) < radius) {
       if (this.state !== 'chase') {
         this.suspicion = Math.max(this.suspicion, 0.6);
@@ -321,9 +323,9 @@ export class Enemy {
     let d = this.group.position.distanceTo(playerPos);
     // a storey of granite between you muffles a footstep
     if (Math.abs((playerPos.y - EYE) - this.group.position.y) > 2.6) d *= 1.9;
-    const range = running ? this.cfg.hearRun
+    const range = (running ? this.cfg.hearRun
       : crouching ? (this.cfg.hearCrouch ?? 1.2)
-      : this.cfg.hearWalk;
+      : this.cfg.hearWalk) * (this.world.hush ?? 1);
     if (d < range) {
       const closeness = 1 - d / range;
       this.suspicion = Math.min(1, this.suspicion + (0.5 + closeness * 1.6) * dt);
@@ -345,7 +347,7 @@ export class Enemy {
   canSee(playerPos) {
     if (this.cfg.sightRange <= 0) return 0;
     const p = this.group.position;
-    const range = this.cfg.sightRange * (this.preyLow ? 0.78 : 1);
+    const range = this.cfg.sightRange * (this.preyLow ? 0.78 : 1) * (this.world.murk ?? 1);
     const dx = playerPos.x - p.x, dz = playerPos.z - p.z;
     const ty = playerPos.y - EYE + (this.preyLow ? 0.85 : 1.45);
     const dist = Math.hypot(dx, ty - p.y - 1.6, dz);
