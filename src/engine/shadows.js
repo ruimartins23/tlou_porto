@@ -1,0 +1,84 @@
+// CINZA engine — the sun's shadows.
+//
+// Three square maps around the player, each about four times wider than the last. The near
+// one is redrawn every frame with everything in it, the middle one every other frame, and
+// the wide one holds only the city, which does not move, so it is redrawn only once the
+// player has walked far enough to need it. All three slide in whole texels, so an edge
+// never crawls.
+import * as THREE from 'three';
+import { Fn, shadow, positionWorld, uniform, dot, abs, max, mix, smoothstep, float } from 'three/tsl';
+
+// what a camera can be asked to see
+export const LAYER = { DRAW: 0, HAND: 1, MOVING: 2, CITY: 3, FLAT: 4 };
+export const mask = (...l) => l.reduce((m, i) => m | (1 << i), 0);
+
+class Caster extends THREE.Object3D {
+  constructor() { super(); this.target = new THREE.Object3D(); }
+}
+
+export class ClipShadows extends THREE.ShadowBaseNode {
+  constructor(light, toSun, { res = 2048, sizes = [13, 48, 180] } = {}) {
+    super(light);
+    this.toSun = toSun;
+    this.right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), toSun).normalize();
+    this.up = new THREE.Vector3().crossVectors(toSun, this.right);
+    this.frame = 0;
+    this.rings = sizes.map((size, i) => {
+      const lw = new Caster();
+      lw.castShadow = true;
+      const s = light.shadow.clone();
+      const texel = (2 * size) / res;
+      s.mapSize.set(res, res);
+      s.bias = -0.00006 - texel * 0.0011;
+      s.normalBias = 0.012 + texel * 0.9;
+      s.radius = i === 0 ? 2.6 : i === 1 ? 1.5 : 1.1;
+      const c = s.camera;
+      c.left = c.bottom = -size; c.right = c.top = size; c.near = 1; c.far = 560;
+      c.layers.mask = i < 2 ? mask(LAYER.MOVING, LAYER.CITY) : mask(LAYER.CITY);
+      c.updateProjectionMatrix();
+      s.autoUpdate = false; s.needsUpdate = true;
+      lw.shadow = s;
+      return { size, texel, lw, node: shadow(lw, s), centre: uniform(new THREE.Vector3(1e6, 0, 0)), seen: new THREE.Vector3(1e6, 0, 0) };
+    });
+    this._t = new THREE.Vector3();
+  }
+
+  update(focus, ahead) {
+    this.frame++;
+    this.rings.forEach((r, i) => {
+      // lean the map the way the player looks: nobody sees the shadow behind them
+      const t = this._t.copy(focus).addScaledVector(ahead, r.size * (i < 2 ? 0.55 : 0.2));
+      const far = t.distanceTo(r.seen) > r.size * (i === 0 ? 0 : i === 1 ? 0.04 : 0.09);
+      const due = i === 0 || (i === 1 && (this.frame & 1)) || (i === 2 && (far || this.frame < 4));
+      if (!due) return;
+      r.seen.copy(t);
+      const a = Math.round(t.dot(this.right) / r.texel) * r.texel, b = Math.round(t.dot(this.up) / r.texel) * r.texel, c = t.dot(this.toSun);
+      const p = r.centre.value.set(0, 0, 0).addScaledVector(this.right, a).addScaledVector(this.up, b).addScaledVector(this.toSun, c);
+      r.lw.target.position.copy(p); r.lw.target.updateMatrixWorld();
+      r.lw.position.copy(p).addScaledVector(this.toSun, 280); r.lw.updateMatrixWorld();
+      r.lw.shadow.needsUpdate = true;
+    });
+  }
+
+  // each ring looks after its own map; there is nothing to do per render here
+  updateBefore() {}
+
+  reset() { this.frame = 0; for (const r of this.rings) { r.seen.set(1e6, 0, 0); r.lw.shadow.needsUpdate = true; } }
+
+  setup() {
+    const R = uniform(this.right), U = uniform(this.up);
+    return Fn((builder) => {
+      this.setupShadowPosition(builder);
+      const out = (r) => {
+        const d = positionWorld.sub(r.centre);
+        return max(abs(dot(d, R)), abs(dot(d, U))).div(r.size);
+      };
+      const [near, mid, wide] = this.rings;
+      const w = mix(float(wide.node), float(1), smoothstep(0.9, 0.99, out(wide)));
+      const m = mix(float(mid.node), w, smoothstep(0.82, 0.96, out(mid)));
+      return mix(float(near.node), m, smoothstep(0.78, 0.95, out(near)));
+    })();
+  }
+
+  dispose() { for (const r of this.rings) r.lw.shadow.dispose(); super.dispose?.(); }
+}

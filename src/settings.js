@@ -33,9 +33,9 @@ export function saveSettings() {
 // so the frame never exceeds the budget — a laptop keeps its full sharpness, a 5K
 // monitor renders at about 1.1x and still looks crisp under SMAA.
 const PRESETS = {
-  high:   { pixelCap: 2,   pixelBudget: 4.6e6, shadow: 2048, bloom: true,  smaa: true,  shadows: true },
-  medium: { pixelCap: 1.5, pixelBudget: 2.6e6, shadow: 1024, bloom: true,  smaa: false, shadows: true },
-  low:    { pixelCap: 1,   pixelBudget: 1.5e6, shadow: 512,  bloom: false, smaa: false, shadows: false },
+  high:   { pixelCap: 2,   pixelBudget: 4.6e6, shadow: 2048, rings: [13, 48, 180], ao: true,  aoScale: 0.5, aoSamples: 16, taa: true,  bloom: true,  mirror: 0.5 },
+  medium: { pixelCap: 1.5, pixelBudget: 2.6e6, shadow: 1536, rings: [13, 48, 180], ao: true,  aoScale: 0.5, aoSamples: 8,  taa: true,  bloom: true,  mirror: 0.25 },
+  low:    { pixelCap: 1,   pixelBudget: 1.5e6, shadow: 1024, rings: [16, 56, 180],  ao: false, aoScale: 0.5, aoSamples: 8,  taa: false, bloom: false, mirror: 0 },
 };
 
 export function pixelRatioFor(preset, width = window.innerWidth, height = window.innerHeight) {
@@ -44,27 +44,10 @@ export function pixelRatioFor(preset, width = window.innerWidth, height = window
   return Math.max(0.75, Math.min(window.devicePixelRatio || 1, p.pixelCap, byBudget));
 }
 
-export function applySettings({ renderer, composer, audio, world, bloomPass, smaaPass }) {
-  // brightness
-  if (renderer) renderer.toneMappingExposure = BASE_EXPOSURE * Settings.brightness;
-  // volume
+export function applySettings({ engine, audio }) {
+  engine.u.exposure.value = BASE_EXPOSURE * Settings.brightness;
   if (audio && audio.master) audio.master.gain.value = BASE_VOLUME * Settings.volume;
-  audio && (audio.volumeScale = Settings.volume);
-
+  if (audio) audio.volumeScale = Settings.volume;
   const p = PRESETS[Settings.quality] || PRESETS.high;
-  if (renderer) {
-    renderer.setPixelRatio(pixelRatioFor(Settings.quality));
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.shadowMap.enabled = p.shadows;
-    if (composer) composer.setSize(window.innerWidth, window.innerHeight);
-  }
-  if (bloomPass) bloomPass.enabled = p.bloom;
-  if (smaaPass) smaaPass.enabled = p.smaa;
-
-  // resize the sun's shadow map only when the preset actually changes it
-  const sun = world && world.sun;
-  if (sun && sun.shadow.mapSize.width !== p.shadow) {
-    sun.shadow.mapSize.set(p.shadow, p.shadow);
-    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-  }
+  if (engine.quality !== p) engine.build(p);
 }

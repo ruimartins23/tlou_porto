@@ -1,12 +1,7 @@
 // CINZA — bootstrap and game loop.
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { CinemaGrade } from './grade.js';
+import { Engine, VIEW_LAYER } from './engine/render.js';
+import { loadSky, texturesReady, setProgress } from './engine/assets.js';
 import { World } from './world.js';
 import { buildDistricts } from './districts.js';
 import { Player, RECIPES } from './player.js';
@@ -20,6 +15,8 @@ import { Settings, loadSettings, saveSettings, applySettings, pixelRatioFor } fr
 import { hasSave, saveGame, loadGame, clearSave } from './save.js';
 import { Tutorial } from './tutorial.js';
 import { Nav } from './engine/nav.js';
+import { light } from './engine/materials.js';
+import { stage } from './engine/stage.js';
 import { SIGHT } from './engine/physics.js';
 import { installTestHooks, installDiagnostics } from './testhooks.js';
 
@@ -80,64 +77,19 @@ const ESSENTIALS = [
 const $ = (id) => document.getElementById(id);
 
 // ---------------------------------------------------------------- renderer
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.18;   // the ash grade eats a lot of light back
-renderer.info.autoReset = false;       // reset once per frame in the loop, not per pass
-$('app').appendChild(renderer.domElement);
+setProgress((k) => { const bar = $('loading-bar'); if (bar) bar.style.transform = `scaleX(${(k * 0.8).toFixed(3)})`; });
+const engine = await new Engine($('app')).init();
+const { renderer, scene, camera } = engine;
+const VIEWMODEL_LAYER = VIEW_LAYER;
+const GRAIN_BASE = engine.u.grain.value;          // restored when reduced motion is off
 
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 1500);
-scene.add(camera); // weapon view-models are parented to the camera
-
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-// The weapon in hand is drawn in a second pass on its own layer, after the depth buffer
-// is cleared: pressed against a wall the shotgun barrel used to vanish into the plaster.
-// Lights enable the layer too, so the hands are lit by the same world.
-export const VIEWMODEL_LAYER = 1;
-class ViewmodelPass extends RenderPass {
-  constructor(scene, camera) {
-    super(scene, camera);
-    this.clear = false;
-    this.clearDepth = true;
-  }
-  render(renderer, writeBuffer, readBuffer, deltaTime, maskActive) {
-    this.camera.layers.set(VIEWMODEL_LAYER);
-    super.render(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
-    this.camera.layers.set(0);
-  }
-}
-composer.addPass(new ViewmodelPass(scene, camera));
-// subtle HDR bloom for embers, sky glow, muzzle flash — tuned low so it never blows out
-const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.5, 0.55, 1.0);   // only over-white blooms: sun, flame, muzzle, lamps
-composer.addPass(bloom);
-// tone-map + sRGB (reads renderer.toneMapping); bloom above runs in linear HDR
-composer.addPass(new OutputPass());
-// cinematic grade in display space: contrast, teal/orange split-tone, vignette, grain
-const grade = new ShaderPass(CinemaGrade);
-composer.addPass(grade);
-// anti-aliasing last, on the finished frame
-const smaa = new SMAAPass(window.innerWidth, window.innerHeight);
-composer.addPass(smaa);
-const GRAIN_BASE = grade.uniforms.uGrain.value;   // restored when reduced motion is off
-
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setPixelRatio(pixelRatioFor(Settings.quality) * resScale);   // the pixel budget follows the window
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  composer.setSize(window.innerWidth, window.innerHeight);
-  grade.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
-});
+let resScale = 1;                                 // stepped down when frames run long
+function resize() { engine.setSize(window.innerWidth, window.innerHeight, pixelRatioFor(Settings.quality) * resScale); }
+window.addEventListener('resize', resize);
 
 // ---------------------------------------------------------------- systems
 const audio = new GameAudio();
-const world = new World(scene);
+const world = new World(scene, engine.u.time);
 buildDistricts(world);
 // Merge the static city into one mesh per material per spatial cell. The scene is ~2600
 // separately-added meshes and almost every one was its own draw call; the triangle count
@@ -145,8 +97,12 @@ buildDistricts(world);
 // raycasts, which hold direct mesh references, keep working.
 // ?nobake disables the merge so a run can be A/B'd against the unmerged scene
 const _q = new URLSearchParams(location.search);
-const bakeStats = _q.has('nobake') ? null : world.bakeStatic({ cell: +(_q.get('cell') || 56) });
-world.buildEnvironment(renderer);
+const bakeStats = _q.has('nobake') ? null : world.bakeStatic({ cell: +(_q.get('cell') || 72) });
+// everything standing in the scene now is the city; whatever arrives later is alive or movable
+for (const o of scene.children) o.userData.city = true;
+engine.setSun(world.sun);
+engine.setSky(await loadSky(Math.atan2(world.toSun.z, world.toSun.x)), world.toSun);
+await texturesReady();
 // Everywhere a body can walk, grown out from the shelter door.
 const _navT = performance.now();
 world.nav = new Nav(world.physics, { bounds: { x1: -118, x2: 142, z1: -201, z2: 152 } }).build(-52, 0, 10);
@@ -163,7 +119,9 @@ const story = new Story(scene, world, ui, audio, player, follower, weapons);
 // ---------------------------------------------------------------- settings
 loadSettings();
 const applyAll = () => {
-  applySettings({ renderer, composer, audio, world, bloomPass: bloom, smaaPass: smaa });
+  applySettings({ engine, audio });
+  world.water.setMirror(engine.quality.mirror);
+  resize();
   applyReducedMotion();
 };
 applyAll();
@@ -187,7 +145,7 @@ function syncSettingsUI() {
 // moving on its own (bob, shake) and stills the grain.
 function applyReducedMotion() {
   player.reducedMotion = !!Settings.reducedMotion;
-  grade.uniforms.uGrain.value = Settings.reducedMotion ? 0 : GRAIN_BASE;
+  engine.u.grain.value = Settings.reducedMotion ? 0 : GRAIN_BASE;
   document.body.classList.toggle('reduced-motion', !!Settings.reducedMotion);
 }
 function openSettings(on) {
@@ -203,7 +161,6 @@ $('set-bright').addEventListener('input', (e) => { Settings.brightness = +e.targ
 $('set-vol').addEventListener('input', (e) => { Settings.volume = +e.target.value; applyAll(); syncSettingsUI(); saveSettings(); });
 document.querySelectorAll('.qbtn').forEach((b) => b.addEventListener('click', () => {
   Settings.quality = b.dataset.q; applyAll(); syncSettingsUI(); saveSettings();
-  grade.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
 }));
 $('set-motion').addEventListener('change', (e) => {
   Settings.reducedMotion = e.target.checked; applyAll(); saveSettings();
@@ -220,10 +177,10 @@ const enemies = [
   // the climb — São João & the Largo (a small pack)
   new Enemy(scene, world, 'errante', [[11, 5, -36], [12, 8.5, -48]], audio),
   new Enemy(scene, world, 'errante', [[-5, 12, -70], [20, 12, -80], [8, 12, -62]], audio),
-  new Enemy(scene, world, 'errante', [[32, 12, -64], [-14, 12, -66]], audio),
-  new Enemy(scene, world, 'errante', [[24, 12, -84], [-2, 12, -58]], audio),
+  new Enemy(scene, world, 'errante', [[32, 12, -73], [-14, 12, -73]], audio),
+  new Enemy(scene, world, 'errante', [[24, 12, -84], [-2, 12, -69]], audio),
   new Enemy(scene, world, 'errante', [[4, 12, -74], [30, 12, -72]], audio),   // Largo — added
-  new Enemy(scene, world, 'errante', [[16, 12, -56], [-8, 12, -78]], audio),  // Largo — added
+  new Enemy(scene, world, 'errante', [[11, 12, -60], [-8, 12, -78]], audio),  // Largo — added
   // Rua das Flores approach
   new Enemy(scene, world, 'errante', [[27, 17, -100], [27, 20, -112]], audio),
   new Enemy(scene, world, 'errante', [[20, 15, -98], [30, 18, -106]], audio), // Flores — added
@@ -722,7 +679,7 @@ function onPlayerDeath() {
   weapons.aiming = false;
   // drop focus mode cleanly
   listening = false; player.focusing = false;
-  grade.uniforms.uListen.value = 0;
+  engine.u.listen.value = 0;
   for (const e of enemies) e.setGhost(false);
   story.onDeath();
   ui.fade(true);
@@ -749,7 +706,7 @@ let simT = 0;
 // frames — down a notch when a second averages worse than 17.5ms, back up when it
 // averages under 10 — never below 60% of the preset, never above it. The capture
 // harness runs on a fixed step and keeps its exact resolution.
-let resScale = 1, resEma = 16.7, resHold = 0;
+let resEma = 16.7, resHold = 0;
 function adaptResolution(delta) {
   if (testMode || frozen || paused || !started) return;
   resEma += (delta * 1000 - resEma) * 0.05;
@@ -761,10 +718,7 @@ function adaptResolution(delta) {
   else if (resEma < 10 && resScale < 1) next = Math.min(1, resScale * 1.08);
   if (next === resScale) return;
   resScale = next;
-  renderer.setPixelRatio(pixelRatioFor(Settings.quality) * resScale);
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  composer.setSize(window.innerWidth, window.innerHeight);
-  grade.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
+  resize();
 }
 
 // Things that happen a moment from now, in game time: they wait out a pause and a
@@ -792,7 +746,7 @@ function tick(dt) {
       listening = (!!player.keys['KeyV'] || window.__forceListen) && player.canControl;
       player.focusing = listening;
       if (listening && !wasListening) audio.play('focusIn');
-      grade.uniforms.uListen.value += ((listening ? 0.9 : 0) - grade.uniforms.uListen.value) * Math.min(1, dt * 7);
+      engine.u.listen.value += ((listening ? 0.9 : 0) - engine.u.listen.value) * Math.min(1, dt * 7);
       const pulse = 0.5 + 0.5 * Math.sin(t * 5);
 
       player.update(dt, scene, enemies);
@@ -938,10 +892,9 @@ function frame() {
   const t = simT;
   // keep only the nearby lights live and the shadow frustum tight around the player
   world.updateLights(camera.position, dt);
-  world.updateShadowCamera(player.position);
 
-  grade.uniforms.uTime.value = t;
-  if (!window.__simOnly) composer.render();      // the checks run the game without drawing it
+  engine.u.time.value = t;
+  if (!window.__simOnly) engine.render();      // the checks run the game without drawing it
   adaptResolution(raw);
   // Work actually done this frame. Frame *delta* is pinned to the display refresh, so
   // it looks identical at 60fps whether there is 2ms of headroom or none; this is the
@@ -972,7 +925,10 @@ function frame() {
 }
 // Warm the shader cache before the first frame — otherwise the first time each material
 // is seen the driver compiles it mid-frame and the game hitches as you enter new areas.
-try { renderer.compile(scene, camera); } catch (e) { /* non-fatal */ }
+light(scene);
+const staged = stage(scene);
+engine.shadows.reset();
+engine.render();
 // the world is built and the shaders are warm — drop the loading veil
 {
   const bar = $('loading-bar');
@@ -1007,7 +963,7 @@ if (QA_HOOKS) installQaHooks();
 
 function installQaHooks() {
 window.__settings = Settings;
-window.__game = { THREE, player, story, world, enemies, follower, weapons, ui, camera, scene, audio, grade, renderer, composer, armEnemy, seenByPlayer, getFps: () => fpsValue };
+window.__game = { THREE, player, story, world, enemies, follower, weapons, ui, camera, scene, audio, engine, renderer, armEnemy, seenByPlayer, getFps: () => fpsValue };
 
 // Canvas-inspector / visual-harness contract. Real implementations only: a no-op
 // hook captures a live animating scene and then every rerun diffs against noise.
@@ -1071,11 +1027,11 @@ installTestHooks({
     frozen = on;
     // freezing for a capture also pins the clock and re-poses everything that drifts,
     // so the same state renders the same frame on every run
-    if (on) { simT = 120; world.stabilise(); world.update(simT, 0); grade.uniforms.uTime.value = simT; }
+    if (on) { simT = 120; world.stabilise(); world.update(simT, 0); engine.u.time.value = simT; }
   },
   setReducedMotion: (on) => {
     player.reducedMotion = on;
-    grade.uniforms.uGrain.value = on ? 0 : GRAIN_BASE;
+    engine.u.grain.value = on ? 0 : GRAIN_BASE;
   },
   applyReducedMotion,
   hideDebugUi: () => setFpsShown(false),

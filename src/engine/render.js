@@ -1,0 +1,212 @@
+// CINZA engine — the picture.
+//
+// WebGPU, with three's WebGL2 backend where a browser has none. Each frame:
+//   depth, normals and motion      one light pass over the city
+//   ambient occlusion              half resolution, applied to skylight only
+//   the lit scene                  sun in cascaded shadow, skylight from the baked volume
+//   temporal anti-aliasing         sixteen sub-pixel positions, resolved by motion
+//   the weapon in hand             its own pass, so it never sinks into a wall
+//   bloom, film response, grade
+import * as THREE from 'three';
+import {
+  pass, mrt, output, normalView, velocity, packNormalToRGB, unpackRGBToNormal, sample, screenUV, builtinAOContext,
+  vec2, vec3, vec4, float, uniform, mix, smoothstep, dot, pow, clamp, hash, screenCoordinate, renderOutput, Fn, sin,
+  fog, positionWorld, cameraPosition, normalize, max, exp, texture, positionWorldDirection, equirectUV, fract, abs,
+} from 'three/tsl';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { traa } from 'three/addons/tsl/display/TRAANode.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { ClipShadows, LAYER, mask } from './shadows.js';
+import { NOISE } from './materials.js';
+
+export const VIEW_LAYER = LAYER.HAND;
+
+function flattenSwizzles(code) {
+  const at = { x: 0, y: 1, z: 2, w: 3, r: 0, g: 1, b: 2, a: 3 };
+  const re = /\.([xyzw]{2,4}|[rgba]{2,4})\.([xyzw]{1,4}|[rgba]{1,4})\b/g;
+  for (let was = null; was !== code;) {
+    was = code;
+    code = code.replace(re, (m, a, b) => {
+      const idx = [...b].map((c) => a[at[c]]);
+      return idx.includes(undefined) ? m : '.' + idx.join('');
+    });
+  }
+  return code;
+}
+
+export class Engine {
+  constructor(parent) {
+    const q = new URLSearchParams(location.search);
+    this.renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: q.has('webgl') });
+    const r = this.renderer;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    r.toneMapping = THREE.NoToneMapping;            // done by hand at the end of the chain
+    r.setClearColor(0x000000, 0);
+    r.info.autoReset = false;
+    parent.appendChild(r.domElement);
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.08, 900);
+    this.scene.add(this.camera);                    // the weapon in hand hangs off it
+    this.handCamera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.02, 12);
+    this.handCamera.layers.set(VIEW_LAYER);
+
+    this.u = {
+      time: uniform(0), exposure: uniform(1), listen: uniform(0), grain: uniform(0.035), vignette: uniform(0.26),
+      sunDir: uniform(new THREE.Vector3(0, 1, 0)), haze: uniform(1), hurt: uniform(0),
+    };
+    this.quality = null;
+    this._ahead = new THREE.Vector3();
+  }
+
+  async init() {
+    await this.renderer.init();
+    this.webgpu = !!this.renderer.backend.isWebGPUBackend;
+    const dev = this.renderer.backend.device;
+    if (dev) {
+      // Chromium 153's shader compiler gives up on a swizzle of a swizzle that ends in one
+      // component (`v.xy.x`), and the standard lighting code is full of them. They mean the
+      // same thing collapsed.
+      const make = dev.createShaderModule.bind(dev);
+      dev.createShaderModule = (d) => make({ ...d, code: flattenSwizzles(d.code) });
+    }
+    return this;
+  }
+
+  // ------------------------------------------------------------------ sky, sun, air
+  setSky({ sky, env }, toSun) {
+    this.u.sunDir.value.copy(toSun);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(800, 48, 24), new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false }));
+    const d = normalize(positionWorldDirection);
+    const c = texture(sky, equirectUV(d)).rgb.toVar();
+    // the same haze that hides the far bank, lying along the horizon
+    const s = max(dot(d, this.u.sunDir), 0);
+    const low = smoothstep(0.16, -0.02, d.y);
+    dome.material.colorNode = mix(c, this._air(s), low.mul(0.72));
+    dome.frustumCulled = false;
+    dome.renderOrder = -10;
+    dome.userData.dynamic = true;
+    dome.layers.enable(LAYER.FLAT);
+    this.dome = dome;
+    this.scene.add(dome);
+    this.scene.environment = env;
+    this.scene.environmentIntensity = 1;
+
+    // air: thick over the river and in the low streets, thinner up at the Sé, gold towards
+    // the sun and blue-grey away from it
+    const V = positionWorld.sub(cameraPosition).toVar();
+    const dist = V.length().toVar();
+    const dir = V.div(max(dist, 0.001));
+    const midY = positionWorld.y.add(cameraPosition.y).mul(0.5);
+    const drift = texture(NOISE, positionWorld.xz.div(150).add(vec2(this.u.time.mul(0.0016), 0))).r;
+    const density = exp(max(midY, 0).div(-26)).mul(0.0062).add(0.0021).mul(drift.mul(0.7).add(0.65)).mul(this.u.haze);
+    const amount = float(1).sub(exp(density.mul(max(dist.sub(4), 0)).negate())).min(0.94);
+    this.scene.fogNode = fog(this._air(max(dot(dir, this.u.sunDir), 0)), amount);
+  }
+
+  _air(s) {
+    return mix(vec3(0.34, 0.40, 0.49), vec3(0.98, 0.74, 0.50), pow(s, 5).mul(0.75)).add(vec3(0.9, 0.55, 0.26).mul(pow(s, 40)).mul(0.5));
+  }
+
+  setSun(sun) {
+    this.sun = sun;
+    sun.castShadow = true;
+  }
+
+  // ------------------------------------------------------------------ the chain
+  // Rebuilt when the quality setting changes: a step that is off is not in the graph.
+  build(q) {
+    this.quality = q;
+    const { scene, camera, renderer, u } = this;
+    this.shadows?.dispose();
+    this.shadows = new ClipShadows(this.sun, this.u.sunDir.value, { res: q.shadow, sizes: q.rings });
+    this.sun.shadow.shadowNode = this.shadows;
+    this.pipeline?.dispose?.();
+    const post = this.pipeline = new THREE.RenderPipeline(renderer);
+    post.outputColorTransform = false;
+
+    const lit = pass(scene, camera);
+    let img;
+    if (q.ao || q.taa) {
+      const pre = pass(scene, camera);
+      pre.transparent = false;
+      const shapes = new THREE.Layers(); shapes.mask = mask(LAYER.MOVING, LAYER.CITY, LAYER.FLAT);
+      pre.setLayers(shapes);
+      pre.setMRT(mrt({ output: packNormalToRGB(normalView), velocity }));
+      pre.getTexture('output').type = THREE.UnsignedByteType;
+      const depth = pre.getTextureNode('depth'), packed = pre.getTextureNode('output'), motion = pre.getTextureNode('velocity');
+      if (q.ao) {
+        const gt = this.ao = ao(depth, sample((uv) => unpackRGBToNormal(packed.sample(uv))), camera);
+        gt.resolutionScale = q.aoScale;
+        gt.samples.value = q.aoSamples;
+        gt.radius.value = 0.75;
+        gt.distanceExponent.value = 1.4;
+        gt.thickness.value = 1.2;
+        gt.useTemporalFiltering = q.taa;
+        const occl = gt.getTextureNode().sample(screenUV).r;
+        lit.contextNode = builtinAOContext(pow(occl, 1.25));
+      }
+      img = q.taa ? traa(lit, depth, motion, camera) : lit.getTextureNode();
+    } else img = lit.getTextureNode();
+
+    const hand = pass(scene, this.handCamera, { samples: q.taa ? 4 : 0 });
+    const h = hand.getTextureNode();
+    let col = mix(img.rgb, h.rgb, h.a).toVar();
+    if (q.bloom) col = col.add(bloom(vec4(col, 1), 0.16, 0.7, 1.1).rgb);
+    post.outputNode = this._grade(col);
+    post.needsUpdate = true;
+  }
+
+  _grade(linear) {
+    const u = this.u;
+    return Fn(() => {
+      const c = renderOutput(vec4(linear.mul(u.exposure), 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb.toVar();
+      const luma = dot(c, vec3(0.299, 0.587, 0.114)).toVar();
+      // film response: AgX is deliberately flat, so the contrast is chosen here
+      const k = clamp(c, 0, 1).toVar();
+      c.assign(mix(k, k.mul(k).mul(float(3).sub(k.mul(2))), 0.42));
+      c.assign(mix(vec3(luma), c, 1.12));
+      c.assign(c.mul(mix(vec3(0.93, 0.99, 1.05), vec3(1.04, 1.0, 0.94), smoothstep(0.12, 0.75, luma))));
+      const d = screenUV.sub(0.5);
+      const vig = smoothstep(0.95, 0.25, dot(d, d).mul(2.1)).toVar();
+      c.assign(c.mul(mix(float(1).sub(u.vignette), float(1), vig)));
+      const g = hash(screenCoordinate.x.add(screenCoordinate.y.mul(1973)).add(fract(u.time.mul(7.13)).mul(9973))).sub(0.5);
+      c.assign(c.add(g.mul(u.grain).mul(float(1.15).sub(luma))));
+      // listening: the colour drains out and the edges close in
+      const l = pow(dot(c, vec3(0.3, 0.59, 0.11)), 1.3).mul(0.86);
+      const focus = vec3(l).mul(vec3(0.46, 0.6, 0.84)).mul(sin(u.time.mul(3.4)).mul(0.08).add(0.92)).mul(mix(float(1), vig, 0.7));
+      c.assign(mix(c, focus, u.listen));
+      return vec4(clamp(c, 0, 1), 1);
+    })();
+  }
+
+  setSize(w, h, ratio) {
+    this.camera.aspect = this.handCamera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.handCamera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h);
+  }
+
+  render() {
+    const c = this.camera, h = this.handCamera;
+    c.updateMatrixWorld();
+    c.matrixWorld.decompose(h.position, h.quaternion, h.scale);
+    if (h.fov !== c.fov) { h.fov = c.fov; h.updateProjectionMatrix(); }
+    this.dome?.position.copy(h.position);
+    this._ahead.set(0, 0, -1).applyQuaternion(h.quaternion).setY(0).normalize();
+    this.shadows.update(h.position, this._ahead);
+    this.pipeline.render();
+  }
+
+  // Passes run once per animation frame however often they are asked for. Timings that draw
+  // back to back have to say that a new frame has begun, or they measure nothing.
+  nextFrame() { this.renderer._nodes.nodeFrame.update(); }
+
+  // Nothing left on the graphics queue. For honest timings.
+  idle() {
+    const q = this.renderer.backend.device?.queue;
+    return q ? q.onSubmittedWorkDone() : Promise.resolve();
+  }
+}

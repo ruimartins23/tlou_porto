@@ -204,7 +204,7 @@ export function installDiagnostics(ctx) {
     get renderer() {
       const i = ctx.renderer.info;
       return {
-        calls: i.render.calls,
+        calls: i.render.drawCalls,
         triangles: i.render.triangles,
         lines: i.render.lines,
         points: i.render.points,

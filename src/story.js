@@ -59,9 +59,9 @@ export class Story {
       new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, 1.1), new THREE.MeshStandardMaterial({ color: 0x6b5233, roughness: 0.9 })));
     this.makeProp('shelfBandage', new THREE.Vector3(-47.5, 1.5, 6),
       new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.22), new THREE.MeshStandardMaterial({ color: 0xb8b0a0, roughness: 0.9 })));
-    this.makeProp('pharmacyBandages', new THREE.Vector3(-12, 12.5, -58.2),
+    this.makeProp('pharmacyBandages', new THREE.Vector3(-12, 12.5, -67.2),
       new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.4), new THREE.MeshStandardMaterial({ color: 0xa8a098, roughness: 0.9 })));
-    this.makeProp('largoBricks', new THREE.Vector3(28, 12.15, -61),
+    this.makeProp('largoBricks', new THREE.Vector3(27.4, 12.15, -69),
       this.brickPileMesh());
     this.makeProp('stationBandage', new THREE.Vector3(83, 22.8, -140.5),
       new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.22), new THREE.MeshStandardMaterial({ color: 0xb8b0a0, roughness: 0.9 })));
@@ -77,7 +77,7 @@ export class Story {
     this.makeProp('stationAmmo', new THREE.Vector3(57, 22.15, -145), this.ammoBoxMesh(0x3a4a2a));
     this.makeProp('gaiaShells', new THREE.Vector3(76, 0.15, 116), this.ammoBoxMesh(0x5a3020));
     // molotovs — a scarce, powerful throwable for packs and the herd
-    this.makeProp('molotovLargo', new THREE.Vector3(31, 12.15, -58), this.molotovMesh());
+    this.makeProp('molotovLargo', new THREE.Vector3(35, 12.15, -69), this.molotovMesh());
     this.makeProp('molotovStation', new THREE.Vector3(87, 22.15, -140), this.molotovMesh());
     this.makeProp('molotovSe', new THREE.Vector3(61, 28.15, -78), this.molotovMesh());
     this.makeProp('molotovBridge', new THREE.Vector3(109, 6.15, 20), this.molotovMesh());

@@ -8,6 +8,7 @@ const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 p.on('pageerror', (e) => errors.push(String(e).split('\n')[0]));
 p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
+await p.addInitScript(() => { window.__simOnly = true; });      // this measures the map, not the picture
 await p.goto(process.env.URL || 'http://127.0.0.1:5188', { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 60000 }).catch(() => {});
 if (errors.length) { console.log(errors.join('\n')); process.exit(1); }

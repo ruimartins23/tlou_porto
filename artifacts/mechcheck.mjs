@@ -67,7 +67,7 @@ const r = await p.evaluate(async () => {
     window.__forceListen = true;
     await wait(600);
     const ghosts = near.map((x) => !!(x.ghost && x.ghost.visible));
-    const grade = g.grade.uniforms.uListen.value;
+    const grade = g.engine.u.listen.value;
     window.__forceListen = false;
     await wait(400);
     const ghostsAfter = near.map((x) => !!(x.ghost && x.ghost.visible));

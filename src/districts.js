@@ -1,53 +1,8 @@
 // CINZA — districts: ruined Ribeira, largo shops, São Bento station, the Sé,
 // Gaia cellars, backdrop hills and landmarks.
 import * as THREE from 'three';
-import { ruinFacadeTexture, empenaTexture, backdropFacadeTexture, woodTexture, rand, withSeed } from './textures.js';
-
-// One gable texture repeated down a whole street reads as wallpaper. Four variants,
-// picked per house, break the row up for the cost of three extra 128x256 canvases.
-const EMPENA_VARIANTS = 4;
-const empenaTexes = [];
-const EMPENA_MATS = new Map();
-function empenaMaterial(baseColor, variant = 0) {
-  const v = ((variant % EMPENA_VARIANTS) + EMPENA_VARIANTS) % EMPENA_VARIANTS;
-  // seed-isolated: a gable's own randomness must not shift the street it stands on
-  if (!empenaTexes[v]) empenaTexes[v] = withSeed(7100 + v * 977, () => empenaTexture());
-  const key = `${baseColor}|${v}`;
-  let m = EMPENA_MATS.get(key);
-  if (!m) {
-    m = new THREE.MeshStandardMaterial({
-      map: empenaTexes[v],
-      color: new THREE.Color(baseColor).multiplyScalar(0.62).lerp(new THREE.Color(0xaaa294), 0.55),
-      roughness: 0.98,
-    });
-    EMPENA_MATS.set(key, m);
-  }
-  return m;
-}
-
-// Facade materials are cached by their visual signature. A hundred houses only need a
-// couple of dozen distinct facades — and each duplicate would cost a texture upload plus
-// a full light-uniform upload every frame.
-const FACADE_MATS = new Map();
-function facadeMaterial(color, floors, cols, azulejo) {
-  const key = `${color}|${floors}|${cols}|${azulejo ? 1 : 0}`;
-  let m = FACADE_MATS.get(key);
-  if (!m) {
-    m = new THREE.MeshStandardMaterial({
-      // same isolation: the facade is reproducible from its own key, and building it
-      // leaves the world-generation stream exactly where it found it
-      map: withSeed(5300 + key.length * 131 + floors * 17 + cols,
-        () => ruinFacadeTexture(color, floors, cols, azulejo)),
-      roughness: azulejo ? 0.5 : 0.95,
-    });
-    FACADE_MATS.set(key, m);
-  }
-  return m;
-}
-
-// Ribeira's real palette — ochre, terracotta, river-blue, gold, sage, cream, salmon —
-// kept vivid so the row still reads as Porto through the ashen grade.
-const RUIN_COLORS = ['#c79a3f', '#b0472e', '#3f6d94', '#d6bd5c', '#6d8a4a', '#cabfa2', '#c26b4e', '#a87d3f', '#8a5a86'];
+import { woodTexture, rand, withSeed } from './textures.js';
+import { house, farHouse } from './houses.js';
 
 function signTexture(text, fg = '#c8bd9e', bg = '#241f18', ruined = true) {
   const c = document.createElement('canvas');
@@ -74,133 +29,35 @@ function signTexture(text, fg = '#c8bd9e', bg = '#241f18', ruined = true) {
   return tex;
 }
 
-// A ruined Ribeira/Porto townhouse with baked facade, roof damage, ivy.
+// One house, placed the way this file always has: centre x, width, and the z of its front.
 function ruinHouse(world, x, width, floors, colorIdx, {
-  z = 12, faceDir = 1, depth = 11, groundY = 0, azulejo = false, gutted = false,
+  z = 12, faceDir = 1, depth = 11, groundY = 0, azulejo = null, gutted = false, faces = null, clear = null,
 } = {}) {
-  // Two neighbours with the same floor count share an exact roof height, and where
-  // their footprints overlap the two roof faces fight for the same pixels. A few
-  // centimetres of seeded variation settles it without a visible step.
-  const height = (gutted ? floors * 3.1 * 0.45 : floors * 3.1) + rand() * 0.08;
-  const facadeMat = facadeMaterial(
-    RUIN_COLORS[colorIdx % RUIN_COLORS.length], gutted ? 1 : floors, Math.max(2, Math.round(width / 2.6)), azulejo);
-  const sideCol = empenaMaterial(RUIN_COLORS[colorIdx % RUIN_COLORS.length], colorIdx + floors + (x | 0));
-  const zc = z - faceDir * depth / 2;
-  // A six-slot material array is six draw calls per house and cannot be merged with
-  // anything. The shell carries one material and the street frontage is a separate
-  // plane laid on it, so both halves batch with every other house that shares them.
-  const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), sideCol);
-  body.position.set(x, groundY + height / 2, zc);
-  body.castShadow = true;
-  body.receiveShadow = true;
-  world.scene.add(body);
-  const frontage = new THREE.Mesh(new THREE.PlaneGeometry(width, height), facadeMat);
-  frontage.position.set(x, groundY + height / 2, zc + faceDir * (depth / 2 + 0.03));
-  if (faceDir < 0) frontage.rotation.y = Math.PI;
-  frontage.receiveShadow = true;  // the shell above casts; a coplanar caster only acnes
-  world.scene.add(frontage);
-  world.solid(x - width / 2, x + width / 2, groundY, groundY + height, zc - depth / 2, zc + depth / 2);
-  world.occluders.push(body);
-
-  if (gutted) {
-    // burned-out shell: jagged top + rubble spilling forward
-    const jag = new THREE.Mesh(new THREE.BoxGeometry(width * 0.7, 1.6, depth * 0.8), sideCol);
-    jag.position.set(x + width * 0.1, groundY + height + 0.5, zc);
-    jag.rotation.z = (rand() - 0.5) * 0.3;
-    jag.castShadow = true;
-    world.scene.add(jag);
-    world.rubblePile(x, z + faceDir * 1.6, groundY, Math.min(2.4, width * 0.4), 1.1, 8);
-  } else {
-    // roof: sloped slabs — sometimes one is collapsed leaving a dark hole
-    const slope = 0.5;
-    for (const s of [-1, 1]) {
-      if (rand() < 0.22) {
-        const hole = new THREE.Mesh(new THREE.BoxGeometry(width * 0.9, 0.15, depth / 2), world.mats.dark);
-        hole.position.set(x, groundY + height + 0.1, zc + s * depth / 4);
-        world.scene.add(hole);
-        continue;
-      }
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(width + 0.6, 0.25, depth / 2 + 0.7), world.mats.roof);
-      slab.position.set(x, groundY + height + Math.sin(slope) * depth / 4, zc + s * depth / 4);
-      // The sign was inverted: both slabs lifted their outer edges and dropped the
-      // ridge, so every house wore a valley instead of a gable — roofs pointing the
-      // wrong way up across the whole skyline. With this, the eaves land exactly on
-      // the wall top (which is what the height offset above was written for).
-      slab.rotation.x = s * slope;
-      slab.castShadow = true;
-      world.scene.add(slab);
-    }
-  }
-  // ---- facade relief -------------------------------------------------------------
-  // Painted-on windows read as flat cardboard. Real Porto frontages are all edges:
-  // a granite plinth, sill bands, iron balconies, and a cornice throwing a hard
-  // shadow line under the eaves. These few boxes are what make a wall look built.
-  const front = z + faceDir * 0.06;            // just proud of the facade plane
-  const out = (n) => front + faceDir * n;      // push further out along the facing
-  const trim = world.mats.granite;
-  const floorsN = gutted ? 1 : floors;
-  // plinth — only on frontages that actually stand on a street. Raised storeys and
-  // rows sitting back on the hillside would otherwise wear a granite band in mid-air.
-  const gh = world.groundAt(x, front, groundY + 1.2);
-  if (gh !== null && Math.abs(gh - groundY) < 0.6) {
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(width + 0.16, 0.72, 0.3), trim);
-    plinth.position.set(x, groundY + 0.36, front);
-    plinth.castShadow = true; plinth.receiveShadow = true;
-    world.scene.add(plinth);
-  }
-  // cornice under the roofline
-  const cornice = new THREE.Mesh(new THREE.BoxGeometry(width + 0.5, 0.34, 0.46), trim);
-  cornice.position.set(x, groundY + height - 0.2, out(0.06));
-  cornice.castShadow = true; cornice.receiveShadow = true;
-  world.scene.add(cornice);
-  // per-floor sill band, with an iron balcony on some floors
-  for (let f = 1; f < floorsN; f++) {
-    const fy = groundY + f * 3.1;
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(width - 0.3, 0.13, 0.26), trim);
-    sill.position.set(x, fy + 0.55, front);
-    sill.castShadow = true;
-    world.scene.add(sill);
-    if (rand() < 0.5) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(width * 0.52, 0.52, 0.07), world.mats.iron);
-      rail.position.set(x + (rand() - 0.5) * width * 0.24, fy + 0.86, out(0.22));
-      rail.castShadow = true;
-      world.scene.add(rail);
-      const ledge = new THREE.Mesh(new THREE.BoxGeometry(width * 0.56, 0.1, 0.4), trim);
-      ledge.position.set(rail.position.x, fy + 0.6, out(0.14));
-      ledge.castShadow = true;
-      world.scene.add(ledge);
-    }
-  }
-
-  // ivy climbing the facade
-  if (rand() < 0.6) {
-    const ix = x + (rand() - 0.5) * width * 0.6;
-    const ih = 2 + rand() * (height - 2);
-    world.ivyPatch(ix, groundY + ih / 2 + 0.4, z + faceDir * 0.01, 1.6 + rand() * 2, ih, faceDir > 0 ? 0 : Math.PI);
-  }
-  return body;
+  const back = z - faceDir * depth;
+  house(world, x - width / 2, x + width / 2, Math.min(z, back), Math.max(z, back), groundY, floors,
+    { faces: faces || (faceDir > 0 ? 's' : 'n'), gutted, azulejo, seed: x * 3.1 + z * 7.7 + groundY + colorIdx });
+  // the fallen front lies in the street, except where the street is the only way through
+  if (gutted && !(clear && x > clear[0] && x < clear[1])) world.rubblePile(x, z + faceDir * 1.6, groundY, Math.min(2.4, width * 0.4), 1.1, 8);
 }
 
 function ruinRow(world, xStart, xEnd, opts, gapRanges = []) {
-  let x = xStart;
-  let i = Math.floor(rand() * 8);
-  while (x < xEnd) {
-    // tall + narrow: real Ribeira frontages are ~4–6.5m wide, 4–6 storeys
-    const w = 4 + rand() * 2.6;
-    const inGap = gapRanges.some(([g1, g2]) => x + w > g1 && x < g2);
-    if (inGap) {
-      const g = gapRanges.find(([g1, g2]) => x + w > g1 && x < g2);
-      x = g[1] + rand();
-      continue;
+  // both long sides unless told otherwise, and the end walls beside a gap
+  const long = opts.both === false ? (opts.faceDir > 0 ? 's' : 'n') : 'sn';
+  const spans = [];
+  let a = xStart;
+  for (const [g1, g2] of [...gapRanges].sort((p, q) => p[0] - q[0])) { if (g1 > a) spans.push([a, g1]); a = Math.max(a, g2); }
+  if (a < xEnd) spans.push([a, xEnd]);
+  for (const [s1, s2] of spans) {
+    // real Ribeira frontages are 4 to 6.5m wide: fill the span exactly, no slivers
+    const n = Math.max(1, Math.round((s2 - s1) / 5.2));
+    const w = Array.from({ length: n }, () => 0.8 + rand() * 0.45), sum = w.reduce((p, q) => p + q, 0);
+    let x = s1;
+    for (let i = 0; i < n; i++) {
+      const width = (w[i] / sum) * (s2 - s1);
+      const faces = long + (i === 0 ? 'w' : '') + (i === n - 1 ? 'e' : '');
+      ruinHouse(world, x + width / 2, width, 4 + Math.floor(rand() * 3), i, { ...opts, faces, gutted: rand() < 0.1 });
+      x += width;
     }
-    if (x + w > xEnd) break;
-    ruinHouse(world, x + w / 2, w, 4 + Math.floor(rand() * 3), i, {
-      ...opts,
-      azulejo: rand() < 0.34,
-      gutted: rand() < 0.13,
-    });
-    x += w + 0.12;
-    i++;
   }
 }
 
@@ -275,8 +132,8 @@ function buildRibeira(world) {
   world.scene.add(cube);
   world.grassTufts(11, 17, -7, -1, 0, 22);
   // flank houses of the praça
-  ruinHouse(world, -3, 6.5, 4, 2, { z: 8, faceDir: 1, depth: 8 });
-  ruinHouse(world, 31.5, 7, 4, 5, { z: 8, faceDir: 1, depth: 8, azulejo: true });
+  ruinHouse(world, -3, 6.5, 4, 2, { z: 8, faceDir: 1, depth: 8, faces: 'sne' });
+  ruinHouse(world, 31.5, 7, 4, 5, { z: 8, faceDir: 1, depth: 8, azulejo: true, faces: 'snw' });
   // dead café — broken sign nod to the old days
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), new THREE.MeshBasicMaterial({ map: signTexture('CAFÉ DO CAIS') }));
   sign.position.set(31.5, 4.4, 12.06);
@@ -342,32 +199,32 @@ function buildLargo(world) {
   // shop rows around the largo
   ruinRow(world, -28, 40, { z: -56.5, faceDir: 1, depth: 9, groundY: 12 }, [[6, 16]]);   // south row (above retaining wall, behind São João mouth)
   ruinRow(world, -28, 40, { z: -89.5, faceDir: -1, depth: 9, groundY: 12 }, [[22, 32]]); // north row with Flores gap
-  // São João flanking buildings marching up the slope
+  // the two climbs, walled in by houses that step up with the street
   for (let i = 0; i < 4; i++) {
-    const gy = 1.5 + i * 3;
-    ruinHouse(world, 2, 7, 3, i + 2, { z: -24 - i * 9, faceDir: 1, depth: 8, groundY: gy - 1.5 });
-    ruinHouse(world, 20, 7, 3, i + 5, { z: -24 - i * 9, faceDir: 1, depth: 8, groundY: gy - 1.5 });
+    const gy = i * 3, z = -21.5 - i * 8.6;
+    ruinHouse(world, 2, 7.6, 5, i + 2, { z, depth: 8.6, groundY: gy, faces: 'e' + (i ? '' : 's') });
+    ruinHouse(world, 20, 7.6, 5, i + 5, { z, depth: 8.6, groundY: gy, faces: 'w' + (i ? '' : 's') });
   }
-  // Flores flanking buildings
   for (let i = 0; i < 3; i++) {
-    const gy = 13 + i * 3.4;
-    ruinHouse(world, 18, 7, 3, i + 1, { z: -94 - i * 9, faceDir: 1, depth: 7, groundY: gy - 1 });
-    ruinHouse(world, 36, 7, 3, i + 4, { z: -94 - i * 9, faceDir: 1, depth: 7, groundY: gy - 1 });
+    const gy = 12 + i * 3.2, z = -91 - i * 8.6;
+    ruinHouse(world, 18.1, 7.6, 5, i + 1, { z, depth: 8.6, groundY: gy, faces: 'e' });
+    ruinHouse(world, 35.9, 7.6, 5, i + 4, { z, depth: 8.6, groundY: gy, faces: 'w' });
   }
   // largo dressing
   world.carWreck(-8, -72, 12, 2.2);
-  world.rubblePile(30, -62, 12, 2.6, 1.6, 12);
-  world.barricade(-16, -64, 12, 6, 0.9);
+  world.rubblePile(31, -69, 12, 2.6, 1.6, 12);
+  world.barricade(-16, -70, 12, 6, 0.9);
   world.grassTufts(-26, 38, -88, -58, 12, 140);
   world.lamp(-2, -70, 12, { broken: true });
   world.lamp(24, -84, 12, { light: true });
   // old pharmacy sign (supply spot flavor)
   const ph = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.85), new THREE.MeshBasicMaterial({ map: signTexture('FARMÁCIA ★', '#8fae8f') }));
-  ph.position.set(-12, 15.2, -56.44);
+  ph.position.set(-12, 15.45, -65.66);
+  ph.rotation.y = Math.PI;
   world.scene.add(ph);
 
   world.locations.largo = new THREE.Vector3(5, 12, -72);
-  world.locations.pharmacy = new THREE.Vector3(-12, 12, -58.5);
+  world.locations.pharmacy = new THREE.Vector3(-12, 12, -66.8);
 }
 
 // ------------------------------------------------------------------ São Bento (L2)
@@ -739,7 +596,7 @@ function buildGaia(world) {
   world.lamp(100, 106, 0, { broken: true });
   world.lamp(50, 110, 0, { light: true });
   ruinRow(world, -56, 36, { z: 122.5, faceDir: -1, depth: 9, groundY: 0 });
-  ruinRow(world, 90, 136, { z: 122.5, faceDir: -1, depth: 9, groundY: 0 });
+  ruinRow(world, 90, 136, { z: 122.5, faceDir: -1, depth: 9, groundY: 0, clear: [102, 130] });
 
   world.locations.gaiaRamp = new THREE.Vector3(116, 0, 118);
   world.locations.cavesDoor = new THREE.Vector3(60, 0, 120);
@@ -747,7 +604,6 @@ function buildGaia(world) {
 }
 
 // ------------------------------------------------------------------ backdrop
-const SKYLINE_GREY = new THREE.Color(0x9a948a);
 
 function buildBackdrop(world) {
   const M = world.mats;
@@ -756,33 +612,10 @@ function buildBackdrop(world) {
   hill.rotation.x = -Math.PI / 2 + 0.3;
   hill.position.set(0, 42, -225);
   world.scene.add(hill);
-  const houseGeo = new THREE.BoxGeometry(1, 1, 1);
-  // one shared window-grid texture for the whole skyline; the per-instance colour tints
-  // it, so the row still varies without two hundred materials
-  const skylineTex = withSeed(6100, () => backdropFacadeTexture());
-  skylineTex.repeat.set(2, 3);
-  const inst = new THREE.InstancedMesh(houseGeo,
-    new THREE.MeshStandardMaterial({ map: skylineTex, roughness: 0.98 }), 220);
-  const dummy = new THREE.Object3D();
-  const col = new THREE.Color();
-  for (let k = 0; k < 220; k++) {
-    const hx = -230 + rand() * 460;
-    const hz = -158 - rand() * 120;
-    const ground = (-hz - 158) * 0.30 + 22;
-    const hh = 5 + rand() * 9;
-    dummy.position.set(hx, ground + hh / 2, hz);
-    dummy.scale.set(4 + rand() * 6, hh, 5 + rand() * 5);
-    dummy.rotation.y = (rand() - 0.5) * 0.4;
-    dummy.updateMatrix();
-    inst.setMatrixAt(k, dummy.matrix);
-    // the paint has been fading for years and sits behind a hundred metres of haze:
-    // full-strength Ribeira colours out there read as candy, not a city
-    col.set(RUIN_COLORS[Math.floor(rand() * RUIN_COLORS.length)]).lerp(SKYLINE_GREY, 0.45)
-      .multiplyScalar(0.55 + rand() * 0.3);
-    inst.setColorAt(k, col);
+  for (let k = 0; k < 230; k++) {
+    const hx = -230 + rand() * 460, hz = -208 - rand() * 90;
+    farHouse(world, hx, hz, 4.5 + rand() * 5, 6 + rand() * 4, (-hz - 158) * 0.30 + 21, 6 + rand() * 9, k * 7.3, 1);
   }
-  inst.instanceMatrix.needsUpdate = true;
-  world.scene.add(inst);
 
   // Torre dos Clérigos on the west skyline
   const tx = -95, tz = -195;
@@ -816,23 +649,11 @@ function buildBackdrop(world) {
   gHill.rotation.x = -Math.PI / 2 - 0.24;
   gHill.position.set(0, 12, 210);
   world.scene.add(gHill);
-  const gInst = new THREE.InstancedMesh(houseGeo, inst.material, 120);
-  for (let k = 0; k < 120; k++) {
-    const hx = -200 + rand() * 400;
-    const hz = 154 + rand() * 90;
-    const ground = (hz - 154) * 0.24;
-    const hh = 4 + rand() * 8;
-    dummy.position.set(hx, ground + hh / 2, hz);
-    dummy.scale.set(4 + rand() * 6, hh, 5 + rand() * 4);
-    dummy.rotation.y = (rand() - 0.5) * 0.4;
-    dummy.updateMatrix();
-    gInst.setMatrixAt(k, dummy.matrix);
-    col.set(RUIN_COLORS[Math.floor(rand() * RUIN_COLORS.length)]).lerp(SKYLINE_GREY, 0.45)
-      .multiplyScalar(0.5 + rand() * 0.3);
-    gInst.setColorAt(k, col);
+  for (let k = 0; k < 150; k++) {
+    const hx = -230 + rand() * 440, hz = 156 + rand() * 90;
+    if (hx > 128 && hx < 190 && hz < 160) continue;
+    farHouse(world, hx, hz, 4.5 + rand() * 5, 6 + rand() * 4, (hz - 154) * 0.24, 5 + rand() * 9, k * 11.7, -1);
   }
-  gInst.instanceMatrix.needsUpdate = true;
-  world.scene.add(gInst);
 
   // crows circling the towers
   const crows = [];
@@ -1044,6 +865,7 @@ export function buildDistricts(world) {
   buildGaia(world);
   buildBackdrop(world);
   dressStreets(world);
+  world.mesher.build(world.scene);
 }
 
 // Street dressing runs last, once every district has registered its solids — otherwise
@@ -1058,8 +880,8 @@ function dressStreets(world) {
   world.puddles(-18, 30, -17, 9, 0, 10);
   world.debrisScatter(-18, 30, -17, 9, 0, 20);
   // Largo de São Domingos
-  world.kerb(-28, 5.8, -57.4, 12, 'x');      // broken where Rua de São João comes up
-  world.kerb(16.2, 38, -57.4, 12, 'x');
+  world.kerb(-28, 5.8, -66.3, 12, 'x');      // broken where Rua de São João comes up
+  world.kerb(16.2, 38, -66.3, 12, 'x');
   world.puddles(-28, 38, -88, -58, 12, 16);
   world.debrisScatter(-28, 38, -88, -58, 12, 30);
   // Praça de Almeida Garrett

@@ -13,13 +13,11 @@
 //   Gaia bank y=0, z in [100, 148]
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import {
-  mossyCobbleTexture, cobbleBumpTexture, graniteTexture, graniteBumpTexture, roofTexture, withSeed,
-  renderTexture, earthTexture,
-  woodTexture, stoneFloorTexture, azulejoMuralTexture, ivyTexture,
-  azulejoTexture, grassBladeTexture, metalTexture, rand, resetSeed
-} from './textures.js';
-
+import { azulejoMuralTexture, ivyTexture, azulejoTexture, grassBladeTexture, rand, resetSeed, withSeed } from './textures.js';
+import { surface, corrugated } from './engine/materials.js';
+import { Mesher } from './engine/mesher.js';
+import { makeWater } from './engine/water.js';
+import { makeAsh, makeParticles } from './engine/motes.js';
 import { Physics, BODY, SHOT, SIGHT, ALL } from './engine/physics.js';
 
 export const WATER_Y = -2;
@@ -40,13 +38,15 @@ function glowSpriteTexture(rCol = 255, gCol = 200, bCol = 120) {
 }
 
 export class World {
-  constructor(scene) {
+  constructor(scene, time) {
+    this.time = time;                       // seconds, on the graphics card
     resetSeed(20260717);
     this.scene = scene;
     this.physics = new Physics();
     this.solids = this.physics.colliders;   // bounds of everything solid, as plain x1..z2 boxes
     this.walkables = [];
     this.occluders = [];
+    this.mesher = new Mesher();             // houses are written straight into merged buffers
     this.animated = [];
     this.locations = {};
     // Perf: every extra visible point light costs CPU (light uniforms are re-uploaded
@@ -60,37 +60,39 @@ export class World {
     this.emberTex = glowSpriteTexture(255, 150, 70);
     this.ivyTex = ivyTexture();
 
-    const cobble = mossyCobbleTexture(26, 8);
-    const cobbleBump = cobbleBumpTexture(26, 8);
     // Texture generators draw from the same seeded stream as world layout, so building
     // them here used to mean that editing a texture reshuffled the city. Isolated: the
     // materials get their own reproducible randomness and hand the stream back untouched.
     this.mats = withSeed(90210, () => ({
-      cobble: new THREE.MeshStandardMaterial({ map: cobble, bumpMap: cobbleBump, bumpScale: 3, roughness: 0.95 }),
-      cobbleSmall: new THREE.MeshStandardMaterial({ map: mossyCobbleTexture(10, 10), bumpMap: cobbleBumpTexture(10, 10), bumpScale: 3, roughness: 0.95 }),
-      cobbleStreet: new THREE.MeshStandardMaterial({ map: mossyCobbleTexture(1, 1), bumpMap: cobbleBumpTexture(1, 1), bumpScale: 3, roughness: 0.95 }),
-      granite: new THREE.MeshStandardMaterial({ map: graniteTexture(), bumpMap: graniteBumpTexture(), bumpScale: 2.4, roughness: 0.92 }),
-      graniteBig: new THREE.MeshStandardMaterial({ map: graniteTexture(3, 3), bumpMap: graniteBumpTexture(3, 3), bumpScale: 2.6, roughness: 0.92 }),
-      roof: (() => { const t = roofTexture(); return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 1.1, roughness: 0.9 }); })(),
-      wood: new THREE.MeshStandardMaterial({ map: woodTexture('#5d452c'), roughness: 0.9 }),
-      woodDark: new THREE.MeshStandardMaterial({ map: woodTexture('#3c2f1e'), roughness: 0.9 }),
-      iron: new THREE.MeshStandardMaterial({ color: 0x2e3236, roughness: 0.6, metalness: 0.7 }),
-      rust: new THREE.MeshStandardMaterial({ color: 0x5e4030, roughness: 0.85, metalness: 0.3 }),
-      dark: new THREE.MeshStandardMaterial({ color: 0x181614, roughness: 0.95 }),
-      plaster: (() => { const t = renderTexture(2, 2); return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 0.6, roughness: 0.96 }); })(),
+      // ground: squared granite setts on the quay and the squares, older rounded stone on the climbs
+      cobble: surface({ scan: 'stone_tiles_03', size: 3.2, wet: 0.95, moss: 0.35, bump: 1.25, tint: '#c9c6c0' }),
+      cobbleSmall: surface({ scan: 'stone_tiles_03', size: 2.7, wet: 0.8, moss: 0.4, bump: 1.25, tint: '#cfcabf' }),
+      cobbleStreet: surface({ scan: 'cobblestone_square', size: 2.6, wet: 0.45, moss: 0.4, bump: 1.2, tint: '#c4c0b8' }),
+      stoneFloor: surface({ scan: 'large_grey_tiles', size: 3, wet: 0.45, vary: 0.3, tint: '#c8c0b2' }),
+      // granite: fine-grained for anything carved, coursed blocks for anything built
+      granite: surface({ scan: 'white_plaster_02', size: 2.2, name: 'granite', tint: '#8f897d', speckle: 0.55, grime: 0.5, moss: 0.3, wet: 0.2, bump: 1.4, gray: 0.6 }),
+      graniteBig: surface({ scan: 'medieval_blocks_03', size: 3.4, moss: 0.45, grime: 0.6, wet: 0.3, tint: '#d3cabb', bump: 1.2 }),
+      retaining: surface({ scan: 'stone_wall_04', size: 3.6, moss: 0.6, grime: 0.5, wet: 0.3, bump: 1.2 }),
+      roof: surface({ scan: 'clay_roof_tiles_02', size: 2.4, roof: true, moss: 0.35, vary: 0.4, bump: 1.3 }),
+      wood: surface({ scan: 'weathered_planks', size: 1.7, vary: 0.35 }),
+      woodDark: surface({ scan: 'wood_planks_grey', size: 1.9, vary: 0.35, tint: '#8d7a63' }),
+      iron: surface({ scan: 'rusty_metal_04', size: 2.1, name: 'iron', metal: 0.75, rough: 0.82, tint: '#6d7276', gray: 0.75 }),
+      rust: surface({ scan: 'rusty_metal_04', size: 1.8, metal: 0.4, tint: '#c4a48c' }),
+      dark: new THREE.MeshStandardMaterial({ color: 0x0c0b0a, roughness: 0.95 }),
+      plaster: surface({ scan: 'white_plaster_02', size: 2.8, name: 'plaster', tint: '#cfc4ad', grime: 0.8, under: { scan: 'stone_wall_04', size: 2.6, amount: 0.36 } }),
       leaves: new THREE.MeshStandardMaterial({ color: 0x2e4224, roughness: 1 }),
       grass: new THREE.MeshStandardMaterial({ color: 0x4d5c33, roughness: 1 }),
-      stoneFloor: (() => { const t = stoneFloorTexture(); return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 1.2, roughness: 0.9 }); })(),
-      mural: new THREE.MeshStandardMaterial({ map: azulejoMuralTexture(), roughness: 0.4 }),
-      azulejo: new THREE.MeshStandardMaterial({ map: azulejoTexture(3, 3), roughness: 0.4 }),
-      hillside: (() => { const t = earthTexture(6, 6); return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 0.9, roughness: 1 }); })(),
-      rubbleRock: new THREE.MeshStandardMaterial({ map: graniteTexture(2, 2), roughness: 1 }),
-      metal: new THREE.MeshStandardMaterial({ map: metalTexture(6, 2), roughness: 0.62, metalness: 0.55 }),
-      metalWide: new THREE.MeshStandardMaterial({ map: metalTexture(14, 3), roughness: 0.62, metalness: 0.55 }),
+      mural: new THREE.MeshStandardMaterial({ map: azulejoMuralTexture(), roughness: 0.22 }),
+      azulejo: new THREE.MeshStandardMaterial({ map: azulejoTexture(3, 3), roughness: 0.22 }),
+      hillside: surface({ scan: 'mossy_rock', size: 5, vary: 0.45, moss: 0.3 }),
+      earth: surface({ scan: 'rock_ground_02', size: 3.5, moss: 0.35, wet: 0.35 }),
+      rubble: surface({ scan: 'concrete_debris', size: 3 }),
+      rubbleRock: surface({ scan: 'medieval_blocks_03', size: 2.9, name: 'rock', moss: 0.35, tint: '#cbc4b8' }),
+      metal: corrugated({}),
+      metalWide: corrugated({ size: 3.1 }),
     }));
 
     this.buildLightRig();
-    this.buildSky();
     this.buildLights();
     this.buildTerrain();
     this.buildWater();
@@ -214,37 +216,6 @@ export class World {
       const fade = Math.max(0, Math.min(1, (s.distance + 16 - d) / 8));
       slot.intensity = s.intensity * fade;
     }
-  }
-
-  // Tight, player-following shadow frustum: sharper shadows AND the shadow pass frustum-culls
-  // the whole distant city instead of redrawing it every frame.
-  updateShadowCamera(focus) {
-    const sun = this.sun;
-    if (!sun) return;
-    const R = 48;
-    const cam = sun.shadow.camera;
-    if (cam.left !== -R) {
-      cam.left = -R; cam.right = R; cam.top = R; cam.bottom = -R;
-      cam.near = 1; cam.far = this.sunDist + 120;
-      cam.updateProjectionMatrix();
-    }
-    // Slide the rig along the *original* sun direction so the angle is bit-for-bit
-    // unchanged — and move it in whole shadow-map texels. Following the player by any
-    // fraction of a texel re-rasterises every shadow edge on a new grid each frame, and
-    // the edges crawl and shimmer as you walk; snapped, the map only shifts by exact
-    // pixels and the edges hold still.
-    if (!this._shadowBasis) {
-      this._shadowBasis = new THREE.Matrix4().lookAt(new THREE.Vector3(), this.sunDir, new THREE.Vector3(0, 1, 0));
-      this._shadowBasisInv = this._shadowBasis.clone().invert();
-      this._shadowTmp = new THREE.Vector3();
-    }
-    const texel = (2 * R) / sun.shadow.mapSize.width;
-    const t = this._shadowTmp.set(focus.x, focus.y - 1.2, focus.z).applyMatrix4(this._shadowBasisInv);
-    t.x = Math.round(t.x / texel) * texel;
-    t.y = Math.round(t.y / texel) * texel;
-    t.applyMatrix4(this._shadowBasis);
-    sun.target.position.copy(t);
-    sun.position.copy(t).addScaledVector(this.sunDir, -this.sunDist);
   }
 
   box(w, h, d, mat, x, y, z, { shadow = true, solid = true, occlude = false } = {}) {
@@ -414,24 +385,9 @@ export class World {
   // what has collected ON it: standing water that catches the sky, kerbs that cut a
   // shadow line, and eight years of debris drifted into the joints.
   puddles(x1, x2, z1, z2, y, count = 10) {
-    if (!this._puddleMat) {
-      this._puddleMat = new THREE.MeshStandardMaterial({
-        color: 0x2b2f33, roughness: 0.08, metalness: 0.55,
-        transparent: true, opacity: 0.75, polygonOffset: true, polygonOffsetFactor: -2,
-      });
-    }
-    if (!this._puddleGeo) this._puddleGeo = new THREE.CircleGeometry(1, 14);
-    for (let i = 0; i < count; i++) {
-      const spot = this.freeSpot(x1, x2, z1, z2, y);
-      if (!spot) continue;                       // never leave water inside a wall
-      const m = new THREE.Mesh(this._puddleGeo, this._puddleMat);
-      m.rotation.x = -Math.PI / 2;
-      m.rotation.z = rand() * Math.PI;
-      m.position.set(spot.x, y + 0.012, spot.z);
-      m.scale.set(0.7 + rand() * 2.2, 0.5 + rand() * 1.6, 1);
-      m.receiveShadow = false;
-      this.scene.add(m);
-    }
+    // Rain stands where the ground is low: that is in the ground's own material now. The
+    // draw stays so the scatter that follows lands where it always has.
+    for (let i = 0; i < count; i++) if (this.freeSpot(x1, x2, z1, z2, y)) { rand(); rand(); rand(); }
   }
 
   // flat scatter: broken roof tile, splintered board, torn paper, drifted grit
@@ -613,146 +569,16 @@ export class World {
     return inst;
   }
 
-  // ------------------------------------------------------------- sky & light
-  buildSky() {
-    const geo = new THREE.SphereGeometry(1000, 24, 16);
-    const mat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      vertexShader: `
-        varying vec3 vDir;
-        void main() {
-          vDir = normalize(position);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }`,
-      uniforms: { uTime: { value: 0 } },
-      fragmentShader: `
-        varying vec3 vDir;
-        uniform float uTime;
-
-        // value noise + fbm — enough for drifting ash cloud, cheap enough for a skybox
-        float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-        float noise(vec2 p){
-          vec2 i = floor(p), f = fract(p);
-          vec2 u = f * f * (3.0 - 2.0 * f);
-          return mix(mix(hash(i), hash(i + vec2(1,0)), u.x),
-                     mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), u.x), u.y);
-        }
-        float fbm(vec2 p){
-          float v = 0.0, a = 0.5;
-          for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; }
-          return v;
-        }
-
-        void main() {
-          vec3 d = normalize(vDir);
-          float h = clamp(d.y, -0.15, 1.0);
-          vec3 sunDir = normalize(vec3(-0.75, 0.28, 0.35));
-          float s = max(dot(d, sunDir), 0.0);
-
-          // vertical ramp — deep ash-blue overhead into a smoke-lit horizon
-          vec3 zenith  = vec3(0.17, 0.22, 0.33);
-          vec3 mid     = vec3(0.48, 0.48, 0.49);
-          vec3 horizon = vec3(0.95, 0.74, 0.49);
-          vec3 col = mix(horizon, mid, smoothstep(0.0, 0.22, h));
-          col = mix(col, zenith, smoothstep(0.14, 0.78, h));
-          // the sun side of the sky glows warmer all the way up
-          col = mix(col, col * vec3(1.16, 1.03, 0.88), pow(s, 2.0) * 0.55);
-
-          // cloud deck: two fbm layers drifting at different speeds, projected on the dome
-          vec2 sky = d.xz / max(abs(d.y) + 0.16, 0.001);
-          float t = uTime * 0.004;
-          float deck  = fbm(sky * 0.42 + vec2(t, t * 0.6));      // big slow shapes
-          float wisps = fbm(sky * 1.6 - vec2(t * 1.7, t * 0.4));  // torn detail on top
-          float mass  = deck * 0.86 + wisps * 0.26;
-          float cloud = smoothstep(0.30, 0.62, mass);
-          cloud *= smoothstep(0.01, 0.14, h);
-          // lit from the sun side, dark and heavy away from it
-          // heavy ash cloud: dark bellies, bright where the sun catches the tops
-          vec3 cloudLit  = vec3(1.10, 0.94, 0.76);
-          vec3 cloudDark = vec3(0.21, 0.22, 0.26);
-          vec3 cloudCol = mix(cloudDark, cloudLit, pow(s, 1.3) * 0.9 + 0.12);
-          // shade the underside by how deep into the mass we are
-          cloudCol *= 0.72 + 0.5 * smoothstep(0.42, 0.85, mass);
-          col = mix(col, cloudCol, cloud);
-          // torn edges: a second, sharper cut adds bright rims where the deck breaks
-          float rim = smoothstep(0.60, 0.78, mass) * (1.0 - smoothstep(0.78, 0.9, mass));
-          col += vec3(0.20, 0.16, 0.11) * rim * pow(s, 1.2);
-
-          // sun: a soft disc with a wide halo, dimmed where cloud covers it
-          col += vec3(1.0, 0.78, 0.5) * pow(s, 26.0) * 0.20 * (1.0 - cloud * 0.6);
-          col += vec3(0.95, 0.66, 0.4) * pow(s, 5.0) * 0.08;
-          // Only the sun itself may bloom. Bloom thresholds at 0.9 in linear light and the
-          // clear sky sat above that, so any window onto it became a white blot with the
-          // pass's mip rings showing — the whole Bolhão skylight went out. Hold everything
-          // but the disc under the threshold; the tone map still renders it bright.
-          col = min(col, vec3(0.88));
-          float disc = smoothstep(0.9975, 0.9995, s);
-          col += vec3(1.0, 0.86, 0.6) * disc * (1.0 - cloud * 0.85) * 0.85;
-
-          // dirty haze sitting on the skyline
-          col = mix(col, vec3(0.88, 0.80, 0.70), smoothstep(0.10, -0.10, h) * 0.75);
-          gl_FragColor = vec4(col, 1.0);
-        }`,
-    });
-    this.skyMat = mat;
-    this.skyMesh = new THREE.Mesh(geo, mat);
-    this.scene.add(this.skyMesh);
-    this.scene.fog = new THREE.Fog(0x9a9184, 42, 380);
-  }
-
-  // Metal takes almost all of its colour from what it reflects. With no environment
-  // there was nothing to reflect, so every metalness surface in the game — the bridge
-  // ironwork, the lamps, the weapon in your hands — rendered as a black silhouette.
-  // One pre-filtered probe off the game's own sky fixes all of them at once.
-  buildEnvironment(renderer) {
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    pmrem.compileEquirectangularShader();
-    const skyScene = new THREE.Scene();
-    const probeSky = new THREE.Mesh(this.skyMesh.geometry, this.skyMat);
-    skyScene.add(probeSky);
-    // the ground half of the probe: dry cobble bounce, not more sky
-    const floor = new THREE.Mesh(
-      new THREE.SphereGeometry(999, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0x4a463e, side: THREE.BackSide })
-    );
-    skyScene.add(floor);
-    const target = pmrem.fromScene(skyScene, 0, 1, 2000);
-    this.envMap = target.texture;
-    this.scene.environment = this.envMap;
-    // dialled well under 1: this is a reflection probe, not a second key light
-    this.scene.environmentIntensity = 0.34;
-    skyScene.remove(probeSky, floor);
-    floor.geometry.dispose();
-    floor.material.dispose();
-    pmrem.dispose();
-    return this.envMap;
-  }
-
+  // ------------------------------------------------------------- light
   buildLights() {
-    // Sky fill plus a warmer bounce off the cobbles. Without enough ground bounce every
-    // surface turned away from the sun crushes to black and its texture stops reading —
-    // which is what made the shadowed side of the city look unfinished rather than dark.
-    this.scene.add(new THREE.HemisphereLight(0xa8aeb8, 0x77705f, 2.45));
-    const sun = new THREE.DirectionalLight(0xffdCA8, 2.1);
-    sun.position.set(-130, 95, 55);
-    sun.target.position.set(30, 10, -40);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.near = 20;
-    sun.shadow.camera.far = 500;
-    sun.shadow.camera.left = -190;
-    sun.shadow.camera.right = 190;
-    sun.shadow.camera.top = 160;
-    sun.shadow.camera.bottom = -160;
-    sun.shadow.bias = -0.00045;
+    // The skylight comes from the captured sky, measured against how much of it each point
+    // can see. What is left to place is the sun: low, over the mouth of the river.
+    const sun = new THREE.DirectionalLight(0xffc387, 6.2);
+    this.sunDir = new THREE.Vector3(160, -76, -95).normalize();       // the way the light travels
+    this.toSun = this.sunDir.clone().negate();
+    sun.position.copy(this.toSun).multiplyScalar(150);
     this.scene.add(sun, sun.target);
     this.sun = sun;
-    // remember the art-directed sun angle: the shadow camera may follow the player, but the
-    // light direction (and therefore the whole mood) must never change.
-    this.sunDir = sun.target.position.clone().sub(sun.position).normalize();
-    this.sunDist = 150;
-    this.scene.add(new THREE.AmbientLight(0x656b78, 1.25));
   }
 
   // ------------------------------------------------------------- terrain
@@ -1035,45 +861,8 @@ export class World {
   }
 
   buildWater() {
-    const geo = new THREE.PlaneGeometry(1000, 74, 96, 20);
-    this.waterMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 } },
-      vertexShader: `
-        uniform float uTime;
-        varying vec3 vPos;
-        varying vec3 vNormal2;
-        void main() {
-          vec3 p = position;
-          float w1 = sin(p.x * 0.10 + uTime * 0.8) * 0.15;
-          float w2 = sin(p.y * 0.21 + uTime * 1.25) * 0.1;
-          float w3 = sin((p.x + p.y) * 0.05 + uTime * 0.45) * 0.18;
-          p.z += w1 + w2 + w3;
-          vPos = p;
-          float dx = cos(p.x * 0.10 + uTime * 0.8) * 0.015;
-          float dy = cos(p.y * 0.21 + uTime * 1.25) * 0.021;
-          vNormal2 = normalize(vec3(-dx * 6.0, -dy * 6.0, 1.0));
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-        }`,
-      fragmentShader: `
-        uniform float uTime;
-        varying vec3 vPos;
-        varying vec3 vNormal2;
-        void main() {
-          vec3 deep = vec3(0.07, 0.09, 0.10);
-          vec3 dusk = vec3(0.55, 0.42, 0.28);
-          float f = clamp(0.5 + vNormal2.x * 1.5 + vNormal2.y * 0.6, 0.0, 1.0);
-          float streak = smoothstep(140.0, 30.0, abs(vPos.x + 110.0)) * 0.45;
-          vec3 col = mix(deep, dusk, f * 0.3 + streak * f);
-          float sparkle = pow(max(sin(vPos.x * 2.0 + uTime * 1.7) * sin(vPos.y * 1.6 - uTime * 1.3), 0.0), 26.0);
-          col += vec3(0.9, 0.7, 0.45) * sparkle * 0.35;
-          gl_FragColor = vec4(col, 1.0);
-        }`,
-    });
-    const water = new THREE.Mesh(geo, this.waterMat);
-    water.rotation.x = -Math.PI / 2;
-    water.position.set(0, WATER_Y, 66);
-    this.scene.add(water);
-    this.animated.push({ update: (t) => { this.waterMat.uniforms.uTime.value = t; } });
+    this.water = makeWater({ x1: -480, x2: 520, z1: 29.5, z2: 103, y: WATER_Y, time: this.time });
+    this.scene.add(this.water.mesh);
   }
 
   // ------------------------------------------------------------- Ponte Luís I
@@ -1087,7 +876,7 @@ export class World {
     this.occluders.push(deck);
     const deckTop = new THREE.Mesh(
       new THREE.PlaneGeometry(X2 - X1 - 1, ZB - ZA),
-      new THREE.MeshStandardMaterial({ map: graniteTexture(4, 24), roughness: 0.9 })
+      this.mats.cobbleSmall
     );
     deckTop.rotation.x = -Math.PI / 2;
     deckTop.position.set((X1 + X2) / 2, DECK_Y + 0.01, (ZA + ZB) / 2);
@@ -1227,36 +1016,7 @@ export class World {
 
   // ------------------------------------------------------------- ash particles
   buildAsh() {
-    const count = 700;
-    const geo = new THREE.BufferGeometry();
-    const pos = new Float32Array(count * 3);
-    const speeds = new Float32Array(count);
-    for (let i = 0; i < count; i++) {
-      pos[i * 3] = -120 + rand() * 260;
-      pos[i * 3 + 1] = rand() * 45;
-      pos[i * 3 + 2] = -160 + rand() * 310;
-      speeds[i] = 0.3 + rand() * 0.8;
-    }
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const mat = new THREE.PointsMaterial({
-      color: 0xbdb4a4, size: 0.09, transparent: true, opacity: 0.55,
-      sizeAttenuation: true, depthWrite: false,
-    });
-    const points = new THREE.Points(geo, mat);
-    points.userData.dynamic = true;
-    this.ashGeo = geo; this.ashPos = pos; this.ashCount = count;
-    this.scene.add(points);
-    this.animated.push({
-      update: (t, dt) => {
-        const p = geo.attributes.position.array;
-        for (let i = 0; i < count; i++) {
-          p[i * 3 + 1] -= speeds[i] * dt;
-          p[i * 3] += Math.sin(t * 0.5 + i) * dt * 0.35;
-          if (p[i * 3 + 1] < -2) p[i * 3 + 1] = 40 + rand() * 8;
-        }
-        geo.attributes.position.needsUpdate = true;
-      },
-    });
+    this.scene.add(makeAsh(this.time));
   }
 
   // ------------------------------------------------------------- particles
@@ -1266,7 +1026,6 @@ export class World {
   // through hitstop and through the pause screen. This is one draw call, no allocation
   // after startup, and it advances on the simulation clock like everything else.
   buildParticles(max = 320) {
-    const g = new THREE.BufferGeometry();
     this.pMax = max;
     this.pPos = new Float32Array(max * 3);
     this.pCol = new Float32Array(max * 3);
@@ -1279,51 +1038,8 @@ export class World {
     this.pDrag = new Float32Array(max);
     this.pPeak = new Float32Array(max);
     this.pNext = 0;
-    g.setAttribute('position', new THREE.BufferAttribute(this.pPos, 3));
-    g.setAttribute('aColor', new THREE.BufferAttribute(this.pCol, 3));
-    g.setAttribute('aSize', new THREE.BufferAttribute(this.pSize, 1));
-    g.setAttribute('aAlpha', new THREE.BufferAttribute(this.pAlpha, 1));
-    g.setDrawRange(0, max);
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);   // never frustum-cull
-    this.pMat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, fog: true,
-      // fog:true makes three inject the fog chunks, but the fog uniforms have to be
-      // merged in by hand on a raw ShaderMaterial
-      uniforms: THREE.UniformsUtils.merge([
-        THREE.UniformsLib.fog,
-        { uScale: { value: 320 } },
-      ]),
-      vertexShader: `
-        attribute vec3 aColor; attribute float aSize; attribute float aAlpha;
-        varying vec3 vCol; varying float vA;
-        uniform float uScale;
-        #include <fog_pars_vertex>
-        void main() {
-          vCol = aColor; vA = aAlpha;
-          // three's fog chunk reads a variable named mvPosition, so it must be called that
-          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = aSize * uScale / max(0.001, -mvPosition.z);
-          gl_Position = projectionMatrix * mvPosition;
-          #include <fog_vertex>
-        }`,
-      fragmentShader: `
-        varying vec3 vCol; varying float vA;
-        #include <fog_pars_fragment>
-        void main() {
-          vec2 d = gl_PointCoord - 0.5;
-          float r = dot(d, d) * 4.0;
-          if (r > 1.0) discard;
-          // a hard disc reads as a sticker; this falls off fast enough to look like mist
-          float a = vA * pow(1.0 - r, 2.6);
-          gl_FragColor = vec4(vCol, a);
-          #include <fog_fragment>
-        }`,
-    });
-    this.particles = new THREE.Points(g, this.pMat);
-    this.particles.frustumCulled = false;
-    this.particles.userData.dynamic = true;
-    this.particles.renderOrder = 5;
-    this.scene.add(this.particles);
+    this.particles = makeParticles({ pos: this.pPos, col: this.pCol, size: this.pSize, alpha: this.pAlpha, max });
+    this.scene.add(this.particles.mesh);
   }
 
   // What each kind of burst looks like and how it behaves once it is in the air.
@@ -1394,11 +1110,7 @@ export class World {
       this.pAlpha[k] = this.pPeak[k] * t * t;   // fade out, never fade in from nothing
     }
     if (live || this.pDirty) {
-      const g = this.particles.geometry;
-      g.attributes.position.needsUpdate = true;
-      g.attributes.aColor.needsUpdate = true;
-      g.attributes.aSize.needsUpdate = true;
-      g.attributes.aAlpha.needsUpdate = true;
+      this.particles.dirty();
       this.pDirty = false;
     }
   }
@@ -1425,6 +1137,7 @@ export class World {
       if (Array.isArray(o.material) || !o.material || o.material.isShaderMaterial) return;
       if (!o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
       if (!o.geometry.attributes.normal || !o.geometry.attributes.uv) return;
+      if (o.isInstancedMesh || o.isSkinnedMesh) return;
       if (skip(o)) return;
       const c = new THREE.Vector3();
       o.geometry.computeBoundingBox();
@@ -1447,7 +1160,7 @@ export class World {
         if (anyNonIndexed && geo.index) geo = geo.toNonIndexed();
         geo.applyMatrix4(m.matrixWorld);
         for (const name of Object.keys(geo.attributes)) {
-          if (name !== 'position' && name !== 'normal' && name !== 'uv') geo.deleteAttribute(name);
+          if (name !== 'position' && name !== 'normal' && name !== 'uv' && !(name === 'color' && g.mat.userData.painted)) geo.deleteAttribute(name);
         }
         geo.morphAttributes = {};
         geo.clearGroups();
@@ -1475,25 +1188,13 @@ export class World {
   // comparison is then against noise rather than against the render.
   stabilise(seed = 1234) {
     resetSeed(seed);
-    if (this.ashPos) {
-      const p = this.ashPos, n = this.ashCount;
-      for (let i = 0; i < n; i++) {
-        p[i * 3] = -120 + rand() * 260;
-        p[i * 3 + 1] = rand() * 45;
-        p[i * 3 + 2] = -160 + rand() * 310;
-      }
-      this.ashGeo.attributes.position.needsUpdate = true;
-    }
     for (let i = 0; i < this.pMax; i++) this.pLife[i] = this.pAlpha[i] = 0;
-    if (this.particles) {
-      this.particles.geometry.attributes.aAlpha.needsUpdate = true;
-    }
+    this.particles?.dirty();
     for (const f of this.stabilisers || []) f();
   }
 
   update(t, dt) {
     for (const a of this.animated) a.update(t, dt);
     this.updateParticles(dt);
-    if (this.skyMat) this.skyMat.uniforms.uTime.value = t;   // clouds drift
   }
 }
