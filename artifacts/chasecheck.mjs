@@ -1,5 +1,4 @@
-// Enemies steer straight at you and slide along walls; there is no pathfinder. So the
-// question is whether a chase around a corner arrives or wedges on the geometry.
+// A chase has to arrive: round corners, up hills, through a door and between stalls.
 import { chromium } from '@playwright/test';
 const b = await chromium.launch({ channel: 'chromium' });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
@@ -19,7 +18,7 @@ const r = await p.evaluate(async () => {
     const STEP = 0.75, key = (i, j) => i + ',' + j;
     // Height is checked per step, not against the start: the Flores ramp climbs ten
     // metres, and an absolute band from the starting height calls it impassable.
-    const heightAt = (i, j) => w0.groundAt(i * STEP, j * STEP, 60);
+    const heightAt = (i, j) => w0.groundAt(i * STEP, j * STEP, 200);
     const standable = (i, j, y) =>
       y !== null && !w0.insideSolid(i * STEP, y + 0.9, j * STEP);
     const si = Math.round(from[0] / STEP), sj = Math.round(from[2] / STEP);
@@ -45,18 +44,20 @@ const r = await p.evaluate(async () => {
   };
   const w0 = g.world;
   const RUNS = [
-    { name: 'largo across the square', from: [-12, 12, -80], to: [16, 12, -62] },
-    { name: 'largo around a block', from: [-14, 12, -62], to: [22, 12, -84] },
-    { name: 'flores up the street', from: [27, 13, -92], to: [27, 20, -112] },
-    { name: 'praca to the station door', from: [20, 22, -122], to: [55, 22, -130] },
-    { name: 'station hall', from: [60, 22, -120], to: [84, 22, -140] },
-    { name: 'bolhao stall rows', from: [4, 22, -172], to: [26, 22, -190] },
-    { name: 'se terrace', from: [66, 28, -52], to: [86, 28, -70] },
-    { name: 'bridge deck', from: [112, 6, 30], to: [114, 6, 70] },
+    { name: 'across the Cordoaria', from: [-180, 85, -548], to: [-158, 85, -548] },
+    { name: 'down the Clérigos hill', from: [-128, 84, -541], to: [-96, 77, -541] },
+    { name: 'up the Rua das Flores', from: [30, 52, -400], to: [52, 54, -425] },
+    { name: 'up the Mouzinho', from: [52, 46.2, -307], to: [66, 47.8, -316] },
+    { name: 'into the station', from: [190, 57.8, -538], to: [222, 57.8, -536] },
+    { name: 'round the market stalls', from: [458, 79.8, -900], to: [482, 79.8, -920] },
+    { name: 'across the Sé terrace', from: [98, 76, -232], to: [120, 76, -222] },
+    { name: 'along the bridge deck', from: [287, 61.6, 40], to: [297, 61.6, 82] },
   ];
   const out = [];
+  const land = (p) => { const y = w0.groundNear(p[0], p[2], p[1], 8, 14); return [p[0], y ?? p[1], p[2]]; };
   for (const run of RUNS) {
-    const e = g.enemies.find((x) => !x.dead);
+    run.from = land(run.from); run.to = land(run.to); g.player.teleport(run.to[0], run.to[1], run.to[2], 0); await new Promise((r2) => setTimeout(r2, 3200));   // the walking map follows the player
+    const e = g.enemies.find((x) => !x.dead && x.type === 'errante');
     e.setActive(true);
     e.group.position.set(run.from[0], run.from[1], run.from[2]);
     e.stunT = 0; e.hp = 1e6; e.suspicion = 1; e.state = 'chase';

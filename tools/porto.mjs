@@ -209,8 +209,29 @@ for (const s of squares) fill(s.p, what({ surface: s.t.surface || '', kind: 'ped
 const band = (s, r, f) => { for (let q = 1; q < s.p.length; q++) { const a = s.p[q - 1], b = s.p[q], ux = b.x - a.x, uz = b.z - a.z, L = ux * ux + uz * uz || 1; for (let j = Math.max(0, Math.floor((Math.min(a.z, b.z) - r - BOX.z1) / F)); j <= Math.min(FD - 1, (Math.max(a.z, b.z) + r - BOX.z1) / F); j++) for (let i = Math.max(0, Math.floor((Math.min(a.x, b.x) - r - BOX.x1) / F)); i <= Math.min(FW - 1, (Math.max(a.x, b.x) + r - BOX.x1) / F); i++) { const x = fx(i), z = fz(j), t = Math.max(0, Math.min(1, ((x - a.x) * ux + (z - a.z) * uz) / L)); if (Math.hypot(x - a.x - ux * t, z - a.z - uz * t) < r && kind[j * FW + i] !== 5) f(j * FW + i); } } };
 // paving runs from wall to wall: whatever is not garden beside a street is pavement
 for (const s of S) if (!s.up && !s.ring && s.kind !== 'path' && s.kind !== 'track') band(s, s.w / 2 + 5, (n) => { if (kind[n] === 3) kind[n] = 1; });
-for (const s of S) if (!s.up && !s.ring) band(s, s.w / 2, (n) => { kind[n] = what(s); });
+// nobody paves a bank: past a slope you could stand a table on, grass takes it, then bare earth
+{ let turf = 0; for (let j = 0; j < FD; j++) for (let i = 0; i < FW; i++) { const n = j * FW + i; if (kind[n] > 2) continue; const x = fx(i), z = fz(j), e = 1.2, s = Math.hypot(landAt(x + e, z) - landAt(x - e, z), landAt(x, z + e) - landAt(x, z - e)) / (2 * e); if (s > 0.36) { kind[n] = s > 0.95 ? 3 : 4; turf++; } } console.log('paving given back to the hillside', Math.round(turf * F * F), 'm²'); }
+// a way on foot over ground that is already paved has no paving of its own unless the map says so
+for (const s of S) if (!s.up && !s.ring) { const bare = !s.surface && ['footway', 'path', 'pedestrian', 'corridor', 'track'].includes(s.kind), k = what(s); band(s, s.w / 2, (n) => { if (!bare || kind[n] > 2) kind[n] = k; }); }
 for (const s of S) if (s.kind === 'steps' && !s.up) band(s, s.w / 2 + 0.3, (n) => { kind[n] = 1; });
+
+// Paving is laid in runs, not in patches: smooth the edges between kinds, then give every
+// scrap too small to have been anybody's intention to whatever surrounds it.
+{
+  const R = 2; for (let pass = 0; pass < 3; pass++) { const src = kind.slice(); for (let j = R; j < FD - R; j++) for (let i = R; i < FW - R; i++) { const n = j * FW + i; if (src[n] > 2) continue; const c = [0, 0, 0]; for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) { const k = src[n + a * FW + b]; if (k < 3) c[k]++; } const top = c[0] >= c[1] && c[0] >= c[2] ? 0 : c[1] >= c[2] ? 1 : 2; if (c[top] > c[src[n]]) kind[n] = top; } }
+  const seen = new Uint8Array(FW * FD), st = []; let gone = 0; for (let n0 = 0; n0 < FW * FD; n0++) { if (seen[n0] || kind[n0] > 2) continue; const k = kind[n0], cells = [], rim = [0, 0, 0, 0, 0, 0]; st.push(n0); seen[n0] = 1; while (st.length) { const n = st.pop(); cells.push(n); const i = n % FW; for (const m of [i ? n - 1 : -1, i < FW - 1 ? n + 1 : -1, n - FW, n + FW]) { if (m < 0 || m >= FW * FD) continue; if (kind[m] !== k) rim[kind[m]]++; else if (!seen[m]) { seen[m] = 1; st.push(m); } } }
+    if (cells.length * F * F < 60) { const to = rim[0] >= rim[1] && rim[0] >= rim[2] ? 0 : rim[1] >= rim[2] ? 1 : 2; if (rim[to]) { for (const n of cells) kind[n] = to; gone++; } } }
+  console.log('scraps of paving taken up', gone);
+}
+// How much of the paving round each point is pavement rather than carriageway, 0 to 255.
+// Where it crosses the middle is the kerb, and that line is straight at any angle.
+const side = new Uint8Array(FW * FD);
+{
+  let num = new Float32Array(FW * FD), den = new Float32Array(FW * FD); for (let n = 0; n < FW * FD; n++) if (kind[n] < 3) { den[n] = 1; num[n] = kind[n] === 1 ? 1 : 0; }
+  const box = (a) => { const R = 2, b = new Float32Array(a.length), c = new Float32Array(a.length); for (let j = 0; j < FD; j++) { let s = 0; const o = j * FW; for (let i = -R; i < FW; i++) { if (i + R < FW) s += a[o + i + R]; if (i - R - 1 >= 0) s -= a[o + i - R - 1]; if (i >= 0) b[o + i] = s; } } for (let i = 0; i < FW; i++) { let s = 0; for (let j = -R; j < FD; j++) { if (j + R < FD) s += b[(j + R) * FW + i]; if (j - R - 1 >= 0) s -= b[(j - R - 1) * FW + i]; if (j >= 0) c[j * FW + i] = s; } } return c; };
+  num = box(box(num)); den = box(box(den)); const src = kind.slice();
+  for (let n = 0; n < FW * FD; n++) { const s = den[n] > 0.01 ? num[n] / den[n] : 0; side[n] = Math.max(0, Math.min(255, Math.round(s * 255))); if (kind[n] > 2) continue; if (side[n] > 127) kind[n] = 1; else if (kind[n] === 1) { let c0 = 0, c2 = 0; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const k = src[n + a * FW + b]; if (k === 0) c0++; else if (k === 2) c2++; } kind[n] = c2 > c0 ? 2 : 0; } }
+}
 
 // distance to the bank, positive on land: the quay wall is cut along its zero line
 const sd = new Float32Array(N).fill(99);
@@ -240,8 +261,10 @@ B.forEach((b, i) => {
     let party = 0; for (const t of [0.12, 0.31, 0.5, 0.69, 0.88]) if (buildingAt(a.x + (c.x - a.x) * t + nx * 0.5, a.z + (c.z - a.z) * t + nz * 0.5, i) >= 0) party++;
     const f = party >= 3 ? 0 : L < 1.6 ? 1 : nearStreet((a.x + c.x) / 2, (a.z + c.z) / 2, nx, nz); b.e.push(f); if (f === 2) fronts++;      // 0 against a neighbour, 1 a back wall, 2 a street front
   }
-  if (b.h === null) { const r = Math.abs(Math.sin(b.c.x * 12.9898 + b.c.z * 78.233) * 43758.5453) % 1; b.h = b.area < 25 ? 3.4 : /church|chapel|cathedral/.test(b.kind) ? 15 : (b.area > 900 ? 3 : 3 + Math.floor(r * 2.6)) * 3.1 + 0.8; }
+  if (b.h === null) { const r = Math.abs(Math.sin(b.c.x * 12.9898 + b.c.z * 78.233) * 43758.5453) % 1; b.h = b.area < 25 ? 3.4 : /church|chapel|cathedral/.test(b.kind) ? Math.min(16.5, 5.2 + Math.sqrt(b.area) * 0.42) : (b.area > 900 ? 3 : 3 + Math.floor(r * 2.6)) * 3.1 + 0.8; }
 });
+// some are mapped twice, once as a part of the whole
+{ let twice = 0; for (let i = 0; i < B.length; i++) if (!B[i].gone) for (let j = i + 1; j < B.length; j++) if (!B[j].gone && Math.hypot(B[i].c.x - B[j].c.x, B[i].c.z - B[j].c.z) < 1.5 && Math.abs(B[i].area - B[j].area) < B[i].area * 0.05) { B[j].gone = true; twice++; } console.log('mapped twice', twice); }
 console.log('street fronts', fronts, 'mean height', (B.reduce((s, b) => s + b.h, 0) / B.length).toFixed(1));
 
 // A wall never closes a street, a stair or the door of a hall: take out what is in the way.
@@ -270,7 +293,7 @@ const out = {
   sites: Object.fromEntries(Object.entries(SITES).map(([k, s]) => [k, { a: s.a, o: [s.o[0], s.y, s.o[1]], yaw: s.yaw, rect: s.flat[0] }])),
 };
 fs.writeFileSync('public/porto.bin', zlib.gzipSync(JSON.stringify(out), { level: 9 }));
-const gb = Buffer.alloc(N * 3 + FW * FD); for (let n = 0; n < N; n++) { gb.writeUInt16LE(Math.max(0, Math.round((H[n] + 10) * 100)), n * 2); gb[N * 2 + n] = Math.max(0, Math.min(255, Math.round(128 + sd[n] * 16))); } gb.set(kind, N * 3);
+const gb = Buffer.alloc(N * 3 + FW * FD * 2); for (let n = 0; n < N; n++) { gb.writeUInt16LE(Math.max(0, Math.round((H[n] + 10) * 100)), n * 2); gb[N * 2 + n] = Math.max(0, Math.min(255, Math.round(128 + sd[n] * 16))); } gb.set(kind, N * 3); gb.set(side, N * 3 + FW * FD);
 fs.writeFileSync('public/ground.bin', zlib.gzipSync(gb, { level: 9 }));
 
 // ------------------------------------------------------------------ how much sky is seen from where

@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import {
   Fn, vec2, vec3, vec4, float, step, texture, texture3D, positionWorld, positionGeometry, normalGeometry, normalWorldGeometry,
-  cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, cameraPosition, If, Loop, Break, int, ivec2, min, atan,
+  cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, cameraPosition, fwidth, If, Loop, Break, int, ivec2, min, atan,
 } from 'three/tsl';
 import { tex } from './assets.js';
 
@@ -80,7 +80,7 @@ export const sky = {
   // a hall or a cellar has a finer volume of its own; the one we are in or nearest to
   room: texture3D(open), roomAt: uniform(new THREE.Matrix4().makeTranslation(1e6, 0, 0)), roomMin: uniform(new THREE.Vector3(0, 0, 0)), roomMax: uniform(new THREE.Vector3(1, 1, 1)), roomOrg: uniform(new THREE.Vector3()), roomSize: uniform(new THREE.Vector3(1, 1, 1)),
   tex: texture3D(open), min: uniform(new THREE.Vector3(-1e4, -1e4, -1e4)), size: uniform(new THREE.Vector3(2e4, 2e4, 2e4)),
-  floor: uniform(0.1),                        // light that has bounced its way in regardless
+  floor: uniform(0.17),                       // light that has bounced its way in regardless
 };
 // The sun does not move: over every square metre, how high you must be to stand in its light.
 // This is the shadow of the whole city at any distance; the shadow maps only add what is near.
@@ -185,6 +185,14 @@ export function surface(o) {
     n = mix(n, vec3(N2.xy.mul(2).sub(1).mul(1.2), N2.z.mul(2).sub(1)), k);
     rough = mix(rough, A2.g, k); ao = mix(ao, A2.r.mul(0.85), k);
   }
+  // cut stone: blocks laid in courses, each with its own tone, the joints sunk between them
+  if (o.courses) {
+    const [bw, bh, jw = 0.012, deep = 0.55] = o.courses, row = g.uv.y.div(bh).floor().toVar(), q = vec2(g.uv.x.div(bw).add(row.mod(2).mul(0.5)), g.uv.y.div(bh)).toVar(), cell = q.floor().toVar(), f = q.fract().toVar();
+    const d = vec2(min(f.x, f.x.oneMinus()).mul(bw), min(f.y, f.y.oneMinus()).mul(bh)).toVar(), px = positionWorld.sub(cameraPosition).length().mul(0.0011).toVar(), soft = max(px, jw * 0.6).toVar();
+    const j = smoothstep(soft.add(jw), jw * 0.4, min(d.x, d.y)).mul(smoothstep(0.09, 0.02, px)).toVar();
+    color = color.mul(hashOf(cell.add(o.courses[0])).sub(0.5).mul(0.26).add(1)).mul(mix(vec3(1), vec3(deep).mul(vec3(1.02, 1, 0.94)), j)); ao = ao.mul(mix(float(1), float(0.55), j));
+    n = n.add(vec3(select(d.x.lessThan(d.y), f.x.sub(0.5).sign(), float(0)), select(d.y.lessThanEqual(d.x), f.y.sub(0.5).sign(), float(0)), 0).mul(j.mul(0.7)));
+  }
   if (o.speckle) {
     const s = texture(NOISE, g.uv.mul(4.3)).r.sub(0.5).add(texture(NOISE, g.uv.mul(11)).g.sub(0.5));
     color = color.mul(s.mul(o.speckle).add(1));
@@ -238,20 +246,29 @@ export function surface(o) {
 // which turns the grid's steps into edges a paver could have laid.
 export function groundMaterial(land, stack) {
   const K = land.kindTex, b = land.box, P = positionWorld;
-  const wob = texture(NOISE, P.xz.div(3.1)).rg.sub(0.5).mul(0.5);
-  const kind = Fn(() => {
-    const p = P.xz.add(wob).sub(vec2(b.x1, b.z1)).div(land.K).sub(0.5).toVar(), i = p.floor().toVar(), f = p.sub(i).toVar();
-    const at = (x, y) => texture(K).load(ivec2(clamp(i.add(vec2(x, y)), vec2(0, 0), vec2(land.KW - 1, land.KD - 1)))).r.mul(255).add(0.5).floor();
-    const k = [at(0, 0), at(1, 0), at(0, 1), at(1, 1)].map((v) => v.toVar()), w = [float(1).sub(f.x).mul(float(1).sub(f.y)), f.x.mul(float(1).sub(f.y)), float(1).sub(f.x).mul(f.y), f.x.mul(f.y)].map((v) => v.toVar());
-    const best = float(-1).toVar(), out = float(0).toVar();
-    for (let a = 0; a < 4; a++) { let s = w[a]; for (let c = 0; c < 4; c++) if (c !== a) s = s.add(select(k[c].equal(k[a]), w[c], float(0))); const t = s.toVar(); If(t.greaterThan(best), () => { best.assign(t); out.assign(k[a]); }); }
-    return min(out, 4);
+  const wob = texture(NOISE, P.xz.div(3.1)).rg.sub(0.5);
+  // what is laid here, and how many metres it is to the kerb (pavement side positive)
+  const laid = Fn(() => {
+    const q = P.xz.sub(vec2(b.x1, b.z1)).div(land.K).sub(0.5).toVar(), read = (p, f) => { const i = p.floor().toVar(); f.assign(p.sub(i)); return [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => texture(K).load(ivec2(clamp(i.add(vec2(x, y)), vec2(0, 0), vec2(land.KW - 1, land.KD - 1)))).rg.toVar()); };
+    const share = (f) => [float(1).sub(f.x).mul(float(1).sub(f.y)), f.x.mul(float(1).sub(f.y)), float(1).sub(f.x).mul(f.y), f.x.mul(f.y)];
+    // the kerb is a ruled line; where earth and tar give out is not
+    const f0 = vec2(0).toVar(), at0 = read(q, f0), w0 = share(f0); let s = float(0); at0.forEach((t, a) => { s = s.add(t.g.mul(w0[a])); }); const kerb = s.sub(0.5).mul(2.5).toVar();
+    const f1 = vec2(0).toVar(), at1 = read(q.add(wob.mul(0.55)), f1), w = share(f1).map((v) => v.toVar()), k = at1.map((t) => t.r.mul(255).add(0.5).floor().toVar());
+    const best = float(-1).toVar(), out = float(0).toVar(), tar = float(0).toVar();
+    for (let a = 0; a < 4; a++) { let t = w[a]; for (let c = 0; c < 4; c++) if (c !== a) t = t.add(select(k[c].equal(k[a]), w[c], float(0))); const v = t.toVar(); If(v.greaterThan(best), () => { best.assign(v); out.assign(k[a]); }); tar.addAssign(select(k[a].equal(2), w[a], select(k[a].equal(0), w[a].negate(), float(0)))); }
+    If(out.lessThan(2.5), () => { out.assign(select(kerb.greaterThan(0), float(1), select(tar.greaterThan(0), float(2), float(0)))); });
+    return vec2(min(out, 4), kerb);
   })().toVar();
+  const kind = laid.x, off = laid.y, paved = select(kind.lessThan(2.5), float(1), float(0));
+  // the kerb: a line of long granite along the pavement's edge, and the gutter's shadow under it
+  const px = fwidth(P.x).add(fwidth(P.z)).toVar(), seen = smoothstep(0.22, 0.05, px), stone = smoothstep(0.0, 0.015, off).mul(smoothstep(0.245, 0.23, off)).mul(paved).mul(seen).toVar();
+  const gutter = smoothstep(-0.16, -0.01, off).mul(step(off, 0)).add(smoothstep(0.215, 0.235, off).mul(step(off, 0.255)).mul(0.6)).mul(paved).mul(seen);
+  const edge = mix(float(1), float(1.28), stone).mul(float(1).sub(gutter.mul(0.62)));
   const pick = (...v) => v.slice(1).reduce((a, q, i) => select(kind.greaterThan(i + 0.5), q, a), v[0]);
   // setts, slabs, asphalt, earth, grass
   return surface({
     name: 'ground', stack, layer: int(kind), size: pick(float(2.9), float(3.1), float(4.2), float(3.4), float(2.6)),
-    tint: pick(vec3(0.76, 0.735, 0.70), vec3(0.74, 0.70, 0.62), vec3(0.62, 0.62, 0.62), vec3(0.80, 0.74, 0.64), vec3(0.66, 0.70, 0.52)),
+    tint: pick(vec3(0.76, 0.735, 0.70), vec3(0.74, 0.70, 0.62), vec3(0.62, 0.62, 0.62), vec3(0.80, 0.74, 0.64), vec3(0.66, 0.70, 0.52)).mul(edge),
     moss: pick(float(0.42), float(0.34), float(0.30), float(0.55), float(0.2)), wet: pick(float(0.9), float(0.55), float(0.85), float(0.5), float(0.1)), bump: 1.25, vary: 0.32,
   });
 }
@@ -289,7 +306,7 @@ export function card(map, cut = 0.35) {
 export function foliage() {
   const m = card(leafTexture(), 0.4), L = normalize(vec3(-160, 76, 95)), V = normalize(positionWorld.sub(cameraPosition)); m.name = 'leaves';
   m.normalNode = normalize(cameraViewMatrix.mul(vec4(normalize(vec3(0, 0.75, 0).add(L.mul(0.5))), 0)).xyz);
-  m.emissiveNode = attribute('color', 'vec3').mul(vec3(1.5, 1.25, 0.4)).mul(pow(max(dot(V, L), 0), 3)).mul(sunAt(positionWorld, vec3(0, 1, 0))).mul(float(1).sub(overcast)).mul(1.6);
+  m.emissiveNode = attribute('color', 'vec3').mul(vec3(0.95, 1.05, 0.34)).mul(pow(max(dot(V, L), 0), 4)).mul(sunAt(positionWorld, vec3(0, 1, 0))).mul(float(1).sub(overcast)).mul(0.42);
   return m;
 }
 

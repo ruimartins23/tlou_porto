@@ -801,7 +801,15 @@ export class Follower {
       this.teleportTo(new THREE.Vector3(nav.cx(n), nav.y[n], nav.cz(n)));
       return;
     }
-    this.teleportTo(new THREE.Vector3(playerPos.x, feet, playerPos.z));
+    // the walking map is still being drawn here: wait for it, and only then make do with
+    // any clear ground within reach. Never the spot you are standing on.
+    if (this.lostT < 4) return;
+    const P = this.world.physics;
+    for (let k = 0; k < 12; k++) {
+      const a = playerYaw + (k % 2 ? 1 : -1) * k * 0.26, x = playerPos.x + Math.sin(a) * 1.4, z = playerPos.z + Math.cos(a) * 1.4, y = this.world.groundNear(x, z, feet, 0.7, 1.5);
+      if (y === null || P.inside(x, y + 0.9, z)) continue;
+      this.teleportTo(new THREE.Vector3(x, y, z)); return;
+    }
   }
 
   update(dt, t, playerPos, playerYaw, playerMoving) {
@@ -828,7 +836,7 @@ export class Follower {
       this.walker.vx = this.walker.vz = 0;
       if (d > 0.8) turnTo(this.group, Math.atan2(dx, dz), dt * 3);
       // walked into: step out of the way
-      if (d < 0.7 && d > 1e-3) this.walker.shove(-(dx / d) * dt * 3, -(dz / d) * dt * 3);
+      if (d < 0.8) { const back = d > 1e-3 ? [-dx / d, -dz / d] : [Math.sin(playerYaw), Math.cos(playerYaw)]; this.walker.shove(back[0] * dt * 3, back[1] * dt * 3); }
       else this.walker.shove(0, 0);        // and never come to rest inside anything
       this.walker.settle(dt);
     }

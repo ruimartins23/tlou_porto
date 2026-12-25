@@ -5,6 +5,7 @@ import { prop, partSize } from '../engine/props.js';
 import { surface } from '../engine/materials.js';
 import { hatchback, bus, tram, metro, Kit } from './vehicles.js';
 import { building } from './shape.js';
+import { PLACES, place } from './places.js';
 import { BODY, SHOT, SIGHT, ALL } from '../engine/physics.js';
 
 const rng = (s) => { s = (Math.abs(Math.floor(s)) % 2147483646) + 1; return () => ((s = (s * 16807) % 2147483647) / 2147483647); };
@@ -111,13 +112,13 @@ export function dress(world, land) {
   }
 
   // ================================================================ everywhere else, by rule
-  const S = land.map.streets, off = [];
+  const S = land.map.streets, off = [], story = Object.values(PLACES).map((p) => place(world, p)), clear = (x, z, r) => story.every((p) => (p.x - x) ** 2 + (p.z - z) ** 2 > r * r);
   S.forEach(([pts, kind, w10, name, up, steps], si) => {
     if (steps || kind === 'steps' || up) return; const w = w10 / 10, r = rng(si * 7 + 41); let L = 8 + r() * 20;
     for (let i = 0; i + 3 < pts.length; i += 2) {
       const ax = pts[i] / 20, az = pts[i + 1] / 20, dx = pts[i + 2] / 20 - ax, dz = pts[i + 3] / 20 - az, l = Math.hypot(dx, dz); if (l < 0.5) continue; let t = L; while (t < l) {
         const x = ax + (dx * t) / l, z = az + (dz * t) / l, d = nearRoute(x, z), side = r() < 0.5 ? -1 : 1, nx = -dz / l, nz = dx / l, yaw = -Math.atan2(dz, dx) + (r() < 0.5 ? Math.PI : 0) + (r() - 0.5) * 0.18, q = r(), keep = d < 40 ? 0.62 : d < 120 ? 0.4 : 0.2, o = Math.max(0, w / 2 - 1.15), px = x + nx * side * o, pz = z + nz * side * o;
-        if (q < keep && w >= 5 && D.room(px, pz, 2.1, 0.2)) { const kindOf = r(), paint = PAINTS[Math.floor(r() * PAINTS.length)]; if (kindOf < 0.62) car(px, pz, yaw, { color: paint }); else if (kindOf < 0.8) car(px, pz, yaw + (r() - 0.5) * 0.8, { burnt: true }); else cloth(px, pz, yaw); }
+        if (q < keep && w >= 5 && clear(px, pz, 5.5) && D.room(px, pz, 2.1, 0.2)) { const kindOf = r(), paint = PAINTS[Math.floor(r() * PAINTS.length)]; if (kindOf < 0.62) car(px, pz, yaw, { color: paint }); else if (kindOf < 0.8) car(px, pz, yaw + (r() - 0.5) * 0.8, { burnt: true }); else cloth(px, pz, yaw); }
         t += 15 + r() * 34;
       } L = Math.max(0, t - l);
     }

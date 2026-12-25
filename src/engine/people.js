@@ -57,26 +57,40 @@ function dress(id, { rot = 0, dirt = 0.4, tint = '#ffffff', seed = 0, blood = 0 
   const D = texture(tex(`people/${id}_d`, true)), uvw = uv();
   const U = { rot: uniform(rot), dirt: uniform(dirt), blood: uniform(blood), seed: uniform(seed), tint: uniform(new THREE.Color(tint)) };
   const left = step(uvw.x, 0.5), high = step(uvw.y, 0.5);
-  const skin = left.mul(high), hair = left.mul(float(1).sub(high)), cloth = float(1).sub(left);
+  const skin = left.mul(high), hair = left.mul(float(1).sub(high));
+  // the eyes have a corner of the atlas to themselves
+  const eye = step(0.5, uvw.x).mul(step(uvw.x, 0.625)).mul(step(0.75, uvw.y)).mul(step(uvw.y, 0.875)), cloth = float(1).sub(left).mul(float(1).sub(eye));
   const P = positionGeometry.add(vec3(U.seed.mul(3.1), 0, U.seed.mul(1.7)));
   const n1 = texture(NOISE, vec2(P.x.add(P.z), P.y).div(0.9)), n2 = texture(NOISE, vec2(P.x.sub(P.z), P.y).div(0.23)), n3 = texture(NOISE, uvw.mul(9).add(U.seed));
   let c = D.rgb;
   // the living have blood under the skin; these have not
   const lum = dot(c, vec3(0.3, 0.59, 0.11));
-  const dead = mix(vec3(0.30, 0.31, 0.27), vec3(0.50, 0.50, 0.44), lum.mul(1.6)).mul(lum.mul(1.35).add(0.12));
+  const dead = mix(vec3(0.20, 0.215, 0.17), vec3(0.36, 0.35, 0.285), lum.mul(1.6)).mul(lum.mul(1.25).add(0.10));
   const veins = smoothstep(0.075, 0.0, n3.r.sub(0.5).abs()).mul(smoothstep(0.35, 0.7, n1.g));
-  const sick = mix(mix(c, dead, 0.86), vec3(0.09, 0.075, 0.085), veins.mul(0.6)).mul(mix(float(1), float(0.45), smoothstep(0.6, 0.85, n2.b)));
+  // bruised where it pools, and rust-coloured where the growth has begun under it
+  const pooled = mix(dead, vec3(0.085, 0.052, 0.066), smoothstep(0.42, 0.7, n1.r.mul(0.6).add(n2.r.mul(0.4))).mul(0.62));
+  const bloom = smoothstep(0.44, 0.62, n2.a.mul(0.55).add(n1.b.mul(0.45)).add(smoothstep(1.2, 1.6, positionGeometry.y).mul(0.16))).mul(smoothstep(0.7, 1.35, positionGeometry.y));
+  const sick = mix(mix(mix(c, pooled, 0.9), vec3(0.05, 0.036, 0.046), veins.mul(0.7)), vec3(0.17, 0.092, 0.040).mul(n3.g.mul(1.1).add(0.45)), bloom.mul(0.75)).mul(mix(float(1), float(0.45), smoothstep(0.6, 0.85, n2.b)));
+  // weathered: ruddy where the blood is near, sallow elsewhere, and never quite clean
+  const ruddy = c.mul(vec3(0.86, 0.72, 0.60)).mul(mix(vec3(1.05, 0.93, 0.88), vec3(0.93, 0.99, 0.97), smoothstep(0.35, 0.65, n2.g))).mul(mix(float(0.88), float(1.08), n3.b));
+  c = mix(c, mix(ruddy, ruddy.mul(vec3(0.62, 0.55, 0.47)), smoothstep(0.52, 0.72, n2.r.mul(0.6).add(n3.r.mul(0.4))).mul(U.dirt)), skin.mul(float(1).sub(U.rot)));
   c = mix(c, sick, U.rot.mul(skin));
-  c = mix(c, c.mul(U.tint), cloth);
+  // eight years of rain take the dye out of anything
+  c = mix(c, mix(c, vec3(lum), U.rot.mul(0.62)).mul(U.tint), cloth);
+  // living eyes are wet, and brighter than the socket they sit in; the others have clouded over
+  const sat = smoothstep(0.12, 0.42, c.r.sub(c.b));
+  const alive = mix(c.mul(1.25), vec3(0.62, 0.40, 0.22).mul(c.r).add(vec3(0.010, 0.008, 0.005)), sat), clouded = mix(c.mul(vec3(0.62, 0.40, 0.33)), vec3(0.36, 0.37, 0.33), sat.mul(0.8));
+  c = mix(c, mix(alive, clouded, U.rot), eye);
   // mud climbs from the hem; damp and soot settle in patches
-  const mud = smoothstep(0.95, 0.05, P.y.add(n1.r.mul(0.7)).sub(0.2)).mul(0.8).add(smoothstep(0.5, 0.8, n1.b).mul(0.7)).mul(U.dirt).min(1);
+  const mud = smoothstep(0.95, 0.05, P.y.add(n1.r.mul(0.7)).sub(0.2)).mul(0.8).add(smoothstep(0.5, 0.8, n1.b).mul(0.7)).mul(U.dirt).min(1).mul(float(1).sub(eye));
   c = mix(c, vec3(0.085, 0.068, 0.048).mul(n2.g.mul(0.8).add(0.6)), mud.mul(mix(float(0.45), float(0.88), cloth)));
-  const gore = smoothstep(0.66, 0.78, n1.a.mul(0.55).add(n2.a.mul(0.45)).add(smoothstep(0.9, 1.5, P.y).mul(0.1))).mul(U.blood);
+  const gore = smoothstep(0.66, 0.78, n1.a.mul(0.55).add(n2.a.mul(0.45)).add(smoothstep(0.9, 1.5, P.y).mul(0.1))).mul(U.blood).mul(float(1).sub(eye));
   c = mix(c, vec3(0.052, 0.014, 0.009), gore.mul(0.82).mul(float(1).sub(hair.mul(0.8))));
   m.colorNode = c;
   m.opacityNode = D.a;
   m.alphaTest = 0.45;
-  m.roughnessNode = mix(mix(mix(float(0.86), float(0.5), skin), float(0.55), hair), float(0.34), gore.mul(0.8));
+  m.roughnessNode = mix(mix(mix(mix(float(0.86), mix(float(0.44), float(0.66), n3.g), skin), float(0.55), hair), float(0.34), gore.mul(0.8)), mix(float(0.09), float(0.3), U.rot), eye);
+  m.emissiveNode = c.mul(eye).mul(mix(float(0.10), float(0.05), U.rot));      // the light that gets in under a lid
   m.metalnessNode = float(0);
   m.normalNode = normalMap(texture(tex(`people/${id}_n`)), vec2(1, 1));
   m.aoNode = skySeen(positionWorld, normalize(normalWorldGeometry));

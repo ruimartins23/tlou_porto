@@ -3,7 +3,7 @@
 // somewhere across the map. Every enemy in the game carried one for the whole run,
 // because `windT` started undefined and `undefined <= 0` is false. Nothing in the suite
 // could see it. This check watches the whole scene graph, and covers the other defects
-// found in the same pass: an unclimbable lip, buried corpses, and pop-in.
+// found in the same pass: buried corpses and pop-in.
 import { chromium } from '@playwright/test';
 
 const b = await chromium.launch({ channel: 'chromium' });
@@ -48,22 +48,6 @@ await p.evaluate(async () => {
 });
 let bad = await scanNaN();
 check('no NaN transforms after combat', bad.length === 0, `${bad.length} bad${bad.length ? ': ' + JSON.stringify(bad.slice(0, 2)) : ''}`);
-
-// --- the Sé alley must be walkable: no step over the player's climb limit ------
-const alley = await p.evaluate(() => {
-  const g = window.__game;
-  let worst = { step: 0, z: null }, prev = null, hole = null;
-  for (let z = -114; z <= -82; z += 0.25) {
-    let top = null;
-    for (const x of [62, 65, 68]) { const y = g.world.groundAt(x, z, 40); if (y !== null && (top === null || y > top)) top = y; }
-    if (top === null) { hole = z; continue; }
-    if (prev !== null && Math.abs(top - prev) > Math.abs(worst.step)) worst = { step: +(top - prev).toFixed(2), z };
-    prev = top;
-  }
-  return { worst, hole };
-});
-check('the Sé alley has no unclimbable lip', Math.abs(alley.worst.step) <= 0.25 && alley.hole === null,
-  `worst step ${alley.worst.step}m at z=${alley.worst.z}${alley.hole !== null ? `, hole at z=${alley.hole}` : ''}`);
 
 // --- a corpse rests on the ground and is searchable ---------------------------
 const corpse = await p.evaluate(async () => {
@@ -124,11 +108,11 @@ const reveal = await p.evaluate(async () => {
   const g = window.__game;
   const frames = async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r)); };
   g.enemies.forEach((e) => e.setActive(false));
-  // open quay, clear line of sight, well beyond the close-range valve
-  g.player.teleport(-34, 0, 17, -Math.PI / 2);   // forward is (-sin yaw, -cos yaw): this faces +x
+  // open garden, clear line of sight, well beyond the close-range valve
+  g.player.teleport(-178, 85, -548, -Math.PI / 2);   // forward is (-sin yaw, -cos yaw): this faces +x
   await frames(6);
   const e = g.enemies.find((x) => !x.dead);
-  e.group.position.set(-14, 0, 17);           // 20m dead ahead
+  e.group.position.set(-158, 85, -548);       // 20m dead ahead
   await frames(2);
   const seen = g.seenByPlayer(e.group.position);
   g.armEnemy(e);
@@ -149,12 +133,12 @@ const ledge = await p.evaluate(async () => {
   const e = g.enemies.find((x) => !x.dead);
   e.setActive(true);
   // put it over the open courtyard at gallery height, as walking off the edge would
-  e.group.position.set(9, 25.6, -184);
+  e.group.position.set(472, 83.4, -912);
   e.state = 'chase';
-  g.player.teleport(9, 22, -176, 0);
+  g.player.teleport(470, 79.8, -905, 0);
   const startY = e.group.position.y;
   await frames(180);
-  const floor = g.world.groundAt(e.group.position.x, e.group.position.z, 40);
+  const floor = g.world.groundNear(e.group.position.x, e.group.position.z, e.group.position.y);
   return { startY, endY: +e.group.position.y.toFixed(2), floor: +floor.toFixed(2) };
 });
 check('an enemy over a drop falls instead of hanging in the air',

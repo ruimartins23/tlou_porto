@@ -26,7 +26,7 @@ export function person(cast, look = {}) {
 
 // ---------------------------------------------------------------- the growth
 let shelfMat = null;
-const RIM = new THREE.Color(0xd9c7a0), FLESH = new THREE.Color(0xa06a3c), ROOT = new THREE.Color(0x3c2a20);
+const RIM = new THREE.Color(0xcdbb98), FLESH = new THREE.Color(0x8a5c38), ROOT = new THREE.Color(0x2a1d17);
 
 // One bracket of fungus: a ragged fan, thick at the root, thin and pale at the lip.
 function shelf(rnd, size) {
@@ -55,13 +55,13 @@ function shelf(rnd, size) {
 }
 
 // spots: [x, y, z, outward x, y, z, size] in the body's modelled space
-function growth(rnd, spots) {
-  shelfMat ??= surface({ scan: 'mossy_rock', name: 'fungus', size: 0.45, painted: true, gray: 1, gain: 2.3, vary: 0.2, bump: 0.7, local: 1, side: THREE.DoubleSide });
+function growth(rnd, spots, sunk = 0.2) {
+  shelfMat ??= surface({ scan: 'mossy_rock', name: 'fungus', size: 0.45, painted: true, gray: 1, gain: 1.75, vary: 0.2, bump: 0.9, local: 1, side: THREE.DoubleSide });
   const parts = [], m = new THREE.Matrix4(), Zp = new THREE.Vector3(0, 0, 1), n = new THREE.Vector3(), q = new THREE.Quaternion(), roll = new THREE.Quaternion();
   for (const [x, y, z, nx, ny, nz, size] of spots) {
     n.set(nx, ny, nz).normalize();
     q.setFromUnitVectors(Zp, n).multiply(roll.setFromAxisAngle(Zp, (rnd() - 0.5) * 0.9));
-    parts.push(shelf(rnd, size).applyMatrix4(m.compose(new THREE.Vector3(x, y, z).addScaledVector(n, -size * 0.2), q, new THREE.Vector3(1, 1, 1))));
+    parts.push(shelf(rnd, size).applyMatrix4(m.compose(new THREE.Vector3(x, y, z).addScaledVector(n, -size * sunk), q, new THREE.Vector3(1, 1, 1))));
   }
   const mesh = new THREE.Mesh(mergeGeometries(parts), shelfMat);
   parts.forEach((p) => p.dispose());
@@ -87,19 +87,18 @@ export function infected(type, seed) {
   const spots = [];
   const on = (yaw, el, size, r = 0.085) => {
     const x = Math.sin(yaw) * Math.cos(el), y = Math.sin(el), z = Math.cos(yaw) * Math.cos(el);
-    spots.push([H[0] + x * r * 0.86, H[1] + y * r * 1.2, H[2] + z * r, x, y + 0.12, z, size]);
+    spots.push([H[0] + x * r * 0.86, H[1] - (eco ? 0.05 : 0.035) + y * r * 1.32, H[2] + z * r, x, y + 0.12, z, size]);
   };
   if (eco) {
-    // the skull has opened along the brow and the face is gone behind the plates
-    for (let ring = 0; ring < 4; ring++) for (let i = 0, n = 5 + ring; i < n; i++) {
-      const yaw = ((i + 0.5) / n - 0.5) * (2.2 + ring * 0.9) + (rnd() - 0.5) * 0.2;
-      on(yaw, -0.25 + ring * 0.42 + (rnd() - 0.5) * 0.14, 0.085 + rnd() * 0.05 + ring * 0.012);
-    }
+    // the skull has opened along the brow: plates in rows from the cheekbones back over the
+    // crown, laid like slates, and nothing left between them to see with. The jaw is spared.
+    [[-0.22, 5, 0.75], [0.12, 7, 1.15], [0.46, 8, 1.6], [0.8, 8, 2.6], [1.15, 5, 3.0]].forEach(([el, n, wide], ring) => { for (let i = 0; i < n; i++) { const yaw = ((i + 0.5) / n - 0.5) * 2 * wide + (rnd() - 0.5) * 0.16; on(yaw, el + (rnd() - 0.5) * 0.16, 0.058 + rnd() * 0.034 + (ring === 2 ? 0.016 : 0) + Math.abs(yaw) * 0.006, 0.09); } });
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) on(s * (1.0 + i * 0.28), 0.15 + i * 0.26, 0.10 + rnd() * 0.03, 0.09);
   } else {
-    const s = rnd() < 0.5 ? 1 : -1;
-    for (let i = 0, n = 2 + Math.round(stage * 7); i < n; i++) on(s * (0.5 + rnd() * 1.5), -0.1 + rnd() * 1.1, 0.045 + rnd() * 0.045 + stage * 0.02);
+    const s = rnd() < 0.5 ? 1 : -1;                    // out of one eye, and back over that side
+    for (let i = 0, n = 3 + Math.round(stage * 9); i < n; i++) on(s * (0.32 + (i / n) * 1.7 + rnd() * 0.25), -0.12 + rnd() * 0.85, 0.036 + rnd() * 0.03 + stage * 0.018, 0.09);
   }
-  b.attach('head', growth(rnd, spots));
+  b.attach('head', growth(rnd, spots, 0.42));
   if (stage > 0.45) {                                   // and on, down one shoulder
     const S = rnd() < 0.5 ? 'L' : 'R', a = at[`arm.${S}`], o = Math.sign(a[0]), more = [];
     for (let i = 0; i < 4 + stage * 5; i++) more.push([a[0] - o * rnd() * 0.11, a[1] + 0.055 - rnd() * 0.03, a[2] + (rnd() - 0.5) * 0.13, o * (rnd() * 0.6), 0.9, (rnd() - 0.5) * 1.6, 0.06 + rnd() * 0.05]);
@@ -118,6 +117,20 @@ function pistol() {
   return m;
 }
 
+// No two of them dressed alike: what each has kept out of the rain with, and what each carries.
+let KIT = null;
+function gear(b, at, rnd) {
+  const K = KIT ??= { wool: ['#23262b', '#3a2320', '#2b3327', '#4a4238'].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, side: THREE.DoubleSide })), rag: ['#6d1712', '#3b3f38', '#53483a'].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, side: THREE.DoubleSide })), pack: ['#3d4231', '#4b3c2b', '#2f343a'].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 })), mask: new THREE.MeshStandardMaterial({ color: 0x17191a, roughness: 0.5 }), eye: new THREE.MeshStandardMaterial({ color: 0x2c3a34, roughness: 0.1, metalness: 0.5 }) };
+  const pick = (a) => a[Math.floor(rnd() * a.length)], top = b.meta.tall, H = [at.head[0], (at.head[1] + top) / 2 + 0.012, at.head[2] + 0.022], on = (g, m, bone, x, y, z) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; b.attach(bone, o, x, y, z); return o; };
+  const hat = rnd(), face = rnd();
+  if (hat < 0.4) { const g = new THREE.SphereGeometry(0.104, 20, 10, 0, 6.2832, 0, 1.52).scale(0.93, 1.16, 1.12), roll = new THREE.TorusGeometry(0.1, 0.014, 8, 22).rotateX(Math.PI / 2).scale(0.95, 1.6, 1.13), m = pick(K.wool); on(g, m, 'head', H[0], H[1] + 0.03, H[2] - 0.012); on(roll, m, 'head', H[0], H[1] + 0.04, H[2] - 0.012); }
+  else if (hat < 0.68) { const m = pick(K.wool); on(new THREE.SphereGeometry(0.105, 18, 9, 0, 6.2832, 0, 1.5).scale(0.94, 1.0, 1.12), m, 'head', H[0], H[1] + 0.04, H[2] - 0.012); on(new THREE.CylinderGeometry(0.098, 0.102, 0.008, 16, 1, false, -0.95, 1.9).scale(1, 1, 1.05), m, 'head', H[0], H[1] + 0.05, H[2] + 0.075).rotation.x = 0.16; }
+  else if (hat < 0.86) { const m = pick(K.rag); for (const [r, y, t] of [[0.07, 0.035, 0.026], [0.084, 0.004, 0.032]]) on(new THREE.TorusGeometry(r, t, 8, 20).rotateX(Math.PI / 2 + 0.16).scale(1, 0.95, 1.05), m, 'head', at.head[0], at.head[1] - 0.115 + y, at.head[2] - 0.004); }
+  if (face < 0.5) on(new THREE.SphereGeometry(0.1, 20, 8, 0, 6.2832, 1.5, 1.05).scale(0.94, 1.28, 1.26), pick(K.rag), 'head', H[0], H[1] - 0.078, H[2] - 0.004);
+  else if (face < 0.68) { on(new THREE.SphereGeometry(0.088, 18, 12).scale(0.92, 1.12, 0.86), K.mask, 'head', H[0], H[1] - 0.08, H[2] + 0.028); on(new THREE.CylinderGeometry(0.036, 0.04, 0.055, 14).rotateX(Math.PI / 2), K.mask, 'head', H[0], H[1] - 0.128, H[2] + 0.115); for (const s of [-1, 1]) on(new THREE.CylinderGeometry(0.027, 0.027, 0.02, 16).rotateX(Math.PI / 2), K.eye, 'head', H[0] + s * 0.034, H[1] - 0.05, H[2] + 0.098); }
+  if (rnd() < 0.62) { const m = pick(K.pack), c = at.chest || at.spine, g = new THREE.BoxGeometry(0.3, 0.4, 0.15, 6, 8, 4), P = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); const n = v.clone().divide(new THREE.Vector3(0.15, 0.2, 0.075)), L = Math.pow(Math.pow(Math.abs(n.x), 5) + Math.pow(Math.abs(n.y), 5) + Math.pow(Math.abs(n.z), 5), 0.2); v.divideScalar(Math.max(1, L)); P.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); const y = c[1] + 0.02; on(g, m, 'chest', c[0], y, c[2] - 0.2); on(new THREE.BoxGeometry(0.2, 0.15, 0.06), m, 'chest', c[0], y - 0.07, c[2] - 0.29); if (rnd() < 0.6) on(new THREE.CylinderGeometry(0.06, 0.06, 0.34, 12).rotateZ(Math.PI / 2), pick(K.wool), 'chest', c[0], y + 0.24, c[2] - 0.19); }
+}
+
 export function corvo(seed) {
   const rnd = bodyRng(seed * 2246822519), pick = (a) => a[Math.floor(rnd() * a.length)];
   const b = person(pick(['man5', 'man5', 'man6', 'man2']), {
@@ -129,9 +142,10 @@ export function corvo(seed) {
   // the red rag they all wear, tied round the left arm
   bandMat ??= new THREE.MeshStandardMaterial({ color: 0x6d1712, roughness: 0.95 });
   const p = at['arm.L'], q = at['fore.L'], dir = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]).normalize();
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.062, 0.05, 14, 1, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir)), bandMat);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.071, 0.067, 0.085, 14, 1, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir)), bandMat);
   bandMat.side = THREE.DoubleSide; band.castShadow = true;
   b.attach('arm.L', band, p[0] + dir.x * 0.17, p[1] + dir.y * 0.17, p[2] + dir.z * 0.17);
+  gear(b, at, rnd);
   // the pistol sits in the fist, pointing the way the hand does
   const h = at['hand.R'], g = at['grip.R'], hd = new THREE.Vector3(g[0] - h[0], g[1] - h[1], g[2] - h[2]).normalize();
   const gun = pistol();

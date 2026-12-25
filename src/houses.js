@@ -72,6 +72,24 @@ export function mats(world) {
   return M;
 }
 
+// The blue of a church front: a carpet of small flowers with painted medallions let into it.
+export function blueTiles() {
+  const S = 1024, T = S / 40, map = canvas(S, S, (x) => {
+    x.fillStyle = '#cfd9e4'; x.fillRect(0, 0, S, S); const tones = ['#24457f', '#3a609c', '#6f92c0', '#a9c0da']; let s = 5; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) { x.save(); x.translate((i + 0.5) * T * 2, (j + 0.5) * T * 2); x.fillStyle = tones[1]; for (let k = 0; k < 4; k++) { x.rotate(Math.PI / 2); x.beginPath(); x.ellipse(0, -T * 0.46, T * 0.24, T * 0.42, 0, 0, 7); x.fill(); } x.fillStyle = tones[0]; x.beginPath(); x.arc(0, 0, T * 0.15, 0, 7); x.fill(); x.strokeStyle = tones[2]; x.lineWidth = 3; x.beginPath(); x.moveTo(-T, 0); x.quadraticCurveTo(0, 0, 0, -T); x.moveTo(T, 0); x.quadraticCurveTo(0, 0, 0, T); x.stroke(); x.restore(); }
+    for (const [cx, cy] of [[S / 4, S / 4], [S * 0.75, S * 0.75]]) {
+      const oval = (a, b, c) => { x.fillStyle = c; x.beginPath(); x.ellipse(cx, cy, a, b, 0, 0, 7); x.fill(); }; for (let k = 0; k < 18; k++) { const a = k * 0.349; x.fillStyle = tones[k % 2]; x.beginPath(); x.ellipse(cx + Math.cos(a) * 158, cy + Math.sin(a) * 198, 30, 18, a, 0, 7); x.fill(); } oval(156, 196, tones[0]); oval(144, 184, '#eef0ee'); x.save(); x.beginPath(); x.ellipse(cx, cy, 142, 182, 0, 0, 7); x.clip(); const g = x.createLinearGradient(0, cy - 180, 0, cy + 180); g.addColorStop(0, tones[3]); g.addColorStop(0.55, '#eef1f1'); g.addColorStop(1, tones[2]); x.fillStyle = g; x.fillRect(cx - 160, cy - 200, 320, 400);
+      for (let k = 0; k < 5; k++) { x.fillStyle = tones[3 - (k >> 1)]; x.beginPath(); x.moveTo(cx - 160, cy + 200); for (let u = -160; u <= 160; u += 8) x.lineTo(cx + u, cy + 52 + k * 26 + Math.sin(u * 0.03 + k * 2) * 14); x.lineTo(cx + 160, cy + 200); x.fill(); }
+      // a figure in a long robe with a staff, and light round the head
+      x.strokeStyle = tones[2]; x.lineWidth = 3; for (let k = 0; k < 24; k++) { const a = k * 0.2618; x.beginPath(); x.moveTo(cx + Math.cos(a) * 40, cy - 88 + Math.sin(a) * 40); x.lineTo(cx + Math.cos(a) * (58 + (k % 2) * 14), cy - 88 + Math.sin(a) * (58 + (k % 2) * 14)); x.stroke(); }
+      x.fillStyle = tones[1]; x.beginPath(); x.moveTo(cx - 20, cy - 62); x.quadraticCurveTo(cx - 62, cy + 20, cx - 58, cy + 118); x.lineTo(cx + 56, cy + 118); x.quadraticCurveTo(cx + 58, cy + 10, cx + 20, cy - 62); x.fill(); x.strokeStyle = tones[0]; x.lineWidth = 5; for (let k = -3; k <= 3; k++) { x.beginPath(); x.moveTo(cx + k * 6, cy - 50); x.quadraticCurveTo(cx + k * 13 + (r() - 0.5) * 16, cy + 30, cx + k * 16, cy + 116); x.stroke(); } x.fillStyle = '#e4e9ec'; x.beginPath(); x.ellipse(cx, cy - 86, 17, 22, 0, 0, 7); x.fill(); x.strokeStyle = tones[0]; x.lineWidth = 4; x.stroke(); x.lineWidth = 7; x.beginPath(); x.moveTo(cx + 66, cy - 110); x.lineTo(cx + 56, cy + 118); x.stroke(); x.restore();
+    }
+    x.strokeStyle = 'rgba(70,78,92,0.42)'; x.lineWidth = 1.3; for (let k = 0; k <= 40; k++) { x.beginPath(); x.moveTo(k * T, 0); x.lineTo(k * T, S); x.moveTo(0, k * T); x.lineTo(S, k * T); x.stroke(); }
+    for (let k = 0; k < 90; k++) { x.fillStyle = r() < 0.5 ? 'rgba(120,112,96,0.75)' : `rgba(255,255,255,${0.15 + r() * 0.25})`; x.fillRect(Math.floor(r() * 40) * T + 1, Math.floor(r() * 40) * T + 1, T - 2, T - 2); }
+  });
+  const m = tiled({ map, size: 5.6, across: 40, lost: 0.12 }); m.name = 'azul'; return m;
+}
+
 // A whole house on the rectangle x1..x2, z1..z2, standing at y. `faces` names the sides that
 // look onto a street: any of n (-z), s (+z), e (+x), w (-x).
 export function house(world, x1, x2, z1, z2, y, floors, { faces = 's', gutted = false, seed = x1 * 3.1 + z1 * 7.7 + y, solid = true, azulejo = null, paint = null } = {}) {

@@ -112,13 +112,13 @@ export class Engine {
     const dir = V.div(max(dist, 0.001));
     const midY = positionWorld.y.add(cameraPosition.y).mul(0.5);
     const drift = texture(NOISE, positionWorld.xz.div(150).add(vec2(this.u.time.mul(0.0016), 0))).r;
-    const density = exp(max(midY.sub(this.u.floor), 0).div(-32)).mul(0.0040).add(0.0011).mul(drift.mul(0.7).add(0.65)).mul(this.u.haze).mul(this.u.storm.mul(0.9).add(1));
+    const density = exp(max(midY.sub(this.u.floor), 0).div(-32)).mul(0.0015).add(0.00042).mul(drift.mul(0.7).add(0.65)).mul(this.u.haze).mul(this.u.storm.mul(0.9).add(1));
     const amount = float(1).sub(exp(density.mul(max(dist.sub(4), 0)).negate())).min(0.94);
     this.scene.fogNode = fog(this._air(max(dot(dir, this.u.sunDir), 0)), amount);
   }
 
   _air(s) {
-    const fair = mix(vec3(0.34, 0.40, 0.49), vec3(0.98, 0.74, 0.50), pow(s, 5).mul(0.62)).add(vec3(0.9, 0.55, 0.26).mul(pow(s, 40)).mul(0.4));
+    const fair = mix(vec3(0.34, 0.40, 0.49), vec3(0.90, 0.66, 0.43), pow(s, 6).mul(0.58)).add(vec3(0.9, 0.52, 0.22).mul(pow(s, 48)).mul(0.26));
     return mix(fair, vec3(0.215, 0.245, 0.285), this.u.storm.mul(0.95)).mul(this.u.flash.mul(1.7).add(1));
   }
 
@@ -194,7 +194,8 @@ export class Engine {
       c.assign(mix(vec3(luma), c, 1.12));
       c.assign(c.mul(mix(vec3(0.93, 0.99, 1.05), vec3(1.04, 1.0, 0.94), smoothstep(0.12, 0.75, luma))));
       const d = screenUV.sub(0.5);
-      const vig = smoothstep(0.95, 0.25, dot(d, d).mul(2.1)).toVar();
+      // as a lens does it: falling away from the middle outwards, with no edge to it anywhere
+      const vig = pow(float(1).add(dot(d, d).mul(d.y.abs().mul(0.3).add(1)).mul(1.1)), -2).sub(0.25).div(0.75).clamp(0, 1).toVar();
       c.assign(c.mul(mix(float(1).sub(u.vignette), float(1), vig)));
       const g = hash(screenCoordinate.x.add(screenCoordinate.y.mul(1973)).add(fract(u.time.mul(7.13)).mul(9973))).sub(0.5);
       c.assign(c.add(g.mul(u.grain).mul(float(1.15).sub(luma))));

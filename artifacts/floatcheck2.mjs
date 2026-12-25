@@ -10,22 +10,23 @@ await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeou
 await p.evaluate(() => window.__THREE_GAME_TEST_HOOKS__.setState('bolhao'));
 const r = await p.evaluate(async () => {
   const g = window.__game, T = g.THREE;
-  const frames = (n) => new Promise((res) => { let k = n; const s = () => (k-- <= 0 ? res() : requestAnimationFrame(s)); s(); });
+  let alone = null;      // the city wakes whoever is near: only the body under test may be up
+  const frames = (n) => new Promise((res) => { let k = n; const s = () => { if (alone) for (const q of g.enemies) if (q !== alone && q.active) q.setActive(false); if (k-- <= 0) res(); else requestAnimationFrame(s); }; s(); });
   // places with a walkable floor above the street: [x, z, streetY, name]
-  const spots = [[-8, -186, 22, 'under the Bolhão gallery'], [0, -180, 22, 'Bolhão hall centre'], [112, 22, 0.0, 'quay under the bridge deck (north)'], [112, 100, 0.0, 'under the bridge deck (south)']];
+  const W = g.world; g.story.update = () => {};
+  const spots = [[452, -916, 79.8, 83.4, 'under the Bolhão gallery'], [450, -906, 79.8, 83.4, 'further along the gallery']];
   const out = [];
-  for (const [x, z, sy, name] of spots) {
+  for (const [x, z, sy, hy, name] of spots) {
     // every walkable floor at this column, top-down
-    const rc = new T.Raycaster(new T.Vector3(x, 60, z), new T.Vector3(0, -1, 0));
-    const floors = rc.intersectObjects(g.world.walkables, false).map((h) => +h.point.y.toFixed(2));
-    if (floors.length < 2) { out.push({ name, floors, skipped: 'no raised floor here' }); continue; }
-    const street = floors[floors.length - 1];
-    g.player.teleport(x + 2.5, street, z, 0);
+    const top = W.groundNear(x, z, hy, 1.2, 2.5), low = W.groundNear(x, z, sy ?? hy - 10, 1.5, 60), floors = [top, low].filter((v) => v !== null).map((v) => +v.toFixed(2));
+    if (floors.length < 2 || floors[0] - floors[1] < 2) { out.push({ name, floors, skipped: 'no raised floor here' }); continue; }
+    const street = floors[1];
+    g.player.teleport(x + 2.5, street, z, 0); await frames(200);
     // only the body under test may be awake: any other errante would walk up at street
     // level and land the hit this check blames on the one overhead
     g.enemies.forEach((en) => en.setActive(false));
     const e = g.enemies.find((en) => !en.dead && en.type === 'errante');
-    e.setActive(true); e.state = 'chase';
+    alone = e; e.setActive(true); e.state = 'chase';
     e.group.position.set(x, street + 0.05, z);
     g.follower.teleportTo(new T.Vector3(x - 1.5, street + 0.05, z));
     await frames(90);
@@ -49,4 +50,4 @@ for (const s of r) {
 }
 console.log(`\n${r.length - fail}/${r.length} raised-floor checks passed; errors: ${errors.length ? errors.join(' | ') : 'none'}`);
 await b.close();
-process.exit(fail ? 1 : 0);
+process.exit(fail || r.every((s) => s.skipped) ? 1 : 0);

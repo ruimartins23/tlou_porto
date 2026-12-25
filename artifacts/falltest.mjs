@@ -10,31 +10,19 @@ await p.evaluate(async () => window.__THREE_GAME_TEST_HOOKS__.setState('active-p
 await p.evaluate(() => window.__THREE_GAME_TEST_HOOKS__.setPausedForScreenshot(false));
 const r = await p.evaluate(async () => {
   const g = window.__game, w = g.world;
-  g.enemies.forEach((e) => e.setActive(false));
-  const STEP = 0.5;
+  g.enemies.forEach((e) => e.setActive(false)); g.story.update = () => {};
+  // every place where the ground drops away beside somewhere you can stand
   const edges = [];
-  for (let x = -120; x < 130; x += STEP) {
-    for (let z = -200; z < 120; z += STEP) {
-      if (w.groundAt(x, z, 60) !== null) continue;
-      let inSolid = false;
-      for (const s of w.solids) {
-        if (x >= s.x1 - 0.3 && x <= s.x2 + 0.3 && z >= s.z1 - 0.3 && z <= s.z2 + 0.3) { inSolid = true; break; }
-      }
-      if (inSolid) continue;
-      for (const [dx, dz] of [[STEP, 0], [-STEP, 0], [0, STEP], [0, -STEP]]) {
-        const gy = w.groundAt(x + dx, z + dz, 60);
-        if (gy === null) continue;
-        // stand 1.2m back on solid ground, facing the hole
-        edges.push({ sx: x + dx * 2.4, sz: z + dz * 2.4, y: gy, tx: x, tz: z });
-        break;
-      }
+  for (const [cx, cz, cy] of [[-14, -13, 9], [-52, 32, 9.4], [10, 8, 5.5], [108, -226, 76], [96, -245, 76], [262, -60, 61.6], [280, 20, 61.6], [297, 82, 61.6], [320, 182, 61.6], [333, 327, 60], [-57, 425, 3.5], [-141, -269, 44.7], [451, -916, 83.4], [200, -538, 57.8]]) {
+    for (let x = cx - 24; x <= cx + 24; x += 1) for (let z = cz - 24; z <= cz + 24; z += 1) {
+      const y = w.groundNear(x, z, cy, 3, 6); if (y === null || w.insideSolid(x, y + 0.9, z) || w.insideSolid(x, y + 0.3, z)) continue;
+      for (const [dx, dz] of [[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]]) { const q = w.groundNear(x + dx, z + dz, y, 0.6, 40); if (q === null || y - q > 4) { edges.push({ sx: x, sz: z, y, tx: x + dx, tz: z + dz }); break; } }
     }
   }
   const stride = Math.max(1, Math.floor(edges.length / 130));
   const out = [];
   for (let i = 0; i < edges.length; i += stride) {
     const e = edges[i];
-    if (w.groundAt(e.sx, e.sz, 60) === null) continue;      // start must be real ground
     g.player.health = 1e6;
     g.player.teleport(e.sx, e.y, e.sz, Math.atan2(-(e.tx - e.sx), -(e.tz - e.sz)));
     g.player.velY = 0;
@@ -52,5 +40,7 @@ const r = await p.evaluate(async () => {
   return { holes: edges.length, walked: out.length, bad: bad.length,
     worstDrop: +Math.max(...out.map((o) => o.drop)).toFixed(1), examples: bad.slice(0, 6) };
 });
-console.log(JSON.stringify(r, null, 1));
+console.log(JSON.stringify(r));
+console.log(r.bad || r.walked < 20 ? 'FAIL' : `PASS  ${r.walked} edges walked at, worst drop ${r.worstDrop} m`);
 await b.close();
+process.exit(r.bad || r.walked < 20 ? 1 : 0);

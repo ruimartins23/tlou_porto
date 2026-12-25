@@ -31,6 +31,10 @@ export function makeWater({ x1, x2, z1, z2, y, time }) {
   const mirror = reflector({ resolutionScale: 0.5, bounces: false });
   mirror.uvNode = mirror.uvNode.add(slope.mul(vec2(0.055, 0.12)));
   mirror.target.rotation.x = 0;
+  // The mirror borrows the camera of whichever pass meets the water first, and that is the
+  // depth pass, which sees only bare shapes. It has to be told to look at the real thing.
+  const eye = mirror.reflector.getVirtualCamera.bind(mirror.reflector);
+  mirror.reflector.getVirtualCamera = (camera) => { const v = eye(camera); v.layers.set(0); return v; };
   mesh.add(mirror.target);
   const on = uniform(1);
 

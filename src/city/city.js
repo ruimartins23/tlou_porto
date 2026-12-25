@@ -4,10 +4,10 @@
 // again with their doors, balconies, broken panes and weeds, a square at a time, and put
 // back when the player has gone.
 import * as THREE from 'three';
-import { mats } from '../houses.js';
+import { mats, blueTiles } from '../houses.js';
 import { surface, farCity, foliage, card } from '../engine/materials.js';
 import { LAYER } from '../engine/shadows.js';
-import { building, wallRuns, TILE } from './shape.js';
+import { building, wallRuns, churchFront, TILE } from './shape.js';
 import { Batch } from './batch.js';
 import { BODY, SHOT, SIGHT, ALL } from '../engine/physics.js';
 
@@ -22,7 +22,7 @@ export class City {
     this.mats = {
       wall: m.wall, tiles0: m.tiles[0], tiles1: m.tiles[1], tiles2: m.tiles[2], tiles3: m.tiles[3], slabs: m.slabs, stone: m.stone, plinth: m.plinth, roof: m.roof, iron: m.iron, planks: m.planks, zinc: m.zinc, paint: m.paint, glass: m.glass, dark: m.dark, rail: m.rail,
       far: farCity(), rubble: world.mats.retaining, steps: surface({ scan: 'white_plaster_02', size: 2.2, name: 'steps', tint: '#8d877b', speckle: 0.5, moss: 0.45, wet: 0.35, bump: 1.4, gray: 0.6 }),
-      bark: surface({ scan: 'wood_planks_grey', size: 0.9, name: 'bark', tint: '#6b6054', moss: 0.5 }), leaf: foliage(), tuft: card(world.grassTexture()),
+      bark: surface({ scan: 'wood_planks_grey', size: 0.9, name: 'bark', tint: '#6b6054', moss: 0.5 }), leaf: foliage(), tuft: card(world.grassTexture()), ashlar: world.mats.ashlar, azul: blueTiles(),
     };
     this.shape = new THREE.MeshBasicNodeMaterial({ fog: false }); this.shape.name = 'city shape';
     this.tiles = new Map(); this.jobs = new Map(); this.next = 0; this.ready = []; this.queue = []; this.detail = 1;
@@ -99,7 +99,9 @@ export class City {
       this.queue = this.queue.filter((t) => t.want && !t.near && !t.asked); this.queue.sort((a, b) => this._far(a, p) - this._far(b, p));
       while (this.queue.length && this.jobs.size < this.workers.length) { const t = this.queue.shift(); t.asked = true; this._ask(t, true).then((d) => { t.asked = false; this.ready.push([t, d]); }); }
     }
-    const next = this.ready.shift(); if (!next) return;
+    // what was asked for and is no longer wanted costs nothing and must not pile up
+    let next = this.ready.shift(); while (next && !(next[1] ? next[0].want : next[0].near && !next[0].want)) next = this.ready.shift();
+    if (!next) return;
     const [t, d] = next;
     if (d && t.want) { t.near = this._mesh(d, t, true); if (t.near) { this.root.add(t.near); this._plain(t, false); } }
     else if (t.near && !t.want) { this._drop(t.near); t.near = null; this._plain(t, true); }
@@ -112,7 +114,8 @@ export class City {
   // What stops a body, a bullet or a glance.
   solids(physics) {
     const { map } = this.land;
-    map.buildings.forEach((raw, i) => { const b = building(raw, i, this.land); physics.addPrism(b.p.flat(), b.y - 1, b.y + b.H + 0.4, ALL); });
+    map.buildings.forEach((raw, i) => { const b = building(raw, i, this.land); physics.addPrism(b.p.flat(), b.y - 1, b.y + b.H + 0.4, ALL); if (b.style !== 'church') return;
+      const f = churchFront(b, this.land); if (f) physics.addBox(f.mid[0] - f.D[0] * 0.75, f.mid[1] - f.D[1] * 0.75, f.w / 2, 0.75, f.lo - 0.5, b.y + b.H, Math.atan2(f.D[0], f.D[1]), ALL); });
     for (const w of map.walls) for (const r of wallRuns(w, this.land)) physics.addBox((r.x1 + r.x2) / 2, (r.z1 + r.z2) / 2, r.L / 2, r.t / 2, r.y1, r.y2, -Math.atan2(r.z2 - r.z1, r.x2 - r.x1), r.kind === 'fence' ? BODY : ALL);
     for (let i = 0; i < map.trees.length; i += 2) { const x = map.trees[i] / 20, z = map.trees[i + 1] / 20, y = this.land.at(x, z); physics.addCylinder(x, z, 0.26, y - 0.5, y + 3); }
   }

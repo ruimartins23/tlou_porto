@@ -4,14 +4,14 @@ import { spawn } from 'node:child_process';
 import os from 'node:os';
 
 const ALL = {
-  engine: 'enginecheck', play: 'playtest', progression: 'progression', verbs: 'verbcheck',
+  engine: 'enginecheck', ways: 'waycheck', play: 'playtest', verbs: 'verbcheck',
   save: 'savecheck', follower: 'followercheck', chase: 'chasecheck', stuck: 'stuckcheck',
   fall: 'falltest', audio: 'audiocheck', input: 'inputcheck', mech: 'mechcheck',
   integrity: 'integritycheck', raised: 'floatcheck2', kill: 'killcheck',
-  zfight: 'zfightscan', walk: 'playthrough', story: 'playstory', weather: 'weathercheck',
+  zfight: 'zfightscan', story: 'playstory', weather: 'weathercheck',
 };
 // these are about the browser itself, so they keep the real clock
-const REAL = new Set(['audio', 'input', 'engine', 'zfight']);
+const REAL = new Set(['audio', 'input', 'engine', 'ways', 'zfight']);
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(ALL);
 const LANES = Math.max(2, Math.min(5, Math.floor(os.cpus().length / 3)));
 const queue = [...names], failed = [];

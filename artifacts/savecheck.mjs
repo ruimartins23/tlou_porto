@@ -34,7 +34,7 @@ const before = await p.evaluate(async () => {
   // mark a couple of props taken
   const ids = Object.keys(g.story.props).slice(0, 3);
   ids.forEach((id) => { g.story.props[id].taken = true; });
-  g.story.setCheckpoint(new T.Vector3(65, 28, -82), Math.PI, 5);
+  g.story.setCheckpoint(new T.Vector3(108.5, 76, -226), Math.PI, 5);
   await new Promise((r) => requestAnimationFrame(r));
   const snap = () => ({
     stage: g.story.stage, hasNotebook: g.story.hasNotebook, notesFound: g.story.notesFound,

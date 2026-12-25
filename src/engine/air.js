@@ -58,7 +58,7 @@ export class SunAir extends THREE.TempNode {
       ray.assign(normalize(ray));
       const c = dot(ray, u.sunDir).toVar(), g = 0.74;
       // most of the light goes nearly straight on, a little goes everywhere
-      const phase = float((1 - g * g)).div(pow(float(1 + g * g).sub(c.mul(2 * g)), 1.5)).mul(0.30).add(0.12).toVar();
+      const phase = float((1 - g * g)).div(pow(float(1 + g * g).sub(c.mul(2 * g)), 1.5)).mul(0.30).add(0.12).min(2.6).toVar();      // never so bright that the street behind it is lost
       const jitter = interleavedGradientNoise(screenCoordinate).toVar(), sum = float(0).toVar(), was = float(0).toVar();
       Loop({ start: int(0), end: int(N), type: 'int', condition: '<' }, ({ i }) => {
         const k = float(i).add(jitter).div(N), t = far.mul(k.mul(k).mul(0.55).add(k.mul(0.45))).toVar();      // closer together near the eye
@@ -67,8 +67,9 @@ export class SunAir extends THREE.TempNode {
           .Else(() => { s.assign(sunAt(P, vec3(0))); });
         const smoke = texture(NOISE, P.xz.div(19).add(vec2(P.y.mul(0.045), u.time.mul(0.011)))).r.mul(1.1).add(0.45);
         const inside = float(1).sub(openAt(P).a).mul(0.011);              // rooms are dusty
-        const thick = exp(max(P.y.sub(u.floor), 0).div(-34)).mul(0.0068).add(inside).mul(smoke);
-        sum.addAssign(s.mul(thick).mul(t.sub(was)).mul(exp(t.mul(-0.012)))); was.assign(t);
+        const thick = exp(max(P.y.sub(u.floor), 0).div(-34)).mul(0.0042).add(inside).mul(smoke);
+        // (and clear for the first few steps: a face across a table is not in the fog)
+        sum.addAssign(s.mul(thick).mul(t.sub(was)).mul(exp(t.mul(-0.012))).mul(smoothstep(0.5, 12, t).mul(0.85).add(0.15))); was.assign(t);
       });
       return vec4(sum.mul(phase), full, 0, 1);
     })();

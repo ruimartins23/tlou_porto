@@ -98,6 +98,8 @@ The game is the rest of [`src/`](src/): `world.js` (terrain, bridge), `districts
 
 Scanned materials, sky and props from [Poly Haven](https://polyhaven.com/), human bodies from [MakeHuman](http://www.makehumancommunity.org/). Both are released under CC0.
 
+The streets, buildings, stairs, walls and trees of Porto and Gaia are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the Open Database License. The hills come from the Copernicus DEM: © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
 ---
 
 *A fan-made, non-commercial project inspired by the tone of Naughty Dog's* The Last of Us*, set in the real geography of Porto, Portugal.*

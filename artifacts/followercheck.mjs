@@ -16,23 +16,21 @@ const r = await p.evaluate(async () => {
   g.enemies.forEach((e) => e.setActive(false));
   g.follower.setActive(true, g.player.position.clone());
   const ROUTE = [
-    [2, 12, -72], [12, 12, -60], [11, 5, -36], [-6, 0, -6], [-24, 0, 18], [-52, 0, 10],
-    [2, 12, -72], [26, 15, -96], [27, 20, -112], [50, 22, -124], [70, 22, -130],
-    [16, 22, -172], [16, 22, -186], [62, 28, -50], [78, 28, -62], [105, 15, -8],
-    [112, 6, 22], [114, 6, 56], [112, 6, 96], [92, 0, 112], [36, 0, 114],
+    [-52, 9.4, 32], [-14, 9.2, -13], [-60, 24, -120], [-141, 44.7, -269], [-93, 34, -214], [22, 53.4, -410], [52, 46.2, -307],
+    [166, 55.7, -542], [219, 57.8, -536], [146, 70, -640], [264, 78.8, -933], [470, 79.8, -905], [440, 77.8, -600], [-126, 84, -541],
+    [108, 76, -226], [120, 76, -222], [262, 62, -60], [297, 61.6, 82], [320, 61.6, 182], [333, 59.6, 327], [-57, 3.5, 439],
   ];
   const bad = { buried: 0, sunk: 0, adrift: 0, blocked: 0 };
   const worst = { dist: 0, sink: 0 };
   const samples = [];
   for (const [x, y, z] of ROUTE) {
-    g.player.teleport(x, y, z, 0);
+    g.player.teleport(x, g.world.groundNear(x, z, y, 8, 14) ?? y, z, 0); g.story.update = () => {};
     const t0 = performance.now();
-    while (performance.now() - t0 < 1600) await new Promise((r2) => requestAnimationFrame(r2));
+    while (performance.now() - t0 < 3600) await new Promise((r2) => requestAnimationFrame(r2));
     const f = g.follower.group.position;
     const pp = g.player.position;
     const d = Math.hypot(f.x - pp.x, f.z - pp.z);
-    // her floor is the one nearest her feet, not the topmost: at the Flores top the
-    // Almeida Garrett plaza plane runs 2.7m over the ramp she is actually standing on
+    // her floor is the one nearest her feet, not the topmost
     const gy = g.world.groundNear(f.x, f.z, f.y);
     const sink = gy === null ? 0 : gy - f.y;          // positive means she is under the floor
     if (g.world.insideSolid(f.x, f.y + 0.9, f.z)) bad.buried++;

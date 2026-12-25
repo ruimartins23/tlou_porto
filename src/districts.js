@@ -1,6 +1,7 @@
 // CINZA — districts: ruined Ribeira, largo shops, São Bento station, the Sé,
 // Gaia cellars, backdrop hills and landmarks.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { woodTexture, rand, withSeed } from './textures.js';
 import { house } from './houses.js';
@@ -9,35 +10,11 @@ import { buildBridge } from './city/bridge.js';
 import { clerigos, camara, beyond } from './city/landmarks.js';
 import { RIVER as WATER_Y } from './city/land.js';
 import { dress } from './city/dress.js';
+import { saoBento, se as seFront, pillory } from './city/monuments.js';
+import { lodge, clinic, railing, marketGate, stall, marketLife } from './city/rooms.js';
 import { buildHall } from './station.js';
 import { prop, flame } from './engine/props.js';
 import { surface } from './engine/materials.js';
-
-function signTexture(text, fg = '#c8bd9e', bg = '#241f18', ruined = true) {
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 64;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 256, 64);
-  ctx.strokeStyle = fg;
-  ctx.lineWidth = 3;
-  ctx.strokeRect(4, 4, 248, 56);
-  ctx.fillStyle = fg;
-  ctx.font = 'bold 24px Georgia';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, 128, 34);
-  if (ruined) {
-    ctx.fillStyle = 'rgba(30,25,18,0.55)';
-    let n = text.length * 911 + 17; const rnd = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
-    for (let i = 0; i < 14; i++) {
-      ctx.fillRect(rnd() * 256, rnd() * 64, 6 + rnd() * 30, 3 + rnd() * 10);
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 // One house, placed the way this file always has: centre x, width, and the z of its front.
 function ruinHouse(world, x, width, floors, colorIdx, {
@@ -141,6 +118,18 @@ function rabelo(boat, wrecked) {
   put(new THREE.BoxGeometry(1.4, 0.07, 1.4), BOAT.trim, -3, 1.36, 0);
   const oar = new THREE.Group(), shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 6.6, 8), BOAT.trim), blade = new THREE.Mesh(new THREE.BoxGeometry(0.34, 2.0, 0.05), BOAT.trim);
   shaft.castShadow = blade.castShadow = true; blade.position.y = -3.9; oar.add(shaft, blade); oar.position.set(-5.2, 1.0, 0.1); oar.rotation.z = -1.16; boat.add(oar);
+  oneOfEach(boat);
+}
+
+// A thing that moves as one is drawn as one: a single mesh for each material in it.
+function oneOfEach(group) {
+  group.updateMatrixWorld(true); const back = group.matrixWorld.clone().invert(), by = new Map(), all = [];
+  group.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material)) return; all.push(o); const k = o.material.uuid + (o.castShadow ? 1 : 0); if (!by.has(k)) by.set(k, []); by.get(k).push(o); });
+  for (const l of by.values()) {
+    if (l.length < 2) continue; const keep = ['position', 'normal', 'uv'].concat(l.every((o) => o.geometry.attributes.color) ? ['color'] : []);
+    const g = mergeGeometries(l.map((o) => { let q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); for (const n of Object.keys(q.attributes)) if (!keep.includes(n)) q.deleteAttribute(n); q.morphAttributes = {}; q.clearGroups(); return q.applyMatrix4(new THREE.Matrix4().multiplyMatrices(back, o.matrixWorld)); }), false); if (!g) continue;
+    const m = new THREE.Mesh(g, l[0].material); m.castShadow = l[0].castShadow; m.receiveShadow = true; m.name = l[0].name; for (const o of l) o.removeFromParent(); group.add(m);
+  }
 }
 
 function buildBoats(world) {
@@ -165,17 +154,9 @@ function buildSaoBento(world) {
 
   const HOLES = [[64, -128, 2.6], [80, -138, 2.1]];                 // where the roof came in
   buildHall(world, { X1, X2, Z1, Z2, FY, H, holes: HOLES });
-  world.gable(X1, X2, Z1, Z2, FY + H, 5.6, { wall, over: 0.8, holes: HOLES });
-  // clock gable + sign over the entrance
-  world.box(6, 4, 1, wall, X1 + 0.5, FY + H + 1.6, -130, { solid: false });
-  const clock = new THREE.Mesh(new THREE.CircleGeometry(1.2, 20), new THREE.MeshStandardMaterial({ color: 0xd8d2c0, roughness: 0.6 }));
-  clock.rotation.y = -Math.PI / 2;
-  clock.position.set(X1 - 0.02, FY + H + 1.6, -130);
-  world.scene.add(clock);
-  const sbSign = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.1), new THREE.MeshBasicMaterial({ map: signTexture('SÃO BENTO', '#d8cfae', '#332e26', false) }));
-  sbSign.rotation.y = -Math.PI / 2;
-  sbSign.position.set(X1 - 0.02, FY + 6.4, -130);
-  world.scene.add(sbSign);
+  world.gable(X1 + 1.6, X2, Z1, Z2, FY + H, 5.6, { wall, over: 0.8, holes: HOLES });
+  // the front: carved, not extruded
+  saoBento(world, { X: X1, Z1, Z2, FY, door: [14, 22] });
 
   // interior floor finish
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(X2 - X1 - 2, Z2 - Z1 - 2), M.stoneFloor);
@@ -234,8 +215,6 @@ function buildSe(world) {
 
   const M = world.mats;
   const add = (m) => { world.scene.add(m); return m; };
-  const lead = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.55, metalness: 0.35 });
-  const gold = new THREE.MeshStandardMaterial({ color: 0x8a7434, roughness: 0.5, metalness: 0.5 });
 
   // battlement merlons ringing a rectangle top (the Sé's fortress crown)
   const crenellate = (cx, cz, hx, hz, y, step = 1.5, mh = 1.1) => {
@@ -247,64 +226,20 @@ function buildSe(world) {
     for (let z = cz - hz; z <= cz + hz + 0.01; z += step) { mk(0.7, step * 0.62, cx - hx, z); mk(0.7, step * 0.62, cx + hx, z); }
   };
 
-  // Baroque cupola atop a bell tower: octagonal drum, lead dome, lantern, finial cross
-  const cupola = (x, y, z) => {
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.7, 3, 8), M.granite);
-    drum.position.set(x, y + 1.5, z); drum.castShadow = true; add(drum);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(3.4, 14, 9, 0, Math.PI * 2, 0, Math.PI / 2), lead);
-    dome.position.set(x, y + 3, z); dome.castShadow = true; add(dome);
-    const lant = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.25, 2.2, 8), M.granite);
-    lant.position.set(x, y + 5.6, z); add(lant);
-    const ldome = new THREE.Mesh(new THREE.SphereGeometry(1.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), lead);
-    ldome.position.set(x, y + 6.7, z); add(ldome);
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), gold);
-    ball.position.set(x, y + 7.5, z); add(ball);
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.8, 6), lead);
-    rod.position.set(x, y + 8.4, z); add(rod);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 0.12), lead);
-    arm.position.set(x, y + 8.5, z); add(arm);
-  };
-
-  // Romanesque wheel/rose window on the west front (faces -x)
-  const roseWindow = (xf, y, z, R = 2.7) => {
-    const glass = new THREE.Mesh(new THREE.CircleGeometry(R - 0.15, 28), new THREE.MeshStandardMaterial({
-      color: 0x24304a, roughness: 0.3, emissive: 0x0e1526, emissiveIntensity: 0.6,
-    }));
-    glass.rotation.y = -Math.PI / 2; glass.position.set(xf + 0.02, y, z); add(glass);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(R, 0.28, 8, 28), M.granite);
-    ring.rotation.y = Math.PI / 2; ring.position.set(xf + 0.06, y, z); ring.castShadow = true; add(ring);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.3, 10), M.granite);
-    hub.rotation.z = Math.PI / 2; hub.position.set(xf + 0.08, y, z); add(hub);
-    for (let k = 0; k < 12; k++) {
-      const a = (k / 12) * Math.PI * 2;
-      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.16, R - 0.4, 0.18), M.granite);
-      spoke.position.set(xf + 0.06, y + Math.cos(a) * (R / 2), z + Math.sin(a) * (R / 2));
-      spoke.rotation.x = -a; add(spoke);
-    }
-  };
-
   // ---- the cathedral, fortress-like granite, facing west (-x)
   const WF = 82;          // west facade plane
-  world.box(24, 20, 34, M.graniteBig, 102, 28 + 10, -60, { occlude: true });   // nave (taller)
+  world.box(24, 20, 34, M.romanesque, 102, 28 + 10, -60, { occlude: true });   // nave (taller)
   crenellate(102, -60, 11.5, 16.5, 28 + 20);                                    // nave battlements
   // steep roof ridge over the nave
   world.gable(91, 113, -76, -44, 28 + 19.6, 4.6, { wall: M.graniteBig, over: 0 });
 
-  world.box(9, 20, 15, M.graniteBig, 86.5, 28 + 10, -60, { occlude: true });    // west front block
+  world.box(9, 20, 15, M.romanesque, 86.5, 28 + 10, -60, { occlude: true });    // west front block
   crenellate(86.5, -60, 4, 7, 28 + 20);
-  roseWindow(WF, 28 + 12.5, -60);
 
   for (const tz of [-73, -47]) {                                                 // twin bell towers
-    world.box(9.5, 30, 9.5, M.graniteBig, 85.5, 28 + 15, tz, { occlude: true });
-    // belfry openings (dark tall arches near the top, on the west face)
-    for (const oz of [-1.8, 1.8]) {
-      const bell = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 4), M.dark);
-      bell.rotation.y = -Math.PI / 2; bell.position.set(80.7, 28 + 24, tz + oz); add(bell);
-    }
+    world.box(9.5, 30, 9.5, M.romanesque, 85.5, 28 + 15, tz, { occlude: true });
     // the wall between tower and front: left open it was a slot just wide enough to wedge in
-    world.box(8.4, 20, 1.6, M.graniteBig, 86.6, 28 + 9.98, tz < -60 ? -67.9 : -52.1, { occlude: true });
-    crenellate(85.5, tz, 4.4, 4.4, 28 + 30);
-    cupola(85.5, 28 + 30.5, tz);
+    world.box(8.4, 20, 1.6, M.romanesque, 86.6, 28 + 9.98, tz < -60 ? -67.9 : -52.1, { occlude: true });
   }
 
   // Nasoni-style portico over the west portal: two columns + arch entablature
@@ -314,17 +249,7 @@ function buildSe(world) {
     const [ox, oy] = part === 'left' ? [-0.99, 1.16] : part === 'right' ? [0.9, 1.16] : [0, 0];
     d.position.set(WF - 0.06, 28.62 + oy * K, -60 + ox * K); add(d);
   }
-  const arch = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.4, 6, 12, Math.PI), M.granite);
-  arch.rotation.y = Math.PI / 2; arch.position.set(WF + 0.05, 28 + 6, -60); add(arch);
-  for (const cz of [-62.4, -57.6]) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 6.2, 10), M.granite);
-    col.position.set(WF - 1.4, 28 + 3.1, cz); col.castShadow = true; add(col);
-    world.physics.addCylinder(WF - 1.4, cz, 0.5, 28, 28 + 6.2);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.5, 1.3), M.granite);
-    cap.position.set(WF - 1.4, 28 + 6.4, cz); add(cap);
-  }
-  const entab = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.8, 6.6), M.granite);
-  entab.position.set(WF - 1.4, 28 + 6.9, -60); entab.castShadow = true; add(entab);
+  seFront(world, { WF, Y: 28, zn: -73, zs: -47 });
   const steps = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.6, 8), M.granite);
   steps.position.set(WF - 2.6, 28 + 0.3, -60); add(steps);
   // two treads up to the portal, stood on rather than walked through
@@ -333,50 +258,37 @@ function buildSe(world) {
   tread.position.set(WF - 4.45, 28.15, -60); tread.castShadow = true; tread.receiveShadow = true; add(tread);
   world.solid(WF - 4.7, WF - 4.2, 28, 28.3, -64.4, -55.6);
 
-  // pelourinho — the Manueline twisted column on the terrace
-  const twist = new THREE.CylinderGeometry(0.26, 0.34, 5.4, 8, 6);
-  const tp = twist.attributes.position;
-  for (let i = 0; i < tp.count; i++) {
-    const yy = tp.getY(i), ang = yy * 0.9;
-    const cx = tp.getX(i), cz = tp.getZ(i);
-    tp.setX(i, cx * Math.cos(ang) - cz * Math.sin(ang));
-    tp.setZ(i, cx * Math.sin(ang) + cz * Math.cos(ang));
-  }
-  twist.computeVertexNormals();
-  const pel = new THREE.Mesh(twist, M.granite);
-  pel.position.set(66, 28 + 2.7, -44); pel.castShadow = true; add(pel);
-  world.physics.addCylinder(66, -44, 0.36, 28, 33.5);
-  const pelCap = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.9, 8), M.granite);
-  pelCap.position.set(66, 28 + 5.9, -44); add(pelCap);
+  { const p = world.to(66, 28, -44); pillory(world, 66, 27.95 + world.land.at(p.x, p.z) - p.y, -44); }
 
-  // terrace dressing: scavenger camp remains
-  world.barricade(60, -60, 28, 7, 1.2);
-  world.barricade(74, -36, 28, 6, -0.4);
-  world.carWreck(62, -74, 28, 1.9);
-  world.rubblePile(92, -34, 28, 2.6, 1.6, 10);
-  world.grassTufts(56, 94, -84, -30, 28, 120);
+  // terrace dressing: scavenger camp remains. The square leans; each thing stands on its own piece of it
+  const lie = (x, z) => { const p = world.to(x, 28, z); return 28 + world.land.at(p.x, p.z) - p.y; };
+  world.barricade(60, -60, lie(60, -60), 7, 1.2);
+  world.barricade(74, -36, lie(74, -36), 6, -0.4);
+  world.carWreck(65, -71, lie(65, -71), 1.9);
+  world.rubblePile(92, -34, lie(92, -34), 2.6, 1.6, 10);
+  world.grassTufts(56, 94, -84, -30, lie, 120);
   // Corvo cover positions — beside the barricades, wreck, rubble, pillar and steps
   world.coverPoints = [
     [60, -63], [63, -57], [74, -33], [71, -39], [62, -71], [65, -77],
     [92, -37], [89, -31], [66, -47], [79.4, -66], [78, -78], [58, -50],
-  ].map(([x, z]) => ({ pos: new THREE.Vector3(x, 28, z), taken: false }));
+  ].map(([x, z]) => ({ pos: new THREE.Vector3(x, lie(x, z), z), taken: false }));
   // campfire (lit — the Corvos were just here)
   const fire = new THREE.PointLight(0xff8038, 16, 14, 1.8);
-  fire.position.set(70, 29.1, -56);
+  fire.position.set(70, lie(70, -56) + 1.1, -56);
   world.scene.add(fire);
   world.addCullableLight(fire, 1);
   world.animated.push({ update: (t) => { fire.intensity = 14 + Math.sin(t * 11) * 2.5 + Math.sin(t * 23) * 1.5; } });
-  world.fire(70, 28.16, -56, 1.15);
+  world.fire(70, lie(70, -56) + 0.16, -56, 1.15);
   for (let i = 0; i < 5; i++) {
     const log = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.1, 6), M.woodDark);
-    log.position.set(70 + (rand() - 0.5), 28.15, -56 + (rand() - 0.5));
+    log.position.set(70 + (rand() - 0.5), lie(70, -56) + 0.15, -56 + (rand() - 0.5));
     log.rotation.set(Math.PI / 2, 0, rand() * Math.PI);
     world.scene.add(log);
   }
-  world.solid(69, 71, 28, 28.6, -57, -55);
+  world.solid(69, 71, lie(70, -56) - 0.2, lie(70, -56) + 0.6, -57, -55);
 
-  world.locations.seTerrace = new THREE.Vector3(75, 28, -56);
-  world.locations.campfire = new THREE.Vector3(70, 28, -56);
+  world.locations.seTerrace = new THREE.Vector3(75, lie(75, -56), -56);
+  world.locations.campfire = new THREE.Vector3(70, lie(70, -56), -56);
 }
 
 // ------------------------------------------------------------------ Gaia
@@ -384,7 +296,7 @@ function buildCaves(world) {
 
   const M = world.mats;
   const X1 = 40, X2 = 85, Z1 = 122, Z2 = 146, H = 8;
-  const wall = M.plaster;
+  const wall = M.whitewash;
   // cellar lodge with door on the north wall x 58..62
   world.box(58 - X1, H, 0.8, wall, (X1 + 58) / 2, H / 2, Z1, { occlude: true });
   world.box(X2 - 62, H, 0.8, wall, (62 + X2) / 2, H / 2, Z1, { occlude: true });
@@ -399,11 +311,6 @@ function buildCaves(world) {
   ceil.position.set((X1 + X2) / 2, H, (Z1 + Z2) / 2);
   world.scene.add(ceil);
   world.gable(X1 - 0.4, X2 + 0.4, Z1 - 0.4, Z2 + 0.4, H, 4.2, { wall });
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.7), new THREE.MeshBasicMaterial({ map: signTexture('CAVES  DO  DOURO', '#d8c9a0', '#4a2018', false) }));
-  sign.position.set(70, 5.9, Z1 - 0.06);
-  sign.rotation.y = Math.PI;
-  world.scene.add(sign);
-
   // wooden doors ajar
   for (const [side, hx, turn] of [['left', 58.08, -1.75], ['right', 61.92, 1.62]]) {
     const leaf = prop('large_castle_door', side); leaf.scale.setScalar(1.1);
@@ -422,13 +329,10 @@ function buildCaves(world) {
       world.solid(rx - 2.72, rx + 2.72, 0, upper ? 2.5 : 1.44, rz - 0.78, rz + 0.78);
     }
   }
-  // doctors' corner: table, cots, medical crates
-  world.box(3, 0.9, 1.4, M.wood, 62, 0.45, 143);
-  world.box(2, 0.3, 0.9, M.woodDark, 68, 0.15, 142.5);
-  world.box(2, 0.3, 0.9, M.woodDark, 71, 0.15, 143.5);
-  world.crate(1, 1, 1, 58, 0.5, 143.5, { turn: 0.2 });
+  lodge(world, { X1, X2, Z1, Z2, H, door: [58, 62] });
+  clinic(world, { X1, X2, Z1, Z2, H });
   // candles + lanterns
-  world.candles(61.2, 0.9, 142.8, 6);
+  world.candles(60.6, 0.8, 143.05, 6);
   world.crate(0.8, 0.62, 0.62, 58, 0.31, 131.4); world.candles(58, 0.62, 131.4, 4);
   world.crate(0.8, 0.62, 0.62, 74.6, 0.31, 137, { turn: 0.4 }); world.candles(74.6, 0.62, 137, 5);
   world.crate(0.7, 0.55, 0.6, 66.4, 0.275, 125.4, { turn: -0.3 }); world.candles(66.4, 0.55, 125.4, 4);
@@ -525,10 +429,7 @@ function buildBolhao(world) {
   world.box(3, 6.2, 1.4, M.graniteBig, 5.2, FY + 3.1, -164.6, { occlude: true });
   world.box(3, 6.2, 1.4, M.graniteBig, 16.8, FY + 3.1, -164.6, { occlude: true });
   world.box(14, 1.5, 1.4, M.graniteBig, 11, FY + 7, -164.6, { solid: false });
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.4),
-    new THREE.MeshBasicMaterial({ map: signTexture('MERCADO DO BOLHÃO', '#d8cfae', '#2a251d', true), transparent: true }));
-  sign.position.set(11, FY + 7, -163.8);
-  world.scene.add(sign);
+  marketGate(world, { x1: 3.7, x2: 18.3, z: Z2 + 0.1, y: FY, gap: [6.7, 15.3] });
 
   // ---- the four walls: tall arches of shops to the street, plain inside
   const WH = 9.2;
@@ -562,15 +463,15 @@ function buildBolhao(world) {
   // gallery railings (waist-high iron) on the courtyard-facing edges
   for (const [w, h, d, x, y, z] of [
     [X2 - X1 - 2, 1.0, 0.16, (X1 + X2) / 2, GY + 0.5, GN],
-    [0.16, 1.0, GN - GS, X1 + 6, GY + 0.5, (GN + GS) / 2],
-    [0.16, 1.0, GN - GS, X2 - 6, GY + 0.5, (GN + GS) / 2],
-  ]) world.box(w, h, d, M.iron, x, y, z, { solid: false });
+    [0.16, 1.0, GS - GN, X1 + 6, GY + 0.5, (GN + GS) / 2],
+    [0.16, 1.0, GS - GN, X2 - 6, GY + 0.5, (GN + GS) / 2],
+  ]) railing(world, x - w / 2, x + w / 2, y - h / 2, z - d / 2, z + d / 2);
 
   // gallery undersides + support columns — their tops sit 1cm under the floor planes:
   // at exactly GY the two faces fought and the whole north gallery flickered
   world.box(X2 - X1 - 2, 0.5, 5, M.granite, (X1 + X2) / 2, GY - 0.26, Z1 + 3.5, { solid: false });
-  world.box(5, 0.5, GN - GS, M.granite, X1 + 3.5, GY - 0.26, (GN + GS) / 2, { solid: false });
-  world.box(5, 0.5, GN - GS, M.granite, X2 - 3.5, GY - 0.26, (GN + GS) / 2, { solid: false });
+  world.box(5, 0.5, GS - GN, M.granite, X1 + 3.5, GY - 0.26, (GN + GS) / 2, { solid: false });
+  world.box(5, 0.5, GS - GN, M.granite, X2 - 3.5, GY - 0.26, (GN + GS) / 2, { solid: false });
   // columns sit under the gallery arms only — never in the stair runs, which must stay clear
   for (const [cx, cz] of [[X1 + 6, GN], [X2 - 6, GN], [X1 + 6, GS - 2], [X2 - 6, GS - 2]]) {
     const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, GY - FY - 0.1, 14), M.iron);
@@ -607,15 +508,11 @@ function buildBolhao(world) {
     { z: -186, xs: [0, 6, 12, 18, 24] },
     { z: -193, xs: [4, 10, 16, 22, 28] },
   ];
+  let stallNo = 0;
   for (const row of stallRows) {
     for (const x of row.xs) {
       world.box(4.2, 1.1, 2.2, M.granite, x, FY + 0.55, row.z, { occlude: false });          // counter
-      world.box(4.4, 0.14, 2.6, M.woodDark, x, FY + 2.6, row.z, { solid: false });           // canopy
-      for (const sx of [-1.9, 1.9]) {                                                        // canopy posts
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.5, 6), M.iron);
-        post.position.set(x + sx, FY + 1.3, row.z + 1.1);
-        world.scene.add(post);
-      }
+      stall(world, x, FY, row.z, stallNo++);
       if (rand() < 0.45) {                                                                   // crates on top
         { const u = (rand() - 0.5) * 2; world.crate(0.8, 0.5, 0.6, x + u, FY + 1.35, row.z, { solid: false, turn: u * 0.3 }); }
       }
@@ -650,6 +547,8 @@ function buildBolhao(world) {
     world.scene.add(pool);
     world.addCullableLight(pool, 1);   // keep the market readable while you are inside it
   }
+
+  marketLife(world, { X1, X2, Z1, Z2, FY, GY });
 
   // a dead trader's brazier, still smouldering in the north-west corner
   const brazier = new THREE.PointLight(0xff8038, 13, 13, 1.9);

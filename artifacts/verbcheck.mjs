@@ -16,10 +16,11 @@ const r = await p.evaluate(async () => {
   const frame = () => new Promise((r2) => requestAnimationFrame(r2));
   const wait = (ms) => new Promise((r2) => setTimeout(r2, ms));
   const out = {};
-  const base = new T.Vector3(2, 12, -74);
+  const base = new T.Vector3(-168, 85, -548);
 
   // real ground with a real height difference 1.6m apart, off the walkable map
-  const nav = g.world.nav;
+  g.player.teleport(110, 76, -228, 0); await wait(3500);          // stairs, kerbs and slopes round the Sé
+  const nav = g.world.nav.now;
   const pair = (dy) => {
     let best = null;
     for (let n = 0; n < nav.count; n += 3) {

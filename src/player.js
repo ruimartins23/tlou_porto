@@ -1,4 +1,5 @@
 // CINZA — first-person survivor: movement, health, plank melee, bricks, flashlight.
+import { RIVER } from './city/land.js';
 import * as THREE from 'three';
 import { BODY, SHOT } from './engine/physics.js';
 import { rules } from './settings.js';
@@ -22,6 +23,7 @@ const RUN = 7.0;
 const CROUCH = 2.5;
 const GRAVITY = 22;
 const HOP = 4.7;        // a hop clears half a metre: enough for a kerb, not for a parapet
+const DEADLY = 3.4;     // a drop nobody steps off without meaning to
 const VAULT_MAX = 1.42; // chest height — what an adult can get a knee onto
 // sprint stamina — generous enough for traversal bursts, but a marathon flee runs you dry
 const STAM_DRAIN = 15;   // per second while sprinting
@@ -259,6 +261,25 @@ export class Player {
       if (into < 0) { this.vel.x -= b.nx * into; this.vel.z -= b.nz * into; }
     }
     return hit;
+  }
+
+  // Nobody walks off a quay wall by accident. A drop you could not climb back from stops
+  // you at its lip, and lets you go along it; jumping is another matter.
+  mindTheEdge(px, pz) {
+    const P = this.world.physics, feet = this.feet;
+    const holds = (x, z) => { const g = P.support(x, z, feet, STEP, 0.2); return g !== null && feet - g <= DEADLY; };
+    const x = this.position.x, z = this.position.z;
+    if (holds(x, z) || !holds(px, pz)) return;
+    if (holds(x, pz)) { this.position.z = pz; this.vel.z = 0; }
+    else if (holds(px, z)) { this.position.x = px; this.vel.x = 0; }
+    else { this.position.x = px; this.position.z = pz; this.vel.x = this.vel.z = 0; }
+  }
+
+  // Is this a place to be put back on: firm, and a good step from any drop?
+  firm() {
+    const P = this.world.physics, feet = this.feet;
+    for (let k = 0; k < 8; k++) { const a = k * 0.785, g = P.floorAt(this.position.x + Math.cos(a) * 1.3, this.position.z + Math.sin(a) * 1.3, feet + 0.8); if (g === null || feet - g > 1.6) return false; }
+    return true;
   }
 
   roomToStand() {
@@ -503,6 +524,7 @@ export class Player {
       const px = this.position.x, pz = this.position.z;
       this.slide(this.vel.x * dt, this.vel.z * dt);
       this.pushThrough(enemies, dt);
+      if (this.grounded) this.mindTheEdge(px, pz);
       const moved = Math.hypot(this.position.x - px, this.position.z - pz);
       if (this.grounded && moved > 0) {
         this.stepAccum += moved;
@@ -546,7 +568,6 @@ export class Player {
     // which is what "falling forever" was. A legitimate drop always has ground below it,
     // so this cannot fire on one.
     if (!this.grounded && this.velY < -7 && this.position.y < this.lastSafe.y - 3 &&
-        this.position.z < 28 &&
         this.world.physics.support(this.position.x, this.position.z, this.feet, 0.1) === null) {
       this.position.copy(this.lastSafe);
       this.velY = 0; this.vel.x = this.vel.z = 0;
@@ -554,13 +575,11 @@ export class Player {
     }
 
     // the Douro is not survivable at night, but we fish you out
-    if (this.position.y < -1.0) {
+    if (this.feet < RIVER - 1.1) {
       this.audio?.play('splash');
       if (this.onSplash) this.onSplash();
       this.position.copy(this.lastSafe);
-      if (this.position.z > 28 && this.position.z < 32) this.position.z = 27;
-      if (this.position.z > 98 && this.position.z < 102) this.position.z = 103;
-      this.velY = 0;
+      this.velY = 0; this.vel.x = this.vel.z = 0; this.grounded = true;
     }
 
     this.updateBricks(dt, scene, enemies);
@@ -612,7 +631,7 @@ export class Player {
     }
     this.velY = 0;
     this.grounded = true;
-    this.lastSafe.copy(this.position);
+    if ((this.safeT = (this.safeT || 0) + 1) % 12 === 0 && this.position.distanceToSquared(this.lastSafe) > 0.25 && this.firm()) this.lastSafe.copy(this.position);
   }
 
   // The infected are bodies, not pictures of bodies: you shoulder past them, they give

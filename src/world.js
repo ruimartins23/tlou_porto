@@ -78,6 +78,14 @@ export class World {
       // granite: fine-grained for anything carved, coursed blocks for anything built
       granite: surface({ scan: 'white_plaster_02', size: 2.2, name: 'granite', tint: '#8f897d', speckle: 0.55, grime: 0.5, moss: 0.3, wet: 0.2, bump: 1.4, gray: 0.6 }),
       graniteBig: surface({ scan: 'medieval_blocks_03', size: 3.4, moss: 0.45, grime: 0.6, wet: 0.3, tint: '#d3cabb', bump: 1.2 }),
+      ashlar: surface({ scan: 'white_plaster_02', size: 2.2, name: 'ashlar', tint: '#d6ccb6', speckle: 0.5, grime: 0.75, moss: 0.2, wet: 0.1, bump: 1.2, gray: 0.5, courses: [0.92, 0.42] }),
+      rustic: surface({ scan: 'white_plaster_02', size: 2.2, name: 'rustic', tint: '#c6bca6', speckle: 0.6, grime: 0.85, moss: 0.4, wet: 0.2, bump: 1.5, gray: 0.5, courses: [1.15, 0.56, 0.03, 0.36] }),
+      romanesque: surface({ scan: 'white_plaster_02', size: 1.9, name: 'romanesque', tint: '#b5aa97', speckle: 0.8, grime: 0.9, moss: 0.6, wet: 0.15, bump: 1.9, gray: 0.45, vary: 0.4, courses: [0.74, 0.38, 0.016, 0.5] }),
+      dressed: surface({ scan: 'white_plaster_02', size: 2.2, name: 'dressed', tint: '#cbc2b0', speckle: 0.5, grime: 0.7, moss: 0.25, wet: 0.15, bump: 1.3, gray: 0.55 }),
+      slate: surface({ scan: 'white_plaster_02', size: 1.6, name: 'slate', tint: '#4a5058', speckle: 0.5, moss: 0.45, wet: 0.3, bump: 1.5, gray: 0.8, vary: 0.4, roof: true, courses: [0.26, 0.19, 0.012, 0.42] }),
+      whitewash: surface({ scan: 'white_plaster_02', size: 2.8, name: 'whitewash', tint: '#ece6d9', grime: 0.45, under: { scan: 'stone_wall_04', size: 2.6, amount: 0.22 } }),
+      copper: new THREE.MeshStandardMaterial({ color: 0x5c7f70, roughness: 0.75, metalness: 0.2 }),
+      glassDark: new THREE.MeshStandardMaterial({ color: 0x10161c, roughness: 0.12, metalness: 0.4 }),
       retaining: surface({ scan: 'stone_wall_04', size: 3.6, moss: 0.6, grime: 0.5, wet: 0.3, bump: 1.2 }),
       roof: surface({ scan: 'clay_roof_tiles_02', size: 2.4, roof: true, moss: 0.35, vary: 0.4, bump: 1.3 }),
       wood: surface({ scan: 'weathered_planks', size: 1.7, vary: 0.35 }),
@@ -537,7 +545,7 @@ export class World {
   }
 
   carWreck(x, z, groundY, rotY = 0) {
-    const covers = ['#ffffff', '#c9b79a', '#8fa3a0', '#d0a48c', '#a9ad9b'];
+    const covers = ['#b9b4a6', '#9a8768', '#5f7478', '#8a5a44', '#73795f', '#56606e'];
     const car = prop('covered_car', 'car', { paint: covers[Math.abs(Math.round(x + z)) % covers.length], dust: 0.75 });
     const grp = new THREE.Group();
     car.rotation.y = Math.PI / 2;
@@ -672,6 +680,7 @@ export class World {
   }
 
   // Weeds through the cobbles: cross-billboard tufts with an alpha grass texture.
+  // `y`: one height, or a function that knows the ground
   grassTufts(x1, x2, z1, z2, y, count) {
     if (!this._grassGeo) {
       // two crossed quads, pivot at the base (y from 0..1)
@@ -692,7 +701,7 @@ export class World {
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
     for (let i = 0; i < count; i++) {
-      dummy.position.set(x1 + rand() * (x2 - x1), y, z1 + rand() * (z2 - z1));
+      const gx = x1 + rand() * (x2 - x1), gz = z1 + rand() * (z2 - z1); dummy.position.set(gx, typeof y === 'function' ? y(gx, gz) : y, gz);
       dummy.rotation.y = rand() * Math.PI;
       const s = 0.55 + rand() * 0.9;
       dummy.scale.set(s, 0.6 + rand() * 0.9, s);
@@ -951,12 +960,13 @@ export class World {
       const key = `${o.material.uuid}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}` +
         `|${Math.floor(c.x / cell)},${Math.floor(c.y / cell)},${Math.floor(c.z / cell)}`;
       let g = groups.get(key);
-      if (!g) { g = { mat: o.material, cast: o.castShadow, recv: o.receiveShadow, list: [] }; groups.set(key, g); }
-      g.list.push(o);
+      if (!g) { g = { mat: o.material, cast: o.castShadow, recv: o.receiveShadow, list: [], big: 0 }; groups.set(key, g); }
+      g.list.push(o); g.big = Math.max(g.big, o.geometry.boundingBox.getSize(c).length() * 0.5 * o.matrixWorld.getMaxScaleOnAxis());
     });
 
     let merged = 0, hidden = 0, failed = 0;
     for (const g of groups.values()) {
+      if (g.big < 3.2 && g.list.length < 2) g.list[0].userData.reach = 55 + g.big * 80;
       if (g.list.length < 2) continue;
       // mergeGeometries needs a uniform index state across the batch
       const anyNonIndexed = g.list.some((m) => !m.geometry.index);
@@ -980,6 +990,7 @@ export class World {
       mesh.receiveShadow = g.recv;
       mesh.matrixAutoUpdate = false;      // world-space geometry: the transform is identity
       mesh.userData.baked = true;
+      if (g.big < 3.2) mesh.userData.reach = 55 + g.big * 80;      // how far off the largest thing in it is worth drawing
       this.scene.add(mesh);
       merged++;
       for (const m of g.list) { m.visible = false; m.userData.bakedAway = true; hidden++; }

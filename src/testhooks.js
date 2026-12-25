@@ -132,13 +132,15 @@ export function installTestHooks(ctx) {
       // their patrol route and the shot ends up empty.
       ctx.setFrozen(true);
       const p = ctx.player.position;
-      const y = ctx.world.groundAt(p.x, p.z + 5, p.y + 4) ?? p.y - 1.7;
+      
       const pick = (type) => ctx.enemies.find((e) => !e.dead && e.type === type);
       const cast = [pick('errante'), pick('eco'), pick('corvo')].filter(Boolean);
+      for (const e of cast) e.setActive(true);      // most of the city's crowd sleeps until its chapter
       // nobody else in the portrait: a passer-by stands somewhere new every time
       for (const e of ctx.enemies) if (!cast.includes(e) && e.group.position.distanceTo(p) < 40) e.group.position.y -= 60;
       cast.forEach((e, i) => {
-        e.group.position.set(p.x - 1.7 + i * 1.7, y, p.z + 4.6);
+        const x = p.x + 0.35 + i * 1.05, z = p.z + 3.2;
+        e.group.position.set(x, ctx.world.groundAt(x, z, p.y + 1) ?? p.y - 1.68, z);
         e.group.rotation.set(0, Math.PI, 0);   // face the camera
         Object.assign(e.figure.s, { phase: 1.0 + i * 0.8, amp: 0.6, run: 0, look: 0, t: 3 + i });
         e.figure.pose(0);

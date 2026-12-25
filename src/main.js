@@ -228,7 +228,7 @@ player.onBrickLand = (pos) => { for (const e of enemies) e.hearNoise(pos, 17, tr
 // a molotov shattering is loud and bright — it draws the whole block
 player.onMolotovLand = (pos) => { for (const e of enemies) e.hearNoise(pos, 28, true); };
 player.onVault = () => { for (const e of enemies) e.hearNoise(player.position, 5); };
-player.onSplash = () => ui.toast({ en: 'The Douro grips like a fist. You haul out, soaked and loud — too loud.', pt: 'O Douro agarra como um punho. Sais a custo, encharcada e barulhenta — barulhenta de mais.' });
+player.onSplash = () => { for (const o of enemies) o.hearNoise(player.position, 24); ui.toast({ en: 'The Douro grips like a fist. You haul out, soaked and loud — too loud.', pt: 'O Douro agarra como um punho. Sais a custo, encharcada e barulhenta — barulhenta de mais.' }); };
 
 // weapons wiring
 weapons.enemies = enemies;

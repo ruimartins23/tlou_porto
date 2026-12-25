@@ -3,10 +3,11 @@
 import earcut from 'three/src/extras/lib/earcut.js';
 import { Quads, Face } from '../engine/quads.js';
 import { facade, rng, WALLS, WOODS, lin } from './front.js';
-import { Heights, building, wallRuns, TILE } from './shape.js';
+import { Heights, building, wallRuns, churchFront, TILE } from './shape.js';
+import { Pen, front, flank, palace, WHITE, DOORS } from './sacred.js';
 
 const mat = (uuid, painted = false) => ({ uuid, userData: { painted } });
-const M = { wall: mat('wall', true), tiles: [0, 1, 2, 3].map((i) => mat('tiles' + i)), slabs: mat('slabs'), stone: mat('stone'), plinth: mat('plinth'), roof: mat('roof'), iron: mat('iron'), planks: mat('planks'), zinc: mat('zinc'), paint: mat('paint', true), glass: mat('glass'), dark: mat('dark'), rail: mat('rail'), far: mat('far', true), rubble: mat('rubble'), steps: mat('steps'), bark: mat('bark'), leaf: mat('leaf', true), tuft: mat('tuft', true), ashlar: mat('ashlar') };
+const M = { wall: mat('wall', true), tiles: [0, 1, 2, 3].map((i) => mat('tiles' + i)), slabs: mat('slabs'), stone: mat('stone'), plinth: mat('plinth'), roof: mat('roof'), iron: mat('iron'), planks: mat('planks'), zinc: mat('zinc'), paint: mat('paint', true), glass: mat('glass'), dark: mat('dark'), rail: mat('rail'), far: mat('far', true), rubble: mat('rubble'), steps: mat('steps'), bark: mat('bark'), leaf: mat('leaf', true), tuft: mat('tuft', true), ashlar: mat('ashlar'), azul: mat('azul') };
 const TILED = ['#5f7ba6', '#7f9a7c', '#6d86a4', '#7f9bb0'].map((c) => lin(c)), SOLID = new Set(['rail', 'leaf', 'tuft']);
 let land, list, walls, trees, stairs, spots, cells;
 
@@ -35,10 +36,21 @@ function draw(q, tx, tz, near) {
 }
 
 // ------------------------------------------------------------------ houses
+// Blue from the plinth to the eaves, bare granite, or lime: as they stand in the real streets.
+const BLUE = /Ildefonso|Congregados|Almas|do Carmo|do Terço|Piedade|Trindade$/, GRANITE = /Clérigos|São Francisco|Misericórdia|Santa Clara|São Lourenço|Vitória|Trindade|São José das Taipas|Marinha|Verdades|Lada/, SPIRE = /Lourenço|Ildefonso|Congregados|Marinha/;
+function temple(q, b, near) {
+  const r = rng(b.i * 5.77 + 9), n = b.p.length, zero = [0, 0, 0, 0, 0, 0, 0, 0], pen = new Pen(q, M, near ? null : (a, c, d, e, kind, color) => quadFar(q, a, c, d, e, kind, zero, color)), { y, H } = b;
+  const azul = BLUE.test(b.name), skin = !azul && (GRANITE.test(b.name) || r() < 0.25) ? 'ashlar' : 'wall', o = { skin, azul, color: WHITE, door: DOORS[Math.floor(r() * 3)] }, f = churchFront(b, land);
+  for (let k = 0; k < n; k++) { const a = b.p[k], c = b.p[(k + 1) % n], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.05) continue; const N = [(c[1] - a[1]) / L, 0, -(c[0] - a[0]) / L], F = new Face(pen, [c[0], y, c[1]], [N[2], 0, -N[0]], N); if (b.edges[k] === '0') F.rect(skin, 0, -0.6, L, H, 0, skin === 'wall' ? { color: WHITE } : {}); else flank(F, L, (u) => { const p = F.at(u, 0, 0.7); return land.at(p[0], p[2]) - y; }, H, near, { ...o, azul: azul && b.edges[k] === '2' && /Almas|do Carmo|Ildefonso/.test(b.name) }); }
+  roof(q, b, near, r);
+  if (f) { const N = [f.D[0], 0, f.D[1]], U = [N[2], 0, -N[0]], F = new Face(pen, [f.o[0], y, f.o[1]], U, N); front(F, f.w, f.door - y, Math.max(H, f.hi - y + 6), near, { ...o, low: f.lo - y - 0.5, spire: SPIRE.test(b.name), plainTop: r() < 0.3 && !azul }); }
+}
 function house(q, b, near) {
+  if (b.style === 'church') return temple(q, b, near);
   const r = rng(b.i * 7.31 + 3), n = b.p.length, m = M;
-  const color = b.stone ? [0.50, 0.47, 0.41] : WALLS[Math.floor(r() * WALLS.length)], wood = WOODS[Math.floor(r() * WOODS.length)];
-  const tiles = !b.ruin && !b.stone && r() < 0.36 ? Math.floor(r() * 4) : -1, stoneGround = r() < 0.6, shut = r();
+  const grand = b.style === 'grand', limed = grand && (/Bolsa|Bispo|Episcopal|São João|Artes/.test(b.name) || (b.stone && r() < 0.35)), pen = near && grand ? new Pen(q, M) : null, big = { color: limed ? WHITE : null, wood: DOORS[Math.floor(r() * 3)], r };
+  const color = limed ? WHITE : b.stone || grand ? [0.50, 0.47, 0.41] : WALLS[Math.floor(r() * WALLS.length)], wood = WOODS[Math.floor(r() * WOODS.length)];
+  const tiles = !b.ruin && !b.stone && !grand && r() < 0.36 ? Math.floor(r() * 4) : -1, stoneGround = r() < 0.6, shut = r();
   const shown = tiles >= 0 ? TILED[tiles] : color, pale = shown.map((v) => v * 0.8 + 0.07), { y, H } = b;
   for (let k = 0; k < n; k++) {
     const a = b.p[k], c = b.p[(k + 1) % n], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.05) continue;
@@ -54,7 +66,8 @@ function house(q, b, near) {
       let top = -1e9; for (let s = 0; s <= 4; s++) top = Math.max(top, g(u0 + (w * (s + 0.02)) / 4.04, 0.7));
       const base = Math.max(0, Math.min(H, top - y)), street = H - base > 2.4;
       if (b.ruin) { if (near) facade(m, P, w, H, { r, color, wood, tiles: -1, gutted: true, stone: m.stone, stoneGround, base, street, plain: true }); else windows(q, P, w, H, base, color, e === '2', 0.9); continue; }
-      if (near) facade(m, P, w, H, { r, color: e === '2' ? color : pale, wood, tiles: e === '2' ? tiles : -1, gutted: false, stone: m.stone, stoneGround: b.stone || stoneGround, base, street, plain: e === '1', bays: b.stone ? Math.max(1, Math.round(w / 3)) : undefined });
+      if (pen) palace(new Face(pen, P.o, U, N), w, H, base, { ...big, grand: e === '2' });
+      else if (near) facade(m, P, w, H, { r, color: e === '2' ? color : pale, wood, tiles: e === '2' ? tiles : -1, gutted: false, stone: m.stone, stoneGround: b.stone || stoneGround, base, street, plain: e === '1', bays: b.stone ? Math.max(1, Math.round(w / 3)) : undefined });
       else windows(q, P, w, H, base, e === '2' ? shown : pale, e === '2', shut);
     }
     if (near && e === '2' && !b.ruin) { F.block(m.stone, 0, H - 0.34, L, H - 0.02, 0, 0.22); weeds(q, F, L, r, g); }
@@ -90,10 +103,10 @@ const fits = (p, o) => { const n = p.length; let turned = 0; for (let i = 0; i <
 const size = (p) => { let s = 0; for (let i = 0, n = p.length; i < n; i++) { const a = p[i], c = p[(i + 1) % n]; s += a[0] * c[1] - c[0] * a[1]; } return s / 2; };
 
 function roof(q, b, near, r) {
-  const { p, edges } = b, n = p.length, y = b.y + b.H, flat = b.area > 1100 || b.H < 3.6, k = flat ? 0.10 : 0.46 + r() * 0.1, over = near ? 0.42 : 0.3;
+  const holy = b.style === 'church', { p, edges } = b, n = p.length, y = b.y + b.H, flat = !holy && (b.area > 1100 || b.H < 3.6), k = flat ? 0.10 : 0.46 + r() * 0.1, over = near ? 0.42 : 0.3;
   const slope = (i) => edges[i] !== '0', any = [...edges].some((e) => e !== '0'), sg = Math.sign(size(p)) || 1;
   const dIn = (d) => (i) => (slope(i) || !any ? d * sg : 0);
-  let lo = 0, hi = flat ? 1.2 : 7; for (let t = 0; t < 11; t++) { const d = (lo + hi) / 2, o = inset(p, dIn(d)); if (fits(p, o) && Math.sign(size(o)) === sg) lo = d; else hi = d; }
+  let lo = 0, hi = flat ? 1.2 : holy ? 13 : 7; for (let t = 0; t < 11; t++) { const d = (lo + hi) / 2, o = inset(p, dIn(d)); if (fits(p, o) && Math.sign(size(o)) === sg) lo = d; else hi = d; }
   const d = lo * 0.985, I = inset(p, dIn(d)), O = inset(p, (i) => (slope(i) ? -over * sg : 0)), yo = y - over * k + 0.05, yi = y + d * k + 0.05, tint = [1, 1, 1], uv0 = [0, 0, 0, 0, 0, 0, 0, 0];
   const put = (A, B, C, D) => { if (near) q.quad(M.roof, A, B, C, D); else quadFar(q, A, B, C, D, 3, uv0, tint); };
   for (let i = 0; i < n; i++) {
@@ -110,7 +123,7 @@ function roof(q, b, near, r) {
     const t = earcut(I.flat());
     for (let i = 0; i < t.length; i += 3) { let [a, c, e] = [I[t[i]], I[t[i + 1]], I[t[i + 2]]]; if ((c[0] - a[0]) * (e[1] - a[1]) - (c[1] - a[1]) * (e[0] - a[0]) > 0) [c, e] = [e, c]; const v = (s) => [s[0], yi, s[1]]; put(v(a), v(c), v(e), v(e)); }
   }
-  if (flat || r() < 0.25) return;
+  if (flat || holy || r() < 0.25) return;
   // chimneys on the party wall, where the hearths are
   for (let c = r() < 0.3 ? 2 : 1; c > 0; c--) {
     const i = Math.floor(r() * n), j = (i + 1) % n, t = 0.3 + r() * 0.4, x0 = p[i][0] + (p[j][0] - p[i][0]) * t, z0 = p[i][1] + (p[j][1] - p[i][1]) * t, x = x0 + (b.cx - x0) * 0.25, z = z0 + (b.cz - z0) * 0.25, l = Math.hypot(p[j][0] - p[i][0], p[j][1] - p[i][1]) || 1;

@@ -59,6 +59,11 @@ export class Nav {
   near(x, y, z, reach = 1.6, tol = 1.2) {
     // what is underfoot first: beside a staircase the step at your elbow is not where you are
     let n = this.at(x, y, z, 0.35);
+    if (n >= 0 && Math.abs(this.y[n] - y) > 0.18) {      // or at the foot of a ramp's side: the square beside, level with your feet, is the truer one
+      let bm = -1, bq = 9;
+      for (let k = 0; k < 8; k++) { const m = this.at(x + DX[k] * this.cell, y, z + DZ[k] * this.cell, 0.09); if (m < 0) continue; const q = Math.hypot(this.cx(m) - x, this.cz(m) - z); if (q < bq) { bq = q; bm = m; } }
+      if (bm >= 0) return bm;
+    }
     if (n >= 0) return n;
     let best = -1, bd = 7;
     if (tol > 0.35) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const d = i * i + j * j; if (d >= bd) continue; const m = this.at(x + i * this.cell, y, z + j * this.cell, 0.35); if (m >= 0) { bd = d; best = m; } }
@@ -139,6 +144,9 @@ export class Nav {
         }
         // no cutting a corner a body cannot fit round
         if (ok && k >= 4 && P.blocked(mx, mz, Math.min(ay, ny), this.r * 0.9, this.h, this.step + 0.3)) ok = false;
+        // and a ledge is only a step if there is room for a whole body all the way over it:
+        // the side of a ramp is knee-high at one shoulder and waist-high at the other
+        if (ok && ny - ay > 0.2) { let y = ay; for (let q = 1; q < 6 && ok; q++) { const x = ax + DX[k] * this.cell * q / 6, z = az + DZ[k] * this.cell * q / 6, m = P.support(x, z, y, this.step, 0.12); if (m === null || P.blocked(x, z, m, this.r, this.h, this.step)) ok = false; else y = m; } }
         const n = ok ? this._node(this.ix[head] + DX[k], this.iz[head] + DZ[k], ny) : -1;
         this.link[head * 8 + k] = n;
         if (n >= 0) open++;

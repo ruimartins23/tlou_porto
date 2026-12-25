@@ -2,7 +2,7 @@
 // doors, boulders. One geometry and one material each, however many of them there are.
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { texture, normalMap, vec2, vec3, float, mix, smoothstep, attribute, positionWorld, normalWorldGeometry, normalize, normalView, positionViewDirection, abs, dot, uv, uniform } from 'three/tsl';
+import { texture, normalMap, vec2, vec3, float, mix, smoothstep, attribute, positionWorld, normalWorldGeometry, normalize, normalView, positionViewDirection, abs, pow, dot, uv, uniform } from 'three/tsl';
 
 // The game's own clock, set once a frame. Fire and dust stop when the game does.
 export const time = uniform(0);
@@ -44,7 +44,8 @@ export function propMaterial(id, { painted = false, moss = 0, gain = 1, dust = 0
   const t = (k, srgb) => { const x = tex(`props/${id}_${k}`, srgb); x.wrapS = x.wrapT = THREE.RepeatWrapping; return texture(x); };
   const arm = DATA[id].arm, A = t('a'), N = normalize(normalWorldGeometry);
   let c = t('d', true).rgb.mul(gain), rough = A.g;
-  if (painted) c = c.mul(attribute('color', 'vec3'));
+  // cloth is dyed: keep the folds of the scan and take the colour from the dye
+  if (painted) c = id === 'covered_car' ? attribute('color', 'vec3').mul(pow(dot(c, vec3(0.3, 0.6, 0.1)).add(0.004), 0.55).mul(1.5)) : c.mul(attribute('color', 'vec3'));
   const n = texture(NOISE, positionWorld.xz.add(positionWorld.yy).div(1.7));
   // what eight years lay on anything that faces up
   const lie = smoothstep(0.35, 0.95, N.y).mul(smoothstep(0.3, 0.62, n.r)).mul(dust);

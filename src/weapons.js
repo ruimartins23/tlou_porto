@@ -40,6 +40,48 @@ const WEAPONS = {
   shotgun:  { name: 'Sawn-off',     kind: 'gun',     dmg: 26, range: 34, cooldown: 0.9, noise: 44, pellets: 8, spread: 0.09, mag: 2, kick: 0.14 },
 };
 
+// ---------------------------------------------------------------- where a bullet lands
+// Bodies lean, limp, duck and lurch, so a shot is tested against the skeleton as it stands
+// this instant and not against a post where the body ought to be. Bones as capsules:
+// [from, to, radius, part], with a little more than flesh allowed, because a mouse is not a hand.
+const BONES = [
+  ['neck', 'head', 0.09, 'body'], ['hips', 'neck', 0.215, 'body'],
+  ['arm.L', 'fore.L', 0.085, 'arm'], ['fore.L', 'hand.L', 0.075, 'arm'], ['arm.R', 'fore.R', 0.085, 'arm'], ['fore.R', 'hand.R', 0.075, 'arm'],
+  ['thigh.L', 'shin.L', 0.115, 'leg'], ['shin.L', 'foot.L', 0.09, 'leg'], ['thigh.R', 'shin.R', 0.115, 'leg'], ['shin.R', 'foot.R', 0.09, 'leg'],
+];
+const SKULL = 0.155;
+// a head is worth the risk; a leg will not kill, but it will stop them where they are
+const PARTS = { head: { dmg: 2.7, stun: 1.2 }, body: { dmg: 1, stun: 0.5 }, arm: { dmg: 0.6, stun: 0.45 }, leg: { dmg: 0.7, stun: 1.0 } };
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _u = new THREE.Vector3(), _w = new THREE.Vector3();
+
+// how far along the ray it meets the capsule a-b, or Infinity. A muzzle already inside
+// the body counts as touching it: something on top of you must not be safe there.
+function capsule(o, d, a, b, r) {
+  _u.subVectors(b, a); _w.subVectors(o, a);
+  const uu = _u.dot(_u), ud = _u.dot(d), uw = _u.dot(_w), dw = d.dot(_w), den = uu - ud * ud;
+  let s = den > 1e-6 ? (uw - ud * dw) / den : 0;
+  s = Math.max(0, Math.min(1, s));
+  const t = Math.max(0, s * ud - dw);
+  s = uu > 1e-6 ? Math.max(0, Math.min(1, (uw + t * ud) / uu)) : 0;
+  const x = _w.x + d.x * t - _u.x * s, y = _w.y + d.y * t - _u.y * s, z = _w.z + d.z * t - _u.z * s, off = x * x + y * y + z * z;
+  return off > r * r ? Infinity : Math.max(MIN_HIT, t - Math.sqrt(r * r - off));
+}
+
+function strike(e, o, d, reach) {
+  const p = e.group.position, B = e.figure.bones;
+  // nowhere near: most of them, most of the time
+  _w.set(p.x - o.x, p.y + 0.95 - o.y, p.z - o.z); const along = _w.dot(d);
+  if (along < -1.4 || along - 1.4 > reach || _w.lengthSq() - along * along > 1.96) return null;
+  e.group.updateMatrixWorld(true);
+  const at = (n, v) => v.setFromMatrixPosition(B[n].matrixWorld);
+  let t = Infinity, part = null;
+  at('neck', _a); at('head', _b); const up = _b.clone().sub(_a).normalize(), skull = _b.clone().addScaledVector(up, 0.055), crown = _b.clone().addScaledVector(up, 0.12), h = capsule(o, d, skull, crown, SKULL);
+  for (const [from, to, r, name] of BONES) { const k = capsule(o, d, at(from, _a), at(to, _b), r); if (k < t) { t = k; part = name; } }
+  // the skull wins over the neck and collar it overlaps
+  if (h < Infinity && h < t + 0.12) { t = Math.min(h, t); part = 'head'; }
+  return t < reach ? { t, part } : null;
+}
+
 export class WeaponSystem {
   constructor(camera, world, audio, player) {
     this.camera = camera;
@@ -276,35 +318,18 @@ export class WeaponSystem {
     const wall = this.world.physics.raycast(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, w.range, SHOT);
     const wallDist = wall ? wall.t : w.range;
 
-    // nearest enemy within wallDist — head sphere (smaller, higher reward) + torso.
-    let best = null, bestT = wallDist, bestHead = false;
+    // then whoever is in the way first, and where on them
+    let best = null, bestT = wallDist, part = null;
     for (const e of this.enemies) {
       if (!e.active || e.dead) continue;
-      // head: tighter sphere; torso: broad
-      const spheres = [[1.58, 0.34, true], [1.0, 0.64, false]];
-      for (const [cy, R, head] of spheres) {
-        const c = e.group.position.clone(); c.y += cy * e.tall;   // crouched is a smaller target
-        const oc = origin.clone().sub(c);
-        const b = oc.dot(dir);
-        const cc = oc.dot(oc) - R * R;
-        const disc = b * b - cc;
-        if (disc < 0) continue;
-        const sq = Math.sqrt(disc);
-        // Near root first. When something is right on top of you the muzzle is already
-        // inside its hit sphere, and the near root is then negative — which used to
-        // discard the shot entirely, so a runner in your face was unkillable with a gun.
-        // Inside the sphere, the exit point is the hit.
-        let t = -b - sq;
-        if (t < MIN_HIT) t = -b + sq;
-        if (t > MIN_HIT && t < bestT) { bestT = t; best = e; bestHead = head; }
-      }
+      const h = strike(e, origin, dir, bestT);
+      if (h) { best = e; bestT = h.t; part = h.part; }
     }
     if (best) {
-      let dmg = w.dmg * (this.active === 'shotgun' ? (1 - Math.min(1, bestT / w.range) * 0.5) : 1);
-      if (bestHead) dmg *= 2.7;                    // headshots: skill-rewarding, often lethal
-      best.takeHit(dmg, dir.clone().setY(0).normalize(), { stun: bestHead ? 1.2 : 0.5 });
+      const P = PARTS[part], dmg = w.dmg * P.dmg * (this.active === 'shotgun' ? (1 - Math.min(1, bestT / w.range) * 0.5) : 1);
+      best.takeHit(dmg, dir.clone().setY(0).normalize(), { stun: P.stun });
       this.spawnImpact(origin.clone().addScaledVector(dir, bestT), true, dir.clone().negate(), best.type);
-      this.onHit?.(bestHead, best.dead);
+      this.onHit?.(part === 'head', best.dead);
     } else if (wall) {
       this.spawnImpact(new THREE.Vector3(wall.x, wall.y, wall.z), false, new THREE.Vector3(wall.nx, wall.ny, wall.nz));
     }

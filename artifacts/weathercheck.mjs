@@ -10,7 +10,7 @@ const r = await p.evaluate(async () => {
   g.enemies.forEach((e) => e.setActive(false));
   const step = (s, open = 1) => { for (let t = 0; t < s; t += 0.05) w.update(0.05, g.camera.position, open); };
   w.setStage(2, true); step(1); out.dry = [w.fall, g.world.hush, g.world.murk, g.world.sun.intensity];
-  w.setStage(6); step(8); out.building = [w.cloud, w.fall]; step(60); out.storm = [w.cloud, w.fall, g.world.sun.intensity];
+  w.setStage(9); step(8); out.building = [w.cloud, w.fall]; step(60); out.storm = [w.cloud, w.fall, g.world.sun.intensity];
   w.rollT = 0; w.claps.length = 0; w.toStrike = 99; step(0.1); out.hush = g.world.hush; step(0.1, 0); out.hushIn = g.world.hush;
   w.toStrike = 99; w.strike(1); const flash = []; for (let t = 0; t < 1.6; t += 0.02) { w.update(0.02, g.camera.position, 1); flash.push(g.engine.u.flash.value); }
   out.beats = flash.filter((v, i) => i && i < flash.length - 1 && v > flash[i - 1] + 0.05 && v >= flash[i + 1]).length + (flash[0] > 0.3 ? 1 : 0); out.thunder = g.world.hush;

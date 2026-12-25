@@ -22,8 +22,8 @@ const r = await p.evaluate(async () => {
     g.player.health = 1e6;
     const c = g.enemies.find((e) => e.type === 'corvo' && !e.dead);
     c.setActive(true); c.hp = 1e6;
-    c.group.position.set(72, 28, -60);
-    g.player.teleport(72, 28, -48, Math.PI);   // 12m away, facing it
+    c.group.position.set(-168, 85, -555);
+    g.player.teleport(-168, 85, -543, 0); await wait(3000); c.group.position.set(-168, 85, -555);   // 12m away, facing it
     c.suspicion = 1; c.state = 'chase'; c.lastSeenT = 0;
     let hp0 = g.player.health, shots = 0, dmg = 0, minD = 99;
     const t0 = performance.now();
@@ -43,8 +43,8 @@ const r = await p.evaluate(async () => {
     const e = g.enemies.find((x) => x.type === 'eco' && !x.dead);
     const trial = async (mode) => {
       e.setActive(true); e.suspicion = 0; e.state = 'patrol'; e.stunT = 0;
-      e.group.position.set(70, 22, -130);
-      g.player.teleport(70, 22, -124, 0);      // 6m away
+      e.group.position.set(-168, 85, -554);
+      g.player.teleport(-168, 85, -548, 0);      // 6m away
       g.player.keys = {};
       if (mode === 'run') { g.player.keys.ShiftLeft = true; g.player.keys.KeyW = true; }
       if (mode === 'walk') g.player.keys.KeyW = true;
@@ -61,9 +61,9 @@ const r = await p.evaluate(async () => {
 
   // --- listen mode reveals through walls -----------------------------------------
   {
-    g.player.teleport(2, 12, -74, 0);
+    g.player.teleport(-168, 85, -548, 0);
     const near = g.enemies.filter((x) => !x.dead).slice(0, 3);
-    near.forEach((x, i) => { x.setActive(true); x.group.position.set(2 + i * 3, 12, -90); });
+    near.forEach((x, i) => { x.setActive(true); x.group.position.set(-168 + i * 3, 85, -560); });
     window.__forceListen = true;
     await wait(600);
     const ghosts = near.map((x) => !!(x.ghost && x.ghost.visible));
@@ -79,8 +79,8 @@ const r = await p.evaluate(async () => {
   {
     const e = g.enemies.find((x) => x.type === 'errante' && !x.dead);
     e.setActive(true); e.hp = 500; e.stunT = 60;
-    e.group.position.set(2, 12, -80);
-    g.player.teleport(2, 12, -74, 0);
+    e.group.position.set(-168, 85, -554);
+    g.player.teleport(-168, 85, -548, 0);
     g.player.molotovs = 1;
     g.player.pitch = -0.2;
     const threw = g.player.throwMolotov(g.scene);
@@ -93,8 +93,8 @@ const r = await p.evaluate(async () => {
 
   // --- checkpoint respawn puts you somewhere sane -------------------------------
   {
-    g.story.setCheckpoint(new T.Vector3(65, 28, -82), Math.PI, 5);
-    g.player.teleport(10, 12, -70, 0);
+    g.story.setCheckpoint(new T.Vector3(108.5, 76, -226), Math.PI, 5);
+    g.player.teleport(-168, 85, -540, 0);
     g.player.takeDamage(1e9);
     await wait(1500);
     const dead = window.__THREE_GAME_DIAGNOSTICS__.state.dead;

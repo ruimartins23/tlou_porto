@@ -12,41 +12,31 @@ await p.evaluate(() => window.__THREE_GAME_TEST_HOOKS__.setPausedForScreenshot(f
 
 const r = await p.evaluate(async () => {
   const g = window.__game, w = g.world;
-  g.enemies.forEach((e) => e.setActive(false));
+  g.enemies.forEach((e) => e.setActive(false)); g.story.update = () => {};
   const keep = setInterval(() => { g.player.health = g.player.maxHealth; }, 120);
-  // walkable ground on a coarse grid, biased toward tight places by keeping points that
-  // sit close to a solid
-  const spots = [];
-  for (let x = -110; x <= 120; x += 6) {
-    for (let z = -195; z <= 115; z += 6) {
-      const y = w.groundAt(x, z, 60);
-      if (y === null) continue;
-      // Standing inside a wall is not a situation play can produce, and sampling it
-      // just measures the push-out. Keep points that are beside a solid, not in one.
-      if (w.insideSolid(x, y + 0.9, z)) continue;
-      if (!w.nav.reachable(x, y, z)) continue;            // sealed off: nobody can be there
-      let nearWall = false;
-      for (const s of w.solids) {
-        if (x > s.x1 - 1.8 && x < s.x2 + 1.8 && z > s.z1 - 1.8 && z < s.z2 + 1.8 &&
-            y + 1.2 > s.y1 && y < s.y2) { nearWall = true; break; }
-      }
-      spots.push({ x, y, z, nearWall });
+  // ground close to something solid, in every quarter the story crosses
+  const sample = []; let candidates = 0, tight = 0;
+  for (const [cx, cz] of [[-52, 32], [-14, -13], [-93, -214], [22, -410], [60, -330], [166, -542], [219, -536], [146, -640], [470, -905], [-126, -541], [108, -226], [262, -60], [333, 327], [-57, 439]]) {
+    const here = []; g.player.teleport(cx, w.groundNear(cx, cz, w.land.at(cx, cz), 3, 8) ?? w.land.at(cx, cz), cz, 0); await new Promise((ok) => setTimeout(ok, 2600));   // the walking map follows the player
+    for (let x = cx - 26; x <= cx + 26; x += 1.7) for (let z = cz - 26; z <= cz + 26; z += 1.7) {
+      const y = w.groundNear(x, z, w.land.at(x, z), 1.5, 4); if (y === null || w.insideSolid(x, y + 0.9, z)) continue; if (!w.nav.reachable(x, y, z)) continue; candidates++;
+      let near = 0; for (let k = 0; k < 8; k++) if (w.insideSolid(x + Math.cos(k * 0.785) * 0.8, y + 0.9, z + Math.sin(k * 0.785) * 0.8)) near++;
+      if (near >= 2) here.push({ x, y, z, near });
     }
+    tight += here.length; here.sort((a, b) => b.near - a.near); sample.push(...here.slice(0, 10));
   }
-  const tight = spots.filter((s) => s.nearWall);
-  const sample = tight.length > 90 ? tight.filter((_, i) => i % Math.ceil(tight.length / 90) === 0) : tight;
   const stuck = [];
   for (const s of sample) {
     let moved = 0;
-    for (let a = 0; a < 8; a++) {
-      g.player.teleport(s.x, s.y, s.z, (a / 8) * Math.PI * 2);
+    for (let a = 0; a < 16; a++) {                     // on foot, and then over whatever is in the way
+      g.player.teleport(s.x, s.y, s.z, (a / 8) * Math.PI * 2); g.player.stamina = 100;
       g.player.velY = 0;
       g.ui.endDialogue();
       await new Promise((r2) => requestAnimationFrame(r2));
       const from = g.player.position.clone();
-      g.player.keys.KeyW = true;
+      g.player.keys.KeyW = true; if (a >= 8) g.player.jumpWanted = 0.3;
       const t0 = performance.now();
-      while (performance.now() - t0 < 420) await new Promise((r2) => requestAnimationFrame(r2));
+      while (performance.now() - t0 < (a < 8 ? 420 : 900)) await new Promise((r2) => requestAnimationFrame(r2));
       g.player.keys.KeyW = false;
       const d = Math.hypot(g.player.position.x - from.x, g.player.position.z - from.z);
       moved = Math.max(moved, d);
@@ -55,7 +45,7 @@ const r = await p.evaluate(async () => {
     if (moved < 0.5) stuck.push({ x: s.x, z: s.z, y: +s.y.toFixed(1), best: +moved.toFixed(2) });
   }
   clearInterval(keep);
-  return { candidates: spots.length, tightSpots: tight.length, tested: sample.length,
+  return { candidates, tightSpots: tight, tested: sample.length,
     stuck: stuck.length, examples: stuck.slice(0, 6) };
 });
 console.log(`${r.tested} tight spots tested (of ${r.tightSpots} beside walls, ${r.candidates} walkable)`);

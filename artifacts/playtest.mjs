@@ -45,7 +45,7 @@ const setEnemies = (on) => page.evaluate((v) =>
 // roster down and get back on your feet before any block that needs a live world.
 const revive = async () => {
   await page.evaluate(() => {
-    const g = window.__game;
+    const g = window.__game; g.story.update = () => {}; g.ui.endDialogue();      // a line of story holds every enemy still
     g.enemies.forEach((e) => e.setActive(false));
     g.player.health = g.player.maxHealth;
     const btn = document.getElementById('btn-respawn');
@@ -55,7 +55,7 @@ const revive = async () => {
   await page.evaluate(() => { window.__game.player.health = window.__game.player.maxHealth; });
 };
 
-await setEnemies(false);
+await setEnemies(false); await page.evaluate(() => { const g = window.__game; g.story.update = () => {}; g.ui.endDialogue(); });
 
 const state = () => page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__.state);
 const before = await state();
@@ -84,7 +84,7 @@ check('sprinting drains stamina', afterRun.stamina === undefined || afterRun.pla
 
 // crouch toggles
 // crouch requires being grounded, so land first — sprinting can leave you mid-step
-await page.evaluate(() => window.__game.player.teleport(2, 12, -66, 0.1));
+await page.evaluate(() => window.__game.player.teleport(-168, 85, -540, 0.1));
 await page.waitForTimeout(500);
 await page.keyboard.down('KeyC');
 await page.waitForTimeout(450);
@@ -98,9 +98,9 @@ check('hold-C crouches', crouched.crouching === true, JSON.stringify(crouched));
 const fell = await page.evaluate(() => {
   const g = window.__game;
   let bad = 0, tried = 0;
-  for (let x = -100; x <= 115; x += 12) {
-    for (let z = -190; z <= 110; z += 20) {
-      const y = g.world.groundAt(x, z, 60);
+  for (let x = -560; x <= 800; x += 45) {
+    for (let z = -1200; z <= 660; z += 60) {
+      const y = g.world.groundAt(x, z, 200);
       if (y === null) continue;
       tried++;
       if (y < -5) bad++;
@@ -117,37 +117,30 @@ const combat = await page.evaluate(async () => {
   const T = g.THREE;
   g.weapons.give('revolver', 40);
   g.weapons.switchTo('revolver');
-  // Pick a target the shot can actually reach: castPellet stops at the first occluder,
-  // so a target behind a wall would look like broken damage.
+  // open ground: castPellet stops at the first wall, which would look like broken damage
   let target = null, p = null;
-  for (const e of g.enemies) {
-    if (e.dead) continue;
-    const q = e.group.position;
-    const eye = new T.Vector3(q.x, q.y + 1.7, q.z + 6);
-    const ray = new T.Raycaster(eye, new T.Vector3(0, 0, -1), 0.1, 7);
-    ray.camera = g.camera;
-    if (ray.intersectObjects(g.world.occluders, false).length === 0) { target = e; p = q; break; }
-  }
+  target = g.enemies.find((e) => !e.dead && e.type === 'errante'); p = target.group.position; p.set(-168, 85, -554);
   if (!target) return { torso: 0, head: 0, type: 'none', note: 'no clear line of fire found' };
-  target.setActive(true);           // castPellet ignores inactive enemies by design
+  target.setActive(true); target.stunT = 60; target.hp = 1e6;           // castPellet ignores inactive enemies by design
   g.player.teleport(p.x, p.y, p.z + 6, Math.PI);
   g.player.pitch = 0;
   // switchTo sets a 0.28s raise-from-hip cooldown; firing inside it is simply refused
   await new Promise((r) => setTimeout(r, 400));
   const hpBefore = target.hp;
-  const aimAt = (y) => {
-    const dir = new T.Vector3(p.x, p.y + y, p.z).sub(g.camera.position).normalize();
+  const aimAt = (bone, up) => {                       // at the body as it stands, not at a height
+    target.group.updateMatrixWorld(true); const at = new T.Vector3().setFromMatrixPosition(target.figure.bones[bone].matrixWorld); at.y += up;
+    const dir = at.sub(g.camera.position).normalize();
     g.player.yaw = Math.atan2(-dir.x, -dir.z);
     g.player.pitch = Math.asin(Math.max(-1, Math.min(1, dir.y)));
   };
-  aimAt(1.0);
+  aimAt('chest', 0.05);
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   g.weapons.fire();
   const torso = hpBefore - target.hp;
   const hp2 = target.hp;
   // the revolver has a cooldown; a second shot in the same frame is simply refused
   await new Promise((r) => setTimeout(r, 900));
-  aimAt(1.62);
+  target.stunT = 60; aimAt('head', 0.06);
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   g.weapons.fire();
   const head = hp2 - target.hp;
@@ -164,8 +157,8 @@ const feel = await page.evaluate(async () => {
   const D = () => window.__THREE_GAME_DIAGNOSTICS__.state;
   // The loop skips enemies past 85m, so stand next to the one being tested or its
   // update never runs and the punch looks broken when it is only out of range.
-  const target = g.enemies.find((e) => !e.dead);
-  target.setActive(true);
+  const target = g.enemies.find((e) => !e.dead && e.type === 'errante');
+  target.setActive(true); target.group.position.set(-168, 85, -554);
   const tp = target.group.position;
   g.player.teleport(tp.x, tp.y, tp.z + 4, Math.PI);
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -258,18 +251,18 @@ const edges = await page.evaluate(async () => {
   const g = window.__game;
   g.enemies.forEach((e) => e.setActive(false));
   const SPOTS = [
-    { name: 'praca south edge', from: [0, 22, -111], to: [0, -106] },
-    { name: 'praca south edge east', from: [80, 22, -111], to: [80, -106] },
-    { name: 'flores ramp west side', from: [24, 17, -100], to: [18, -100] },
-    { name: 'flores ramp east side', from: [30, 17, -100], to: [36, -100] },
-    { name: 'largo north edge', from: [0, 12, -88], to: [0, -94] },
-    { name: 'sao joao ramp side', from: [8, 6, -40], to: [3, -40] },
+    { name: 'bridge deck west', from: [289, 61.6, 60], to: [278, 63] },
+    { name: 'bridge deck east', from: [289, 61.6, 60], to: [300, 57] },
+    { name: 'Sé terrace south', from: [108, 76, -212], to: [108, -200] },
+    { name: 'Sé terrace west', from: [96, 76, -232], to: [84, -232] },
+    { name: 'Gaia end of the deck', from: [322, 61.6, 200], to: [310, 203] },
+    { name: 'tower yard', from: [-126, 84, -541], to: [-126, -530] },
   ];
   const out = [];
   for (const s of SPOTS) {
     g.player.health = 1e6;
     g.player.teleport(s.from[0], s.from[1], s.from[2],
-      Math.atan2(-(s.to[0] - s.from[0]), -(s.to[1] - s.from[2])));
+      Math.atan2(-(s.to[0] - s.from[0]), -(s.to[1] - s.from[2]))); g.player.position.y = g.world.groundNear(s.from[0], s.from[2], s.from[1], 6, 12) + 1.68;
     g.player.velY = 0;
     await new Promise((r) => requestAnimationFrame(r));
     const y0 = g.player.position.y;
@@ -297,7 +290,7 @@ const contact = await page.evaluate(async () => {
   g.enemies.forEach((x) => x.setActive(false));
   const e = g.enemies.find((x) => !x.dead && x.type === 'errante');
   e.setActive(true);
-  const base = new T.Vector3(2, 12, -76);      // open ground, nothing to block the shot
+  const base = new T.Vector3(-168, 85, -550);      // open ground, nothing to block the shot
   e.stunT = 60;
   const rows = {};
   for (const [wep, dmg, range] of [['revolver', 62, 90], ['shotgun', 26, 34]]) {
@@ -326,10 +319,10 @@ const aware = await page.evaluate(async () => {
   const g = window.__game;
   g.enemies.forEach((x) => x.setActive(false));
   g.player.health = 1e6;
-  g.player.teleport(2, 12, -74, 0);
+  g.player.teleport(-168, 85, -548, 0);
   const e = g.enemies.find((x) => !x.dead && x.type === 'errante');
   e.setActive(true);
-  e.group.position.set(-1.5, 12, -70.5);        // behind and to the left
+  e.group.position.set(-171.5, 85, -544.5);        // behind and to the left
   e.state = 'chase'; e.suspicion = 1; e.lastSeenT = 0;
   e.noiseTarget = g.player.position.clone();
   const t0 = performance.now();
@@ -385,7 +378,8 @@ const patrol = await page.evaluate(async () => {
   const g = window.__game;
   // the loop skips enemies beyond 85m on purpose, so only sample ones it simulates
   g.player.health = g.player.maxHealth;
-  g.player.teleport(12, 12, -70, 0);
+  const live = g.enemies.filter((e) => !e.dead && !e.idle), P = (e) => e.group.position, crowd = (e) => live.filter((o) => P(o).distanceTo(P(e)) < 60).length, mid = live.reduce((a, e) => (crowd(e) > crowd(a) ? e : a));
+  g.player.teleport(P(mid).x, P(mid).y, P(mid).z, 0); await new Promise((r) => setTimeout(r, 3000)); g.player.health = 1e6;
   const sample = g.enemies.filter((e) => !e.dead
     && e.group.position.distanceTo(g.player.position) < 80).slice(0, 12);
   sample.forEach((e) => e.setActive(true));
@@ -410,7 +404,7 @@ await revive();
 const perf = await page.evaluate(async () => {
   const g = window.__game;
   // stand in the worst measured view
-  g.player.teleport(16, 22, -178, Math.PI);
+  g.player.teleport(472, 79.8, -905, Math.PI);
   const times = [];
   let last = performance.now();
   const t0 = last;
@@ -440,7 +434,8 @@ const windup = await page.evaluate(async () => {
   // Stand in front of it, facing it, and rouse it. Dropping in behind a patrolling
   // errante just means it never notices you and walks off, which looks like a broken
   // wind-up and is actually correct stealth behaviour.
-  const ep = e.group.position.clone();
+  e.group.position.set(-168, 85, -550); g.player.teleport(-168, 85, -548, 0); await new Promise((r) => setTimeout(r, 3000));   // the walking map is drawn round the player
+  e.stunT = 0; e.hp = 90; e.group.position.set(-168, 85, -550); const ep = e.group.position.clone();
   const T = g.THREE;
   const fwd = new T.Vector3(Math.sin(e.group.rotation.y), 0, Math.cos(e.group.rotation.y));
   g.player.teleport(ep.x + fwd.x * 1.2, ep.y, ep.z + fwd.z * 1.2, 0);
