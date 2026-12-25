@@ -1,207 +1,9 @@
 // CINZA — people, infected, and companion AI.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { person, infected, corvo } from './bodies.js';
 import { SIGHT, SHOT } from './engine/physics.js';
 
-// Per-body variation has to be reproducible or every page load renders a different
-// roster, which makes visual baselines meaningless. Each figure draws from its own
-// small generator keyed to where it stands, not from Math.random.
 const EYE = 1.68;   // the player's eye offset, for feet-to-feet comparisons
-
-function bodyRng(seed) {
-  let a = (seed | 0) || 1;
-  return () => {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// One material for every body in the game. Colour lives in the vertices, so a whole
-// figure is a single draw call and Three.js uploads the light array once for all of
-// them instead of once per body colour.
-const BODY_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
-const FUNGAL_MAT = new THREE.MeshStandardMaterial({
-  vertexColors: true, roughness: 0.6, emissive: 0x241c0a, emissiveIntensity: 0.55,
-});
-
-const GEO = {};
-const geo = (key, make) => (GEO[key] || (GEO[key] = make()));
-const CYL = (rt, rb, h, seg = 8) => geo(`c${rt}_${rb}_${h}_${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg));
-const BOX = (w, h, d) => geo(`b${w}_${h}_${d}`, () => new THREE.BoxGeometry(w, h, d));
-const SPH = (r, w = 10, h = 8) => geo(`s${r}_${w}_${h}`, () => new THREE.SphereGeometry(r, w, h));
-
-// Accumulates transformed, vertex-coloured pieces and welds them into one geometry.
-function limb() {
-  const parts = [];
-  const _m = new THREE.Matrix4();
-  const _q = new THREE.Quaternion();
-  const _e = new THREE.Euler();
-  const _p = new THREE.Vector3();
-  const _s = new THREE.Vector3();
-  const add = (g, color, { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1 } = {}) => {
-    const c = g.clone();
-    _e.set(rx, ry, rz);
-    c.applyMatrix4(_m.compose(_p.set(x, y, z), _q.setFromEuler(_e), _s.set(sx, sy, sz)));
-    const n = c.attributes.position.count;
-    const col = new Float32Array(n * 3);
-    const k = new THREE.Color(color);   // Color() converts sRGB -> the linear working space
-    for (let i = 0; i < n; i++) { col[i * 3] = k.r; col[i * 3 + 1] = k.g; col[i * 3 + 2] = k.b; }
-    c.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    for (const name of Object.keys(c.attributes)) {
-      if (!['position', 'normal', 'uv', 'color'].includes(name)) c.deleteAttribute(name);
-    }
-    parts.push(c);
-  };
-  const build = (mat = BODY_MAT) => {
-    const merged = mergeGeometries(parts, false);
-    for (const p of parts) p.dispose();
-    const m = new THREE.Mesh(merged, mat);
-    m.castShadow = true;
-    return m;
-  };
-  return { add, build };
-}
-
-// A figure: one welded body plus four limbs that actually swing. Limb geometry hangs
-// below its own origin so the mesh transform is the shoulder/hip joint.
-export function makePerson({
-  shirt = 0x5a6a8a, pants = 0x3a3a40, skin = 0xc9a184, hat = null, scale = 1,
-  role = 'person', coat = null, pack = true,
-} = {}) {
-  const g = new THREE.Group();
-  const coatCol = coat === null ? shirt : coat;
-  const boot = 0x24211d;
-
-  // ---- body ---------------------------------------------------------------
-  const b = limb();
-  b.add(CYL(0.19, 0.21, 0.14), pants, { y: 0.99 });                      // hips
-  b.add(CYL(0.235, 0.205, 0.46, 10), shirt, { y: 1.28 });                // chest, tapering up
-  if (role !== 'eco') {
-    b.add(CYL(0.235, 0.30, 0.42, 10), coatCol, { y: 1.02 });             // coat skirt over the hips
-    b.add(BOX(0.44, 0.1, 0.25), coatCol, { y: 1.48 });                   // shoulder yoke
-  } else {
-    b.add(BOX(0.40, 0.1, 0.23), shirt, { y: 1.46 });
-  }
-  b.add(CYL(0.055, 0.06, 0.1, 6), skin, { y: 1.56 });                    // neck
-  if (role !== 'eco') {
-    b.add(SPH(0.115, 12, 10), skin, { y: 1.66, sy: 1.16, sz: 0.96 });    // head
-    b.add(BOX(0.13, 0.06, 0.1), skin, { y: 1.60, z: 0.06 });             // jaw
-    b.add(SPH(0.122, 12, 8), hat === null ? 0x2a2620 : hat,              // hair, or the hat's crown
-      { y: 1.71, sy: 0.72, sz: 1.0 });
-  }
-  if (hat !== null && role !== 'eco') {
-    b.add(CYL(0.2, 0.2, 0.028, 12), hat, { y: 1.70 });                   // brim
-  }
-  if (role === 'corvo') {
-    b.add(CYL(0.16, 0.24, 0.30, 8), 0x1b1a18, { y: 1.60, rx: 0.1 });     // hood thrown back
-    b.add(BOX(0.09, 0.05, 0.02), 0x7a2420, { x: 0.24, y: 1.36, z: 0.10 }); // gang armband
-    b.add(BOX(0.07, 0.34, 0.03), 0x3a2b1e, { y: 1.28, z: 0.20, rz: 0.42 }); // bandolier
-  }
-  if (pack && role === 'person') {
-    b.add(BOX(0.22, 0.26, 0.12), 0x4a4034, { y: 1.22, z: -0.20 });       // satchel
-    b.add(BOX(0.06, 0.30, 0.03), 0x39312a, { y: 1.30, z: 0.19, rz: -0.35 }); // strap
-  }
-  b.add(BOX(0.42, 0.05, 0.24), 0x2c2822, { y: 1.03 });                   // belt
-  const body = b.build();
-  body.receiveShadow = true;
-  g.add(body);
-
-  // ---- limbs --------------------------------------------------------------
-  const makeArm = (side) => {
-    const a = limb();
-    a.add(CYL(0.062, 0.055, 0.30, 6), shirt, { y: -0.15 });
-    a.add(CYL(0.052, 0.046, 0.30, 6), role === 'infected' || role === 'eco' ? skin : shirt, { y: -0.45 });
-    a.add(SPH(0.052, 8, 6), skin, { y: -0.62 });
-    const m = a.build();
-    m.position.set(side * 0.245, 1.44, 0);
-    m.rotation.z = side * 0.06;
-    return m;
-  };
-  const makeLeg = (side) => {
-    const l = limb();
-    l.add(CYL(0.098, 0.085, 0.44, 6), pants, { y: -0.22 });
-    l.add(CYL(0.078, 0.068, 0.40, 6), pants, { y: -0.63 });
-    l.add(BOX(0.125, 0.1, 0.25), boot, { y: -0.87, z: 0.03 });
-    const m = l.build();
-    m.position.set(side * 0.115, 0.96, 0);
-    return m;
-  };
-  const armL = makeArm(-1), armR = makeArm(1);
-  const legL = makeLeg(-1), legR = makeLeg(1);
-  g.add(armL, armR, legL, legR);
-
-  // A stride the animation code can drive; without it figures slide on their feet.
-  g.userData.limbs = { armL, armR, legL, legR };
-  g.userData.armRest = 0;
-  g.userData.gait = (phase, amp) => {
-    const s = Math.sin(phase) * amp;
-    legL.rotation.x = s; legR.rotation.x = -s;
-    const rest = g.userData.armRest;
-    armL.rotation.x = rest - s * 0.62;
-    armR.rotation.x = rest + s * 0.62;
-  };
-  g.scale.setScalar(scale);
-  return g;
-}
-
-// Eight years of the same clothes in the same weather. They were people with different
-// coats before they were this, and the fungus has had longer in some of them than others
-// — so no two are the same height, colour or stage of decay.
-const INFECTED_SHIRTS = [0x54584e, 0x4c4a44, 0x5c5348, 0x474b46, 0x584f46, 0x4a5152];
-const INFECTED_PANTS = [0x3a3832, 0x342f2b, 0x40392f, 0x2f3330];
-const INFECTED_SKIN = [0x8a8d84, 0x93958a, 0x81867e, 0x8d8b7c];
-
-function makeInfected(type, seed = 1) {
-  const rnd = bodyRng(seed * 2654435761);
-  const pick = (a) => a[Math.floor(rnd() * a.length)];
-  const advanced = rnd();                         // how far the fungus has got
-  const g = makePerson({
-    shirt: type === 'eco' ? 0x4a4640 : pick(INFECTED_SHIRTS),
-    pants: pick(INFECTED_PANTS),
-    coat: type === 'eco' ? 0x413d38 : pick(INFECTED_SHIRTS),
-    skin: pick(INFECTED_SKIN),
-    role: type === 'eco' ? 'eco' : 'infected',
-    pack: false,
-    scale: 0.93 + rnd() * 0.13,
-  });
-  // late-stage errantes have lost an arm to the growth
-  if (type !== 'eco' && advanced > 0.82) {
-    const L = g.userData.limbs;
-    const gone = rnd() < 0.5 ? L.armL : L.armR;
-    gone.visible = false;
-    g.userData.stump = gone;
-  }
-  const f = limb();
-  if (type === 'eco') {
-    // head consumed by plated growth — blind, and the plates are the silhouette
-    for (let i = 0; i < 7; i++) {
-      const ps = 0.11 + rnd() * 0.09;
-      f.add(SPH(1, 7, 5), 0xd6c79a, {
-        x: (rnd() - 0.5) * 0.24, y: 1.58 + rnd() * 0.24, z: (rnd() - 0.5) * 0.24,
-        sx: ps, sy: ps * (0.7 + rnd() * 0.5), sz: ps * 0.8,
-      });
-    }
-    // arms locked forward, feeling for sound
-    g.userData.armRest = -1.15;
-    g.userData.limbs.armL.rotation.x = -1.15;
-    g.userData.limbs.armR.rotation.x = -1.15;
-  } else {
-    for (let i = 0; i < 2 + Math.round(advanced * 4); i++) {
-      const s = (0.06 + rnd() * 0.06) * (0.8 + advanced * 0.7);
-      f.add(SPH(1, 7, 5), 0xd0c090, {
-        x: 0.1 + rnd() * 0.1, y: 1.6 + rnd() * 0.14, z: (rnd() - 0.5) * 0.12,
-        sx: s, sy: s, sz: s,
-      });
-    }
-    f.add(SPH(1, 7, 5), 0xc8b884, { x: -0.27, y: 1.42, z: 0.05, sx: 0.14, sy: 0.1, sz: 0.14 });
-    g.userData.armRest = -0.18;   // shoulders dropped, arms hanging heavy
-  }
-  const growth = f.build(FUNGAL_MAT);
-  g.add(growth);
-  return g;
-}
 
 // How anyone who is not the player gets around. Straight at the target while the map says
 // a body can walk that line; otherwise down the shared field if the target is the player,
@@ -316,17 +118,17 @@ function turnTo(group, yaw, rate) {
 
 // Static NPC that faces the player when close.
 export class NPC {
-  constructor(scene, opts, x, y, z, faceYaw = 0) {
-    this.group = makePerson(opts);
+  constructor(scene, cast, look, x, y, z, faceYaw = 0) {
+    this.figure = person(cast, look);
+    this.group = this.figure.group;
     this.group.position.set(x, y, z);
     this.group.rotation.y = faceYaw;
     this.baseYaw = faceYaw;
     this.baseY = y;
-    this.phase = Math.random() * Math.PI * 2;
     scene.add(this.group);
   }
   update(t, playerPos) {
-    this.group.position.y = this.baseY + Math.sin(t * 1.1 + this.phase) * 0.015;
+    const dt = Math.min(0.1, Math.max(0, t - (this.last ?? t))); this.last = t;
     const dx = playerPos.x - this.group.position.x;
     const dz = playerPos.z - this.group.position.z;
     if (Math.hypot(dx, dz) < 7) {
@@ -334,8 +136,11 @@ export class NPC {
       let dy = targetYaw - this.group.rotation.y;
       while (dy > Math.PI) dy -= Math.PI * 2;
       while (dy < -Math.PI) dy += Math.PI * 2;
-      this.group.rotation.y += dy * 0.06;
+      // the head turns first, the feet follow
+      this.figure.s.look += (THREE.MathUtils.clamp(dy, -0.9, 0.9) - this.figure.s.look) * Math.min(1, dt * 5);
+      this.group.rotation.y += dy * Math.min(1, dt * 2.4);
     }
+    if (Math.hypot(dx, dz) < 40) this.figure.pose(dt);
   }
 }
 
@@ -368,17 +173,8 @@ export class Enemy {
     // keyed to the first waypoint, so a given body always looks the same
     const wp0 = waypoints[0] || [0, 0, 0];
     const bodySeed = Math.abs(Math.round(wp0[0] * 73 + wp0[2] * 149 + wp0[1] * 17)) + 11;
-    const crnd = bodyRng(bodySeed * 2246822519);
-    this.group = type === 'corvo'
-      ? makePerson({
-        shirt: [0x33302c, 0x2c3138, 0x39322a, 0x2e2e2e][Math.floor(crnd() * 4)],
-        pants: 0x26241f,
-        skin: [0xb08a6a, 0x9a7454, 0xc09878, 0x8a6a4e][Math.floor(crnd() * 4)],
-        coat: [0x272420, 0x22262b, 0x2b2621][Math.floor(crnd() * 3)],
-        role: 'corvo',
-        scale: 0.96 + crnd() * 0.1,
-      })
-      : makeInfected(type, bodySeed);
+    this.figure = type === 'corvo' ? corvo(bodySeed) : infected(type, bodySeed);
+    this.group = this.figure.group;
     // waypoints are hand-placed; nudge any that ended up inside a wall so nobody spawns
     // sealed in masonry (they would clip out on their first step anyway, visibly)
     this.waypoints = waypoints.map((w) => {
@@ -433,7 +229,7 @@ export class Enemy {
         map: world.emberTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0,
       }));
       this.muzzle.scale.set(0.5, 0.5, 1);
-      this.muzzle.position.set(0.28, 1.15, 0.35);
+      this.muzzle.position.set(-0.1, 1.43, 0.82);
       this.group.add(this.muzzle);
     }
   }
@@ -451,13 +247,8 @@ export class Enemy {
       color: 0xdfe8ff, transparent: true, opacity: 0.4,
       depthTest: false, depthWrite: false, fog: false,
     });
-    this.ghost = this.group.clone(true);
-    const junk = [];
-    this.ghost.traverse((o) => {
-      if (o.isMesh) { o.material = this.ghostMat; o.renderOrder = 998; o.castShadow = o.receiveShadow = false; }
-      else if (o.isLight || o.isSprite) junk.push(o);
-    });
-    junk.forEach((o) => o.parent && o.parent.remove(o));  // no cloned lights/flashes
+    this.ghost = this.figure.shade(this.ghostMat);
+    this.ghost.renderOrder = 998;
     this.ghost.visible = false;
     this.world.scene.add(this.ghost);
   }
@@ -483,7 +274,7 @@ export class Enemy {
     this.releaseCover();
     this.group.position.copy(this.home);
     this.group.rotation.set(0, 0, 0);
-    this.group.scale.y = 1;
+    Object.assign(this.figure.s, { amp: 0, run: 0, lunge: 0, reach: 0, crouch: 0, flinch: 0, fall: 0, look: 0, aim: 0 });
     this.crouch = 0;
     this.crouchWanted = false;
     this.state = 'patrol';
@@ -631,20 +422,10 @@ export class Enemy {
     const p = this.group.position;
     const sx = p.x, sz = p.z; // frame start — for footstep cadence
 
-    // Contact punch: a quick squash and recover on the frame a hit lands. It runs ahead
-    // of the dead/stun returns on purpose — a hit staggers an enemy, and if the feedback
-    // waited for that stagger to finish the impact would land a third of a second late.
-    if (this.hitPunch > 0) {
-      this.hitPunch = Math.max(0, this.hitPunch - dt * 7);
-      const k = this.hitPunch * this.hitPunch;
-      this.group.scale.x = 1 + k * 0.17;
-      this.group.scale.z = 1 + k * 0.17;
-      this.group.scale.y = (1 - this.crouch * 0.32) * (1 - k * 0.14);
-    } else if (this.group.scale.x !== 1) {
-      this.group.scale.x = 1;
-      this.group.scale.z = 1;
-      this.group.scale.y = 1 - this.crouch * 0.32;
-    }
+    // A hit reads on the frame it lands: the body folds round it, ahead of the stun below.
+    const F = this.figure, S = F.s;
+    this.hitPunch = Math.max(0, (this.hitPunch || 0) - dt * 4.5);
+    S.flinch = this.hitPunch * this.hitPunch;
 
     if (this.dead) {
       if (this.windT > 0) this.cancelAttack();
@@ -666,25 +447,17 @@ export class Enemy {
         this.lootGlow.material.opacity = 0.22 + Math.sin(t * 2.4) * 0.12;
       }
       this.deathT += dt;
-      const k = Math.min(1, this.deathT / 0.6);
-      this.group.rotation.x = -k * Math.PI / 2 * 0.94;
-      // Lying flat, the body hangs about 0.15m below the group origin at its feet. The
-      // fall used to push it a further 0.42m DOWN, so a corpse settled underneath the
-      // cobbles: you could stand on a kill and never see the body to search it. Lift it
-      // by what the rotation costs instead, so it comes to rest on the ground.
-      if (this.deathT < 0.7) p.y += dt * 0.55;   // measured: lifts the body clear of the floor
+      // the knees go, then the rest; once it is lying still there is nothing left to work out
+      if (S.fall < 1) { S.fall = Math.min(1, this.deathT / 0.95); S.reach = S.lunge = S.aim = 0; F.pose(dt); }
       return;
     }
     if (this.stunT > 0) {
       this.cancelAttack();          // a hit interrupts the swing
       this.stunT -= dt;
-      this.group.rotation.z = Math.sin(t * 34) * 0.07 * Math.min(1, this.stunT);
-      if (this.flinchT > 0) { this.flinchT -= dt; this.group.rotation.x = -this.flinchT * 2.2; }
-      else this.group.rotation.x = 0;
+      if (this.flinchT > 0) this.flinchT -= dt;
+      F.walk(0, dt); S.lunge = 0; F.pose(dt);
       return;
     }
-    this.group.rotation.z = 0;
-    this.group.rotation.x = 0;
     this.attackT -= dt;
     this.updateWindup(dt, playerPos);
     this.lastSeenT += dt;
@@ -784,7 +557,6 @@ export class Enemy {
     if (this.type === 'corvo') {
       const target = (this.state === 'chase' && this.crouchWanted && this.peekT <= 0) ? 1 : 0;
       this.crouch += (target - this.crouch) * Math.min(1, dt * 8);
-      this.group.scale.y = 1 - this.crouch * 0.32;
       if (this.peekT > 0) this.peekT -= dt;
       // muzzle flash decay
       if (this.muzzle && this.muzzle.material.opacity > 0) {
@@ -792,31 +564,35 @@ export class Enemy {
       }
     }
 
-    // gait + positional footsteps (you hear them shuffle/march before you see them)
+    // the body, from what it is doing: ground covered, what it wants, what it is afraid of
     const walking = this.state === 'patrol' || this.state === 'investigate' || this.state === 'chase';
-    if (walking) {
-      const rate = this.state === 'chase' ? 9 : 3.4;
-      this.group.rotation.z = Math.sin(t * rate) * (this.type === 'corvo' ? 0.02 : 0.07);
-      // legs and arms actually swing, so the figure walks instead of sliding
-      this.gaitPhase = (this.gaitPhase || 0) + dt * rate;
-      this.group.userData.gait?.(this.gaitPhase,
-        this.state === 'chase' ? 0.85 : (this.type === 'corvo' ? 0.42 : 0.3));
-      this.stepD = (this.stepD || 0) + Math.hypot(p.x - sx, p.z - sz);
-      const stride = this.state === 'chase' ? 1.5 : 2.1;
-      if (this.stepD > stride) {
-        this.stepD = 0;
-        if (Math.hypot(p.x - playerPos.x, p.z - playerPos.z) < 42) {
-          this.audio?.play(this.type === 'corvo' ? 'stepBoot' : 'stepInfected', p);
-        }
-      }
-    } else if (this.group.userData.gait) {
-      // ease the stride out rather than snapping the legs straight
-      this.gaitAmp = Math.max(0, (this.gaitAmp ?? 0.3) - dt * 1.6);
-      this.gaitPhase = (this.gaitPhase || 0) + dt * 2;
-      this.group.userData.gait(this.gaitPhase, this.gaitAmp);
+    const went = Math.hypot(p.x - sx, p.z - sz), away = Math.hypot(p.x - playerPos.x, p.z - playerPos.z);
+    const soft = Math.min(1, dt * 7), hunting = this.state === 'chase';
+    F.walk(went, dt);
+    if (this.type === 'corvo') {
+      S.crouch = this.crouch;
+      S.aim += ((hunting && (this.peekT > 0 || away < this.cfg.shootRange * 0.6 && !this.crouchWanted) && this.windT <= 0 ? 1 : 0) - S.aim) * soft;
+    } else S.reach += ((hunting && away < 7 ? 1 : this.type === 'eco' ? 0.42 : 0) - S.reach) * Math.min(1, dt * 4);
+    let turn = 0;
+    if (this.suspicion > 0.2 || hunting) {
+      turn = Math.atan2(playerPos.x - p.x, playerPos.z - p.z) - this.group.rotation.y;
+      turn = THREE.MathUtils.clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -0.8, 0.8);
     }
-    if (walking) this.gaitAmp = this.state === 'chase' ? 0.85 : 0.34;
+    S.look += (turn - S.look) * soft;
+    // far off, a body is a few pixels tall: every third frame is plenty
+    this.poseT = (this.poseT || 0) + dt; this.poseN = (this.poseN || 0) + 1;
+    if (this.group.visible && (away < 26 || this.poseN % 3 === 0)) { F.pose(this.poseT); this.poseT = 0; }
+    if (walking) {
+      this.stepD = (this.stepD || 0) + went;
+      if (this.stepD > (hunting ? 1.5 : 0.95)) {
+        this.stepD = 0;
+        if (away < 42) this.audio?.play(this.type === 'corvo' ? 'stepBoot' : 'stepInfected', p);
+      }
+    }
   }
+
+  // how much of its height is showing, for anything aimed at it
+  get tall() { return 1 - this.crouch * 0.32; }
 
   // Attacks used to land on the same frame the range check passed: the snarl and the
   // damage arrived together, so there was nothing to react to, and two attackers could
@@ -847,26 +623,15 @@ export class Enemy {
   cancelAttack() {
     this.windT = 0;
     this._pendingAttack = null;
-    const L = this.group.userData.limbs;
-    if (L) {
-      const rest = this.group.userData.armRest || 0;
-      L.armL.rotation.x = rest; L.armR.rotation.x = rest;
-    }
+    this.figure.s.lunge = 0;
   }
 
   updateWindup(dt, playerPos) {
     if (!(this.windT > 0)) return false;   // also rejects undefined and NaN
     this.windT -= dt;
     const k = 1 - Math.max(0, this.windT) / (this.windMax || 0.36);   // 0 -> 1 across the wind-up
-    const L = this.group.userData.limbs;
-    if (L) {
-      // arms rise and hold, then snap through on the last quarter
-      const raise = k < 0.72 ? (k / 0.72) : (1 - (k - 0.72) / 0.28) * 0.4;
-      const rest = this.group.userData.armRest || 0;
-      L.armL.rotation.x = rest - raise * 2.1;
-      L.armR.rotation.x = rest - raise * 2.1;
-    }
-    this.group.rotation.x = -0.16 * Math.sin(k * Math.PI);   // coil and release
+    // drawn back and held, then everything thrown forward in the last quarter
+    this.figure.s.lunge = k < 0.7 ? -0.35 * (k / 0.7) : -0.35 + 1.35 * ((k - 0.7) / 0.3);
     if (this.windT <= 0) {
       const d = Math.hypot(this.group.position.x - playerPos.x, this.group.position.z - playerPos.z);
       // step out of reach during the wind-up, or put something solid in the way, and it misses
@@ -984,7 +749,8 @@ export class Enemy {
 export class Follower {
   constructor(scene, world) {
     this.world = world;
-    this.group = makePerson({ shirt: 0x6d4a58, pants: 0x33302e, skin: 0xd4b090, scale: 0.82 });
+    this.figure = person('beatriz', { dirt: 0.3 });
+    this.group = this.figure.group;
     this.group.visible = false;
     scene.add(this.group);
     this.active = false;
@@ -1020,7 +786,7 @@ export class Follower {
 
   update(dt, t, playerPos, playerYaw, playerMoving) {
     if (!this.active) return;
-    const p = this.group.position;
+    const p = this.group.position, x0 = p.x, z0 = p.z;
     const feet = playerPos.y - EYE;
     const dx = playerPos.x - p.x, dz = playerPos.z - p.z;
     const d = Math.hypot(dx, dz);
@@ -1038,21 +804,19 @@ export class Follower {
       const to = this._to || (this._to = { x: 0, y: 0, z: 0 });
       to.x = playerPos.x; to.y = feet; to.z = playerPos.z;
       turnTo(this.group, this.walker.walk(to, speed, dt), dt * 8);
-      this.group.rotation.z = Math.sin(t * 7.5) * 0.03;
-      this.gaitPhase = (this.gaitPhase || 0) + dt * (speed > 5 ? 9 : 5.2);
-      this.gaitAmp = Math.min(speed > 5 ? 0.8 : 0.46, (this.gaitAmp ?? 0) + dt * 3);
-      this.group.userData.gait?.(this.gaitPhase, this.gaitAmp);
     } else {
-      this.group.rotation.z = 0;
       this.walker.vx = this.walker.vz = 0;
-      this.gaitAmp = Math.max(0, (this.gaitAmp ?? 0) - dt * 2.4);
-      this.gaitPhase = (this.gaitPhase || 0) + dt * 2;
-      this.group.userData.gait?.(this.gaitPhase, this.gaitAmp);
       if (d > 0.8) turnTo(this.group, Math.atan2(dx, dz), dt * 3);
       // walked into: step out of the way
       if (d < 0.7 && d > 1e-3) this.walker.shove(-(dx / d) * dt * 3, -(dz / d) * dt * 3);
       else this.walker.shove(0, 0);        // and never come to rest inside anything
       this.walker.settle(dt);
     }
+    const S = this.figure.s;
+    let look = Math.atan2(dx, dz) - this.group.rotation.y; look = Math.atan2(Math.sin(look), Math.cos(look));
+    S.look += (THREE.MathUtils.clamp(look, -0.8, 0.8) * (this.walking ? 0.3 : 1) - S.look) * Math.min(1, dt * 4);
+    S.crouch += ((this.low ? 1 : 0) - S.crouch) * Math.min(1, dt * 6);        // she ducks when you duck
+    this.figure.walk(Math.hypot(p.x - x0, p.z - z0), dt);
+    this.figure.pose(dt);
   }
 }

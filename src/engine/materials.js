@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import {
   Fn, vec2, vec3, float, texture, texture3D, positionWorld, positionGeometry, normalGeometry, normalWorldGeometry,
-  cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos,
+  cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView,
 } from 'three/tsl';
 import { tex } from './assets.js';
 
@@ -159,7 +159,7 @@ export function surface(o) {
   m.colorNode = color;
   m.roughnessNode = clamp(rough, 0.04, 1);
   m.metalnessNode = float(o.metal ?? 0);
-  if (!o.local) m.normalNode = normalize(cameraViewMatrix.mul(vec3(w).toVec4(0)).xyz);
+  m.normalNode = o.local ? normalize(transformNormalToView(w)) : normalize(cameraViewMatrix.mul(vec3(w).toVec4(0)).xyz);
   m.aoNode = o.local ? ao.mul(skySeen(positionWorld, normalize(normalWorldGeometry))) : ao.mul(skySeen(positionWorld, w));
   if (o.side) m.side = o.side;
   m.userData.scan = true;

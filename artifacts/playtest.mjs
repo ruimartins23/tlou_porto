@@ -205,9 +205,9 @@ const feel = await page.evaluate(async () => {
   target.takeHit(1, new g.THREE.Vector3(0, 0, 1), {});
   const punchSet = target.hitPunch;
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  const punchScale = target.group.scale.x;
+  const punchScale = target.figure.s.flinch;            // the blow thrown into the spine
   await new Promise((r) => setTimeout(r, 400));
-  const punchRest = target.group.scale.x;
+  const punchRest = target.figure.s.flinch;
   return { free, stopped, roll: +roll.toFixed(4), traumaAfter: +traumaAfter.toFixed(3),
     decayed: +decayed.toFixed(3), punchSet, punchScale: +punchScale.toFixed(3),
     punchRest: +punchRest.toFixed(3) };
@@ -247,8 +247,8 @@ check('a hit emits particles', vfx.afterHit > vfx.idle,
 check('particles expire rather than accumulate', vfx.settled === 0,
   `${vfx.settled} still alive 2.2s later`);
 
-check('enemies punch on contact and recover', feel.punchSet === 1 && feel.punchScale > 1.01 && feel.punchRest === 1,
-  `scale ${feel.punchScale} on impact, back to ${feel.punchRest}`);
+check('enemies recoil on contact and recover', feel.punchSet === 1 && feel.punchScale > 0.3 && feel.punchRest === 0,
+  `recoil ${feel.punchScale} on impact, back to ${feel.punchRest}`);
 
 // --- you cannot walk off the world -------------------------------------------
 // The praça floor runs past its retaining walls and used to end in an unfenced 22m drop;
@@ -449,7 +449,8 @@ const windup = await page.evaluate(async () => {
   e.state = 'chase';
   e.lastSeenT = 0;
   e.noiseTarget = g.player.position.clone();
-  const rest = e.group.userData.armRest || 0;
+  // how far the arms are drawn back or thrown out, read off the skeleton itself
+  const arm = e.figure.bones['arm.L'], held = arm.quaternion.clone();
   let sawWindup = false, armsRose = false, firstHitAt = null, hits = 0;
   const hp0 = g.player.health;
   let lastHp = hp0;
@@ -458,7 +459,7 @@ const windup = await page.evaluate(async () => {
     await new Promise((r) => requestAnimationFrame(r));
     if (e.windT > 0) {
       sawWindup = true;
-      if (Math.abs(e.group.userData.limbs.armL.rotation.x - rest) > 0.5) armsRose = true;
+      if (arm.quaternion.angleTo(held) > 0.5) armsRose = true;
     }
     if (g.player.health < lastHp) {
       hits++;

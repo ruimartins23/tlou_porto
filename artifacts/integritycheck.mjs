@@ -74,7 +74,9 @@ const corpse = await p.evaluate(async () => {
   e.hp = 0; e.dead = true; e.deathT = 0; e.looted = false;
   const t0 = performance.now();
   while (performance.now() - t0 < 1800) await new Promise((r) => requestAnimationFrame(r));
-  const bb = new T.Box3().setFromObject(e.group);
+  // a skinned body keeps the box it was first measured with; measure the pose it is in now
+  e.group.updateMatrixWorld(true); e.figure.mesh.computeBoundingBox();
+  const bb = e.figure.mesh.boundingBox.clone().applyMatrix4(e.figure.mesh.matrixWorld);
   return { floor: +gy.toFixed(2), lowest: +bb.min.y.toFixed(2), highest: +bb.max.y.toFixed(2),
     glow: !!e.lootGlow && e.lootGlow.visible };
 });

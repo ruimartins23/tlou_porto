@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
-const BASE = import.meta.env.BASE_URL || '/';
+export const BASE = import.meta.env.BASE_URL || '/';
 const texCache = new Map();
 let total = 0, done = 0, onProgress = null;
 
@@ -24,8 +24,9 @@ export function tex(name, srgb = false) {
   if (t) return t.texture;
   let ok, no;
   const ready = new Promise((a, b) => { ok = a; no = b; });
-  const texture = loader.load(`${BASE}tex/${name}.webp`, ok, undefined, () => no(new Error(`missing ${name}`)));
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  const texture = loader.load(`${BASE}${name.includes('/') ? '' : 'tex/'}${name}.webp`, ok, undefined, () => no(new Error(`missing ${name}`)));
+  if (name.includes('/')) texture.flipY = false;            // an atlas, laid out from its top left
+  else texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   texture.anisotropy = anisotropy;
   t = { texture, ready: track(ready) };

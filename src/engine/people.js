@@ -1,0 +1,297 @@
+// CINZA engine — people.
+//
+// A body is one skinned mesh over 28 bones, one colour atlas and one normal atlas. Nothing
+// is played back: every pose is worked out each frame from what the body is doing, so a
+// walk speeds up with the ground covered, a hit interrupts a lunge halfway, and no two
+// bodies in a crowd move together.
+import * as THREE from 'three';
+import {
+  texture, uv, uniform, mix, smoothstep, float, vec2, vec3, normalMap, positionWorld, normalWorldGeometry, normalize,
+  positionGeometry, step, dot,
+} from 'three/tsl';
+import { NOISE, skySeen } from './materials.js';
+import { track, tex, BASE } from './assets.js';
+
+const R = 1.3;
+const DATA = {};
+
+export async function loadPeople(ids) {
+  const list = await track(fetch(`${BASE}people/people.json`).then((r) => r.json()));
+  await Promise.all(ids.map((id) => track(fetch(`${BASE}people/${id}.bin`).then((r) => r.arrayBuffer()).then((b) => { DATA[id] = unpack(b, list[id]); }))));
+}
+
+function unpack(buf, meta) {
+  const n = meta.verts, g = new THREE.BufferGeometry();
+  const q = new Int16Array(buf, 0, n * 4), p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { p[i * 3] = (q[i * 4] / 32767) * R; p[i * 3 + 1] = (q[i * 4 + 1] / 32767) * R + R; p[i * 3 + 2] = (q[i * 4 + 2] / 32767) * R; }
+  const nb = new Int8Array(buf, n * 8, n * 4), nn = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) nn[i * 3 + a] = nb[i * 4 + a] / 127;
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(buf, n * 12, n * 2), 2, true));
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(buf, n * 16, n * 4), 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(buf, n * 20, n * 4), 4, true));
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, n * 24, meta.indices), 1));
+  return { g, meta };
+}
+
+// ---------------------------------------------------------------- how a body looks
+// rot: how far gone (0 alive, 1 long dead on its feet). dirt: weather and years. tint: cloth.
+function dress(id, { rot = 0, dirt = 0.4, tint = '#ffffff', seed = 0, blood = 0 }) {
+  const m = new THREE.MeshStandardNodeMaterial();
+  const D = texture(tex(`people/${id}_d`, true)), uvw = uv();
+  const U = { rot: uniform(rot), dirt: uniform(dirt), blood: uniform(blood), seed: uniform(seed), tint: uniform(new THREE.Color(tint)) };
+  const left = step(uvw.x, 0.5), high = step(uvw.y, 0.5);
+  const skin = left.mul(high), hair = left.mul(float(1).sub(high)), cloth = float(1).sub(left);
+  const P = positionGeometry.add(vec3(U.seed.mul(3.1), 0, U.seed.mul(1.7)));
+  const n1 = texture(NOISE, vec2(P.x.add(P.z), P.y).div(0.9)), n2 = texture(NOISE, vec2(P.x.sub(P.z), P.y).div(0.23)), n3 = texture(NOISE, uvw.mul(9).add(U.seed));
+  let c = D.rgb;
+  // the living have blood under the skin; these have not
+  const lum = dot(c, vec3(0.3, 0.59, 0.11));
+  const dead = mix(vec3(0.30, 0.31, 0.27), vec3(0.50, 0.50, 0.44), lum.mul(1.6)).mul(lum.mul(1.35).add(0.12));
+  const veins = smoothstep(0.075, 0.0, n3.r.sub(0.5).abs()).mul(smoothstep(0.35, 0.7, n1.g));
+  const sick = mix(mix(c, dead, 0.86), vec3(0.09, 0.075, 0.085), veins.mul(0.6)).mul(mix(float(1), float(0.45), smoothstep(0.6, 0.85, n2.b)));
+  c = mix(c, sick, U.rot.mul(skin));
+  c = mix(c, c.mul(U.tint), cloth);
+  // mud climbs from the hem; damp and soot settle in patches
+  const mud = smoothstep(0.95, 0.05, P.y.add(n1.r.mul(0.7)).sub(0.2)).mul(0.8).add(smoothstep(0.5, 0.8, n1.b).mul(0.7)).mul(U.dirt).min(1);
+  c = mix(c, vec3(0.085, 0.068, 0.048).mul(n2.g.mul(0.8).add(0.6)), mud.mul(mix(float(0.45), float(0.88), cloth)));
+  const gore = smoothstep(0.66, 0.78, n1.a.mul(0.55).add(n2.a.mul(0.45)).add(smoothstep(0.9, 1.5, P.y).mul(0.1))).mul(U.blood);
+  c = mix(c, vec3(0.052, 0.014, 0.009), gore.mul(0.82).mul(float(1).sub(hair.mul(0.8))));
+  m.colorNode = c;
+  m.opacityNode = D.a;
+  m.alphaTest = 0.45;
+  m.roughnessNode = mix(mix(mix(float(0.86), float(0.5), skin), float(0.55), hair), float(0.34), gore.mul(0.8));
+  m.metalnessNode = float(0);
+  m.normalNode = normalMap(texture(tex(`people/${id}_n`)), vec2(1, 1));
+  m.aoNode = skySeen(positionWorld, normalize(normalWorldGeometry));
+  m.side = THREE.DoubleSide;               // hair and hems are single sheets
+  return { m, U };
+}
+
+// ---------------------------------------------------------------- how a body moves
+const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+const _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _e = new THREE.Euler();
+// how far each joint is from the outside of the body, lying down
+const THICK = { hips: 0.11, chest: 0.11, head: 0.07, shin: 0.06, foot: 0.075, fore: 0.02, arm: 0.05 };
+const lerp = (a, b, k) => a + (b - a) * k;
+const ease = (k) => k * k * (3 - 2 * k);
+
+export class Body {
+  constructor(id, look = {}) {
+    const { g, meta } = DATA[id];
+    this.meta = meta;
+    this.group = new THREE.Group();
+    this.bones = {};
+    const list = meta.bones.map((b) => { const o = new THREE.Bone(); o.name = b.name; this.bones[b.name] = o; return o; });
+    meta.bones.forEach((b, i) => {
+      const a = b.parent >= 0 ? meta.bones[b.parent].at : [0, 0, 0];
+      list[i].position.set(b.at[0] - a[0], b.at[1] - a[1], b.at[2] - a[2]);
+      if (b.parent >= 0) list[b.parent].add(list[i]);
+    });
+    this.hipY = list[0].position.y; this.hipZ = list[0].position.z;
+    const { m, U } = dress(id, look);
+    this.look = U;
+    const mesh = this.mesh = new THREE.SkinnedMesh(g, m);
+    mesh.add(list[0]);
+    mesh.updateMatrixWorld(true);
+    mesh.bind(new THREE.Skeleton(list));
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 1.7);
+    this.group.add(mesh);
+    // the angle each arm has to drop from the way it was modelled to hang at the side
+    const at = Object.fromEntries(meta.bones.map((b) => [b.name, b.at]));
+    this.drop = { L: this._down(at['arm.L'], at['fore.L']), R: this._down(at['arm.R'], at['fore.R']) };
+    this.dropF = { L: this._down(at['fore.L'], at['hand.L']), R: this._down(at['fore.R'], at['hand.R']) };
+    // the forearms were modelled a little forward; hanging loose, they are not
+    const f = (S) => Math.atan2(at[`hand.${S}`][2] - at[`fore.${S}`][2], Math.hypot(at[`hand.${S}`][0] - at[`fore.${S}`][0], at[`hand.${S}`][1] - at[`fore.${S}`][1]));
+    this.hang = { L: f('L'), R: f('R') };
+    this.leg = at['thigh.L'][1] - at['foot.L'][1];
+    this.v = 0;
+    this.turn = {};                         // each bone's rotation in the body's own space
+    for (const b of meta.bones) this.turn[b.name] = new THREE.Quaternion();
+    this.s = { phase: Math.random() * 6, amp: 0, run: 0, lunge: 0, reach: 0, crouch: 0, flinch: 0, fall: 0, look: 0, nod: 0, aim: 0, sit: 0, t: Math.random() * 50 };
+    this.gone = null;                       // 'L' or 'R' for a lost arm
+    this.kind = look.kind || 'alive';
+    this.quirk = { lean: 0, limp: 0, head: 0, ...look.quirk };
+    this.pose(0);
+  }
+
+  _down(a, b) { const x = b[0] - a[0], y = b[1] - a[1]; return -Math.PI / 2 - Math.atan2(y, x); }
+
+  // set a bone's rotation in body space; children are then free to be set the same way
+  set(name, q) { this.turn[name].copy(q); }
+  euler(name, x, y, z, order = 'YXZ') { this.turn[name].setFromEuler(_e.set(x, y, z, order)); }
+
+  pose(dt) {
+    const s = this.s, dead = this.kind === 'infected' || this.kind === 'eco', b = this.bones;
+    s.t += dt;
+    const ph = s.phase, a = s.amp, run = s.run, br = Math.sin(s.t * (dead ? 2.3 : 1.5)) * (dead ? 1.6 : 1);
+    const lean = this.quirk.lean, limp = this.quirk.limp;
+    const L = Math.sin(ph), C = Math.cos(ph);
+
+    // ---- trunk. Weight goes over the standing foot; shoulders turn against the hips.
+    const crouch = s.crouch, bend = lerp(0.03 + (dead ? 0.16 : 0), 0.34, run * a) + crouch * 0.5 + s.lunge * 0.42 - (s.sit || 0) * 0.42;
+    const sway = C * 0.05 * a * (dead ? 2.1 : 1), yaw = L * 0.13 * a;
+    const jerk = dead ? Math.sin(s.t * 7.1) * Math.sin(s.t * 1.3) * 0.05 : 0;
+    this.euler('hips', bend * 0.22, yaw, sway * 0.6 + lean * 0.4);
+    this.euler('spine', bend * 0.6 + br * 0.006, yaw * 0.2, -sway * 0.3 + lean * 0.8);
+    this.euler('chest', bend * 1.0 + br * 0.013 - s.flinch * 0.5, -yaw * 0.9 + s.look * 0.25 + jerk, lean + sway * 0.3);
+    const up = dead ? 0.55 : 0.12;                       // chin off the chest, eyes on what it wants
+    this.euler('neck', bend * up + s.nod * 0.4 - s.flinch * 0.3, -yaw * 0.4 + s.look * 0.6 + jerk, lean * 0.4 + this.quirk.head * 0.5);
+    this.euler('head', bend * up * 0.5 + s.nod - s.flinch * 0.5 + (dead ? 0.03 : 0), s.look + jerk * 2, this.quirk.head + sway * 0.4);
+    const gape = dead ? 0.07 + 0.05 * Math.max(0, br) + s.lunge * 0.3 : s.jaw || 0;
+    _q.setFromAxisAngle(X, gape); this.turn.jaw.copy(this.turn.head).multiply(_q);
+
+    // ---- arms
+    for (const S of ['L', 'R']) {
+      const sg = S === 'L' ? 1 : -1, sw = sg * L * a;
+      let fwd = dead ? -0.12 : 0, el = lerp(dead ? 0.22 : 0.0, 0.95, run * a), out = 0.09;
+      let f = fwd + sw * lerp(0.36, 0.7, run);
+      el += Math.max(0, -sw) * 0.22 - this.hang[S] * 0.7;
+      const reach = Math.max(s.reach, s.lunge);         // hands up for you
+      f = lerp(f, -1.42 + sg * 0.12 + Math.sin(s.t * 3.1 + sg) * 0.07, reach);
+      el = lerp(el, 0.42 + Math.sin(s.t * 2.3 + sg * 2) * 0.1 - s.lunge * 0.2, reach);
+      out = lerp(out, 0.02 - s.lunge * 0.12, reach);
+      if (s.aim > 0) { f = lerp(f, S === 'R' ? -1.36 : -1.24, s.aim); el = lerp(el, S === 'R' ? 0.12 : 0.42, s.aim); out = lerp(out, S === 'R' ? -0.16 : -0.42, s.aim); }
+      if (s.sit) { f = lerp(f, S === 'R' ? -0.15 : -0.5, s.sit); el = lerp(el, S === 'R' ? 0.55 : 1.1, s.sit); }
+      const lower = this.drop[S] + 0, side = sg * out;
+      _p.copy(this.turn.chest);
+      this.turn[`clav.${S}`].copy(_p).multiply(_q.setFromAxisAngle(Z, -sg * reach * 0.12 + sg * br * 0.008));
+      // drop the arm to the side, then swing it from the shoulder
+      _q.setFromAxisAngle(X, f - bend * 0.8 * (1 - reach * 0.4));
+      this.turn[`arm.${S}`].copy(_p).multiply(_q).multiply(_p.setFromAxisAngle(Z, lower + side));
+      _p.copy(this.turn.chest);
+      _q.setFromAxisAngle(X, f - el - bend * 0.8 * (1 - reach * 0.4));
+      this.turn[`fore.${S}`].copy(_p).multiply(_q).multiply(_p.setFromAxisAngle(Z, this.dropF[S] + side * 0.5));
+      const wrist = dead ? lerp(0.35, -0.35, reach) : 0.05;
+      this.turn[`hand.${S}`].copy(this.turn[`fore.${S}`]).multiply(_q.setFromAxisAngle(Z, sg * wrist * -0.4));
+      const curl = lerp(dead ? 0.55 : 0.4, dead ? 0.75 : 0.3, reach) + s.aim * 0.9;
+      this.turn[`grip.${S}`].copy(this.turn[`hand.${S}`]).multiply(_q.setFromAxisAngle(Z, -sg * curl * 0.7));
+      this.turn[`tips.${S}`].copy(this.turn[`grip.${S}`]).multiply(_q.setFromAxisAngle(Z, -sg * curl));
+      this.turn[`thumb.${S}`].copy(this.turn[`hand.${S}`]);
+    }
+
+    // ---- legs: swing from the hip, and the knee folds only on the way forward
+    const sink = crouch * 0.95;
+    let low = 0;
+    for (const S of ['L', 'R']) {
+      const sg = S === 'L' ? 1 : -1, p = ph + (sg > 0 ? 0 : Math.PI), l = Math.sin(p), c = Math.cos(p);
+      const lame = 1 - (S === 'L' ? limp : 0) * 0.55;
+      const stride = lerp(0.44, 0.66, run) * a * lame;
+      let hip = -l * stride - (run * a) * 0.16, knee = Math.max(0, c) * lerp(0.95, 1.75, run) * a * lame + 0.05 + run * a * 0.25;
+      hip -= sink; knee += sink * 1.9;
+      if (s.sit) { hip = lerp(hip, S === 'L' ? -2.2 : -1.5, s.sit); knee = lerp(knee, S === 'L' ? 1.95 : 0.15, s.sit); }
+      const spread = -sg * (0.03 + crouch * 0.1);
+      this.euler(`thigh.${S}`, hip, yaw * 0.4, spread);
+      this.euler(`shin.${S}`, hip + knee, yaw * 0.4, spread * 0.4);
+      const roll = l > 0 ? -0.22 * l * a : Math.max(0, -l) * 0.5 * a;     // heel first, off the toe
+      const flat = (hip + knee) * 0.16 + roll;
+      this.euler(`foot.${S}`, flat, -sg * 0.06, 0);
+      this.euler(`toe.${S}`, Math.min(0, flat) * 0.4, -sg * 0.06, 0);
+      const len = this.leg * 0.5, y = Math.cos(hip) * len + Math.cos(hip + knee) * len;
+      low = Math.max(low, y);
+    }
+    // the hips ride at the height that keeps the lower foot on the ground
+    const h = this.bones.hips;
+    h.position.y = this.hipY - (this.leg - low);
+    h.position.z = this.hipZ + (dead ? 0 : 0) - crouch * 0.12;
+    h.position.x = C * 0.025 * a;
+
+    // ---- going down: the knees give, then the body follows
+    if (s.fall > 0) this._fall(s.fall);
+    if (s.fall > 0 || s.sit > 0) {
+      const floor = this._lowest();
+      h.position.y = -floor;
+      if (s.fall > 0) this._restArms(floor, ease(Math.max(0, Math.min(1, (s.fall - 0.35) / 0.5))));
+    }
+    this._apply();
+  }
+
+  _fall(t) {
+    const T = this.turn, buckle = ease(Math.min(1, t / 0.38)), over = ease(Math.max(0, Math.min(1, (t - 0.2) / 0.62)));
+    const sg = this.quirk.fall ?? 1;                     // on the face, or on the back
+    const tip = over * (Math.PI / 2) * sg, kn = buckle * (1 - over);
+    const settle = over >= 1 ? 0 : Math.sin(over * Math.PI) * 0.1;
+    _p.setFromAxisAngle(X, tip);
+    const lay = (n, x, y, z, k = over) => { _q.setFromEuler(_e.set(x, y, z, 'YXZ')); T[n].slerp(_p.clone().multiply(_q), Math.max(k, buckle * 0.8)); };
+    lay('hips', 0, 0.1 * sg, 0); lay('spine', 0.05 * sg, 0.12, 0.05); lay('chest', 0.03 * sg - settle, 0.16, 0.08);
+    lay('neck', -0.1 * sg, 0.5, 0.1); lay('head', -0.1 * sg, 0.95, 0.12); T.jaw.copy(T.head).multiply(_q.setFromAxisAngle(X, 0.25));
+    for (const S of ['L', 'R']) {
+      const q = S === 'L' ? 1 : -1, far = S === 'L' ? 1.15 : 0.35;
+      lay(`clav.${S}`, 0, 0, 0);
+      lay(`arm.${S}`, 0.12 * sg, 0, this.drop[S] + q * far); lay(`fore.${S}`, sg > 0 ? this.hang[S] + 0.1 : 0.1, 0, this.dropF[S] + q * (far + (S === 'L' ? 0.8 : -0.1)));
+      for (const n of ['hand', 'grip', 'tips', 'thumb']) T[`${n}.${S}`].copy(T[`fore.${S}`]);
+      const k = kn * 1.5;
+      lay(`thigh.${S}`, -k * 0.62 * sg - (sg < 0 && S === 'L' ? 0.42 * over : 0), 0, -q * (S === 'L' ? 0.2 : 0.07) * over);
+      lay(`shin.${S}`, k * 0.9 + 0.05 + (sg < 0 && S === 'L' ? 0.5 * over : 0), 0, -q * 0.08);
+      lay(`foot.${S}`, over * 0.9 * (sg > 0 ? 1 : 0.3), 0, 0); T[`toe.${S}`].copy(T[`foot.${S}`]);
+    }
+    const h = this.bones.hips;
+    h.position.z = this.hipZ + over * 0.35 * sg;
+  }
+
+  // Wherever the joints have ended up, the lowest of them is resting on the ground.
+  // Arms are thrown out by the fall and stopped by the ground: turn each from the shoulder
+  // until the hand lies on the floor instead of under it.
+  _restArms(floor, k) {
+    if (k <= 0) return;
+    const at = this._at, a = this._a ??= new THREE.Vector3(), b = this._b ??= new THREE.Vector3(), q = this._qa ??= new THREE.Quaternion();
+    for (const S of ['L', 'R']) {
+      const from = at[`arm.${S}`]; a.copy(at[`tips.${S}`]).sub(from);
+      const reach = a.length(), y = THREE.MathUtils.clamp((floor + 0.065 - from.y) / reach, -0.95, 0.95), flat = Math.hypot(a.x, a.z) || 1, r = Math.sqrt(1 - y * y);
+      b.set(a.x / flat * r, y, a.z / flat * r);
+      q.identity().slerp(_q.setFromUnitVectors(a.normalize(), b), k);
+      for (const n of ['arm', 'fore', 'hand', 'grip', 'tips', 'thumb']) this.turn[`${n}.${S}`].premultiply(q);
+    }
+  }
+  _lowest() {
+    let low = Infinity;
+    const at = this._at ??= {};
+    for (const b of this.meta.bones) {
+      const v = at[b.name] ??= new THREE.Vector3();
+      if (b.parent < 0) v.set(0, 0, 0); else {
+        const P = this.meta.bones[b.parent];
+        v.set(b.at[0] - P.at[0], b.at[1] - P.at[1], b.at[2] - P.at[2]).applyQuaternion(this.turn[P.name]).add(at[P.name]);
+      }
+      const r = THICK[b.name.split('.')[0]];
+      if (r) low = Math.min(low, v.y - r - (b.name === 'chest' && this.s.fall > 0 && (this.quirk.fall ?? 1) > 0 ? 0.05 : 0));
+    }
+    return low;
+  }
+
+  // Walk by the ground covered: the feet land where the body has actually got to.
+  walk(dist, dt) {
+    const s = this.s, k = 1 - Math.exp(-dt * 9), v = Math.min(9, dist / Math.max(dt, 1e-4));
+    this.v += (v - this.v) * k;
+    s.amp += (Math.min(1, this.v / 1.1) - s.amp) * k;
+    s.run += (THREE.MathUtils.smoothstep(this.v, 2.4, 5.6) - s.run) * k;
+    const reach = 4 * this.leg * Math.sin(lerp(0.44, 0.66, s.run)) * (1 + s.run * 0.6);
+    s.phase += (this.v * dt * Math.PI * 2) / reach;
+  }
+
+  // The same body as a silhouette: it shares these bones, so it is always in step.
+  shade(material) {
+    const m = new THREE.SkinnedMesh(this.mesh.geometry, material);
+    m.bind(this.mesh.skeleton, this.mesh.bindMatrix);
+    m.boundingSphere = this.mesh.boundingSphere;
+    return m;
+  }
+
+  _apply() {
+    for (const b of this.meta.bones) {
+      const o = this.bones[b.name], q = this.turn[b.name];
+      if (b.parent < 0) o.quaternion.copy(q);
+      else o.quaternion.copy(_q.copy(this.turn[this.meta.bones[b.parent].name]).invert()).multiply(q);
+    }
+    if (this.gone) this.bones[`arm.${this.gone}`].scale.setScalar(0.001);
+  }
+
+  // hang something on a bone, placed in the body's own space as modelled
+  attach(name, object, x = 0, y = 0, z = 0) {
+    const at = this.meta.bones.find((b) => b.name === name).at;
+    object.position.set(x - at[0], y - at[1], z - at[2]);
+    this.bones[name].add(object);
+    return object;
+  }
+}

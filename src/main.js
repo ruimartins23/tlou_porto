@@ -17,6 +17,8 @@ import { Tutorial } from './tutorial.js';
 import { Nav } from './engine/nav.js';
 import { light } from './engine/materials.js';
 import { stage } from './engine/stage.js';
+import { loadCast } from './bodies.js';
+import { loadHands } from './engine/hands.js';
 import { SIGHT } from './engine/physics.js';
 import { installTestHooks, installDiagnostics } from './testhooks.js';
 
@@ -102,7 +104,7 @@ const bakeStats = _q.has('nobake') ? null : world.bakeStatic({ cell: +(_q.get('c
 for (const o of scene.children) o.userData.city = true;
 engine.setSun(world.sun);
 engine.setSky(await loadSky(Math.atan2(world.toSun.z, world.toSun.x)), world.toSun);
-await texturesReady();
+await Promise.all([loadCast(), loadHands()]);
 // Everywhere a body can walk, grown out from the shelter door.
 const _navT = performance.now();
 world.nav = new Nav(world.physics, { bounds: { x1: -118, x2: 142, z1: -201, z2: 152 } }).build(-52, 0, 10);
@@ -693,7 +695,7 @@ function onPlayerDeath() {
 }
 
 // ---------------------------------------------------------------- loop
-const clock = new THREE.Clock();
+const clock = new THREE.Timer();
 // screenshot freeze: simulation stops on the next frame boundary, rendering does not.
 // Everything time-driven reads `simT`, so freezing it also stills the sky, the ash,
 // the grain and the title drift — the frame a capture gets is the frame it asked for.
@@ -752,6 +754,7 @@ function tick(dt) {
       player.update(dt, scene, enemies);
       weapons.update(dt, player.moving, player.running);
       story.update(t, dt, player.position);
+      follower.low = player.crouching;
       follower.update(dt, t, player.position, player.yaw, player.moving);
       audio.tick(dt);
       audio.setZone(zoneFor(player.position));
@@ -884,7 +887,7 @@ function frame() {
   // running a counted number of frames, and with a wall-clock delta those frames advance
   // the world by a slightly different amount every run — enough for enemy AI to land
   // somewhere else and for a pixel baseline to compare against noise rather than render.
-  const raw = Math.min(clock.getDelta(), 0.05);
+  const raw = Math.min(clock.update().getDelta(), 0.05);
   const dt = frozen ? 0 : (testMode ? 1 / 60 : raw);
   // A slow frame is simulated as several short steps, never as one long one.
   const steps = Math.max(1, Math.ceil(dt / 0.024));
@@ -925,6 +928,7 @@ function frame() {
 }
 // Warm the shader cache before the first frame — otherwise the first time each material
 // is seen the driver compiles it mid-frame and the game hitches as you enter new areas.
+await texturesReady();                              // the scans, the city's and everybody's
 light(scene);
 const staged = stage(scene);
 engine.shadows.reset();

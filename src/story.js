@@ -11,7 +11,8 @@
 //  7 Cais de Gaia → the caves
 //  8 Dr. Amélia — the choice, and the epilogue
 import * as THREE from 'three';
-import { makePerson, NPC } from './characters.js';
+import { NPC } from './characters.js';
+import { person } from './bodies.js';
 import { L as tx, tr } from './lang.js';
 
 export class Story {
@@ -40,15 +41,17 @@ export class Story {
     const L = world.locations;
 
     // --- Rui, dying on the mattress in the shelter
-    // lying along the mattress (group origin is at the feet; body extends -x when rolled +z)
-    this.rui = makePerson({ shirt: 0x4e4438, pants: 0x36322c, skin: 0xb59578 });
-    this.rui.position.set(-54.62, 0.68, 6.2);
-    this.rui.rotation.set(0, 0.1, Math.PI / 2 - 0.06);
+    // on their back along the mattress: feet at the origin, head towards -x, face to the roof
+    this.ruiBody = person('man6', { dirt: 0.55, blood: 0.55, rot: 0.25, seed: 4 });
+    Object.assign(this.ruiBody.s, { nod: 0.12, look: 0.35, t: 2 }); this.ruiBody.pose(0);
+    this.rui = this.ruiBody.group;
+    this.rui.position.set(-54.62, 0.74, 6.2);
+    this.rui.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0)));
     scene.add(this.rui);
 
     // --- Dr. Amélia + aide in the caves
-    this.amelia = new NPC(scene, { shirt: 0x8a8578, pants: 0x3a3a40, skin: 0xc9a184 }, 63, 0, 141, Math.PI);
-    this.aide = new NPC(scene, { shirt: 0x5a6349, pants: 0x33302e, skin: 0xa8886a }, 70, 0, 139, Math.PI + 0.5);
+    this.amelia = new NPC(scene, 'amelia', { dirt: 0.12 }, 63, 0, 141, Math.PI);
+    this.aide = new NPC(scene, 'man4', { dirt: 0.25, tint: '#b7b09f' }, 70, 0, 139, Math.PI + 0.5);
     this.npcs = [this.amelia, this.aide];
 
     // --- pickup props
@@ -635,9 +638,11 @@ export class Story {
   // A Corvo you left alive at the Sé, bleeding out — spare or finish. Sets the tone
   // of your run and colours the ending.
   makeWoundedCorvo() {
-    this.wounded = makePerson({ shirt: 0x33302c, pants: 0x26241f, skin: 0xb08a6a, hat: 0x1c1a18 });
+    this.woundedBody = person('man5', { dirt: 0.6, blood: 0.95, seed: 9, tint: '#6f6a62' });
+    Object.assign(this.woundedBody.s, { sit: 1, nod: 0.45, look: 0.2 }); this.woundedBody.pose(0);
+    this.wounded = this.woundedBody.group;
     this.wounded.position.set(79.6, 28, -70.6);
-    this.wounded.rotation.set(Math.PI / 2 - 0.1, 0.6, 0); // slumped against the wall
+    this.wounded.rotation.y = 0.6;                       // sat down against the wall and not got up
     this.wounded.visible = false;
     this.scene.add(this.wounded);
     return {
@@ -975,7 +980,7 @@ export class Story {
   afterWounded() {
     this.player.frozen = false;
     if (this.mercy === 'spare') {
-      this.wounded.rotation.z = 0.25;
+      this.woundedBody.s.nod = 0.05; this.woundedBody.pose(0);     // looks up at you
       this.ui.addJournal(tx('The wounded Corvo', 'O Corvo ferido'), tx('I left him alive. Beatriz watched me choose it — watched me choose it in front of her. Whatever it costs later, she saw her mother\'s daughter make that call.', 'Deixei-o vivo. A Beatriz viu-me escolher isso — viu-me escolher à frente dela. Custe o que custar mais tarde, viu a filha da mãe dela fazer essa escolha.'));
       this.ui.toast(tx('You lower the plank. At your side, Beatriz\'s fist slowly unclenches.', 'Baixas a tábua. Ao teu lado, o punho da Beatriz vai-se abrindo devagar.'));
     } else {

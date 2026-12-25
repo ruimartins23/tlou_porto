@@ -143,8 +143,8 @@ export function installTestHooks(ctx) {
       cast.forEach((e, i) => {
         e.group.position.set(p.x - 1.7 + i * 1.7, y, p.z + 4.6);
         e.group.rotation.set(0, Math.PI, 0);   // face the camera
-        e.group.scale.y = 1;
-        e.group.userData.gait?.(1.0 + i * 0.8, 0.5);
+        Object.assign(e.figure.s, { phase: 1.0 + i * 0.8, amp: 0.6, run: 0, look: 0, t: 3 + i });
+        e.figure.pose(0);
         e.setGhost(false);
       });
       await frames(2);
