@@ -5,7 +5,7 @@ import { chromium } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { THROATS } from '../src/barks.js';
-const URL = process.env.URL || 'http://127.0.0.1:5188', results = []; const check = (name, pass, detail = '') => results.push({ name, pass, detail });
+const URL = process.env.URL || (process.env.CINZA_URL || 'http://127.0.0.1:5188'), results = []; const check = (name, pass, detail = '') => results.push({ name, pass, detail });
 const root = new globalThis.URL('../', import.meta.url).pathname.replaceAll('%20', ' '), lines = JSON.parse(execFileSync('node', [`${root}tools/voices/lines.mjs`], { maxBuffer: 1e8 })), list = JSON.parse(readFileSync(`${root}public/voice/list.json`));
 const silent = lines.filter((l) => !list[l.id] || !existsSync(`${root}public/voice/${l.id}.mp3`)); check('every line in the script has been spoken', !silent.length, `${lines.length - silent.length}/${lines.length}${silent.length ? ' e.g. ' + silent.slice(0, 3).map((l) => `${l.lang} ${l.who}: ${l.text.slice(0, 40)}`).join(' | ') : ''}`);
 const odd = lines.filter((l) => list[l.id] && (list[l.id] / l.text.length > 260 || list[l.id] / l.text.length < 26)); check('nobody rushes or stalls', odd.length < 8, odd.slice(0, 5).map((l) => `${l.who} ${l.text.slice(0, 24)} ${list[l.id]}ms`).join(' | '));
@@ -43,7 +43,7 @@ if (!live) console.log('SKIP  this machine renders no audio: only the files were
 {
   const cold = await browser.newPage({ viewport: { width: 960, height: 540 } }); cold.on('pageerror', (e) => errors.push(String(e).slice(0, 160))); let let_go; const late = new Promise((r) => { let_go = r; });
   await cold.route('**/voice/list.json', async (r) => { await late; await r.continue(); }); await cold.addInitScript(() => { window.__cold = true; });
-  await cold.goto('http://127.0.0.1:5188', { waitUntil: 'domcontentloaded' }); await cold.waitForFunction(() => document.getElementById('loading').classList.contains('done') && !!window.__game, null, { timeout: 60000 });
+  await cold.goto((process.env.CINZA_URL || 'http://127.0.0.1:5188'), { waitUntil: 'domcontentloaded' }); await cold.waitForFunction(() => document.getElementById('loading').classList.contains('done') && !!window.__game, null, { timeout: 60000 });
   await cold.click('#btn-start'); setTimeout(let_go, 1500);
   const first = await cold.waitForFunction(() => window.__game.ui.audio.voices.now?.src && window.__game.ui.audio.voices.now.id, null, { timeout: 9000 }).then((h) => h.jsonValue()).catch(() => null);
   const on = first && await cold.waitForFunction((id) => { const n = window.__game.ui.audio.voices.now; return n?.src && n.id !== id; }, first, { timeout: 14000 }).then(() => true).catch(() => false);

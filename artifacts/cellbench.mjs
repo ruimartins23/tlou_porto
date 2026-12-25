@@ -2,7 +2,7 @@ import { chromium } from '@playwright/test';
 const b = await chromium.launch({ channel: 'chromium' });
 for (const cell of [56, 96, 160]) {
   const p = await b.newPage({ viewport: { width: 1600, height: 900 } });
-  await p.goto(`http://127.0.0.1:5188/?cell=${cell}`, { waitUntil: 'domcontentloaded' });
+  await p.goto(`${process.env.CINZA_URL || 'http://127.0.0.1:5188'}/?cell=${cell}`, { waitUntil: 'domcontentloaded' });
   await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 30000 });
   await p.evaluate(async () => window.__THREE_GAME_TEST_HOOKS__.setState('bolhao'));
   await p.evaluate(() => window.__THREE_GAME_TEST_HOOKS__.setPausedForScreenshot(false));

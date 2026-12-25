@@ -90,6 +90,7 @@ export const HER = {
 
 // recordings of throats, for the ones with no words left: how many there are of each
 export const THROATS = { moan: 7, snarl: 6, roar: 4, die: 4 };
+export const HITS = { plank: 6, shot: 4, hurt: 4 };
 export const VOICES = { corvo: 3, errante: 3 };
 
 // The name of the recording of a line: who, in which language, and exactly which words.

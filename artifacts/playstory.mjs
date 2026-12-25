@@ -1,15 +1,16 @@
 // Plays the story by following the game's own marker, with real keys, from one chapter to
 // another, and says what happened on the way.
 //   node --import ./artifacts/simclock.mjs artifacts/playstory.mjs [from] [to] [walk|fight]
+// It walks on while people talk to it, as anybody would; SKIPTALK=1 hurries them along instead.
 // walk: nothing can kill you, so it answers "can it be finished on foot, and how far is
 // it?"; fight: it aims, reloads, bandages, dies and comes back like anyone else.
 import { chromium } from '@playwright/test';
-const from = +(process.argv[2] ?? -1), to = +(process.argv[3] ?? 13), mode = process.argv[4] || 'walk', diff = process.env.DIFF || 'normal', cap = +(process.env.CAP || 1300);
+const from = +(process.argv[2] ?? -1), to = +(process.argv[3] ?? 13), mode = process.argv[4] || 'walk', diff = process.env.DIFF || 'normal', cap = +(process.env.CAP || 2400), chat = !process.env.SKIPTALK;
 const b = await chromium.launch({ channel: 'chromium' }), p = await b.newPage({ viewport: { width: 640, height: 400 } }), errs = []; p.on('pageerror', (e) => errs.push(String(e.stack || e).slice(0, 300)));
 await p.addInitScript(() => { window.WebSocket = class { constructor() { this.readyState = 0; } addEventListener() {} removeEventListener() {} send() {} close() {} }; });
 await p.addInitScript((d) => localStorage.setItem('cinza.settings', JSON.stringify({ difficulty: d })), diff);
-await p.goto('http://127.0.0.1:5188/'); await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 40000 });
-const out = await p.evaluate(async ([from, to, mode, cap]) => {
+await p.goto((process.env.CINZA_URL || 'http://127.0.0.1:5188') + '/'); await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 40000 });
+const out = await p.evaluate(async ([from, to, mode, cap, chat]) => {
   const g = window.__game, P = g.player, S = g.story, W = g.world, U = g.ui, log = []; const frame = () => new Promise((r) => requestAnimationFrame(r)), key = (code) => document.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true })), hold = (c, on) => { P.keys[c] = on; };
   window.__THREE_GAME_TEST_HOOKS__.seed(7); document.getElementById('btn-start').click(); await frame(); g.setTest?.(); if (from > 0) S.skipTo(from); await frame();
   const { voiceId } = await import('/src/barks.js'), { tr } = await import('/src/lang.js'), spoken = await (await fetch('/voice/list.json')).json(), mute = new Set(), show = U.renderDialogueLine; let said = 0;
@@ -19,7 +20,7 @@ const out = await p.evaluate(async ([from, to, mode, cap]) => {
     if (S.stage === 9 && S.falcao) { const f = S.falcao, k = `falcao active ${f.active} idle ${f.idle} ${f.state} hp ${Math.ceil(f.hp / 40) * 40} down ${!!f.downed} story ${S.s.falcao}/${S.s.page}`; if (k !== bs) { bs = k; say(`${k} | me ${at()} him ${f.group.position.x.toFixed(0)},${f.group.position.y.toFixed(1)},${f.group.position.z.toFixed(0)} frozen ${P.frozen}`); } }
     await frame(); T += 1 / 60; if (window.__stopErr) break;
     if (S.stage !== stage) { say(`chapter ${stage} → ${S.stage}: ${(T - t0).toFixed(0)} s, ${(walked - m0).toFixed(0)} m, at ${at()}${deaths ? `, deaths ${deaths}` : ''}`); stage = S.stage; t0 = T; m0 = walked; still = 0; }
-    if (U.dialogueActive) { hold('KeyW', false); if (T - lastE > 0.12) { lastE = T; if (U.choiceMode) { const n = U.dialogueChoices.length; say('choice: ' + U.dialogueChoices.map((c) => c.label.en.slice(0, 28)).join(' | ')); U.pickChoice(S.stage === 6 ? 0 : 0); } else key('Enter'); } L.copy(P.position); continue; }
+    if (U.dialogueActive && (U.holding || !chat || S.stage < 0)) { hold('KeyW', false); if (T - lastE > 0.12) { lastE = T; if (U.choiceMode) { const n = U.dialogueChoices.length; say('choice: ' + U.dialogueChoices.map((c) => c.label.en.slice(0, 28)).join(' | ')); U.pickChoice(S.stage === 6 ? 0 : 0); } else key('Enter'); } L.copy(P.position); continue; }
     if (P.health <= 0 || document.getElementById('death-screen').classList.contains('hidden') === false) { if (!document.getElementById('death-screen').classList.contains('hidden')) { deaths++; say(`died at ${at()}`); document.getElementById('btn-respawn').click(); } continue; }
     if (mode === 'walk') { P.health = 100; P.stamina = P.maxStamina; }
     const foes = g.enemies.filter((e) => e.active && !e.dead && !e.idle && (!e.cfg.march || e.state === 'chase') && e.group.position.distanceTo(P.position) < 26 && Math.abs(e.group.position.y - P.feet) < 3).sort((a, b) => a.group.position.distanceTo(P.position) - b.group.position.distanceTo(P.position));
@@ -49,5 +50,5 @@ const out = await p.evaluate(async ([from, to, mode, cap]) => {
   }
   if (mute.size) say(`NOT SPOKEN ${mute.size}: ${[...mute].slice(0, 6).join(' | ')}`);
   say(`${S.stage >= to ? 'DONE' : 'STOPPED'} chapter ${S.stage}, ${walked.toFixed(0)} m on foot, ${worst} snags, ${deaths} deaths, kills ${S.infectedKilled}+${S.corvosKilled}, health ${P.health | 0}, bandages ${P.bandages}, rounds ${g.weapons.ammoReserve.revolver}+${g.weapons.ammoReserve.shotgun}`); return { ok: S.stage >= to && !mute.size, log };
-}, [from, to, mode, cap]).catch((e) => ({ ok: false, log: [String(e).slice(0, 500)] }));
+}, [from, to, mode, cap, chat]).catch((e) => ({ ok: false, log: [String(e).slice(0, 500)] }));
 console.log(out.log.join('\n')); if (errs.length) console.log('ERR', [...new Set(errs)].slice(0, 3).join('\n')); await b.close(); process.exit(out.ok && !errs.length ? 0 : 1);

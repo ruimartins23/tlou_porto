@@ -7,7 +7,7 @@ import { chromium } from '@playwright/test'; import fs from 'node:fs';
 const S = process.argv[2], dpr = +(process.env.DPR || 2), T = []; setTimeout(() => { console.log('FAIL  time is up'); process.exit(1); }, 115000).unref();
 const b = await chromium.launch({ channel: 'chromium' }), p = await b.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: dpr }), errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 300)));
 await p.addInitScript(() => { window.__cold = true; window.WebSocket = class { constructor() { this.readyState = 0; } addEventListener() {} removeEventListener() {} send() {} close() {} }; });
-await p.goto('http://127.0.0.1:5188/' + (process.env.Q || ''), { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 80000 });
+await p.goto((process.env.CINZA_URL || 'http://127.0.0.1:5188') + '/' + (process.env.Q || ''), { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 80000 });
 await p.evaluate(async (js) => {
   await window.__THREE_GAME_TEST_HOOKS__.setState('active-play'); window.__THREE_GAME_TEST_HOOKS__.setPausedForScreenshot(false); const g = window.__game; g.enemies.forEach((e) => e.setActive(false)); g.follower.setActive(false); g.ui.endDialogue(); g.story.update = () => {}; g.engine.handCamera.layers.disableAll(); g.engine.u.grain.value = 0; g.player.update = () => {}; if (js) new Function('g', js)(g);
 }, process.env.JS || '');

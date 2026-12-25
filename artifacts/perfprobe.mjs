@@ -9,7 +9,7 @@ const p = await ctx.newPage();
 const storm = process.argv.includes('storm'); // the same places in the rain
 const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
 await p.addInitScript((q) => localStorage.setItem('cinza.settings', JSON.stringify({ quality: q })), q);
-await p.goto('http://127.0.0.1:5188', { waitUntil: 'domcontentloaded' });
+await p.goto((process.env.CINZA_URL || 'http://127.0.0.1:5188'), { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 20000 });
 await p.evaluate(async () => { await window.__THREE_GAME_TEST_HOOKS__.setState('active-play'); });
 const VIEWS = { quay: [-24, 0, 18, 1.6], praca: [8, 0, 8, 0.3], largo: [5, 12, -66, 0], flores: [27, 14, -94, 0], plaza: [20, 22, -118, 0.4], bolhao: [11, 22, -168, 0], se: [62, 28, -54, 4.7], bridge: [114, 6, 24, 3.14] };

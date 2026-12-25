@@ -6,7 +6,7 @@
 import { chromium } from '@playwright/test';
 const b = await chromium.launch({ channel: 'chromium' }), p = await b.newPage();
 await p.addInitScript(() => { window.__cold = true; });    // no need to rehearse the picture
-await p.goto('http://127.0.0.1:5188', { waitUntil: 'domcontentloaded' });
+await p.goto((process.env.CINZA_URL || 'http://127.0.0.1:5188'), { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 20000 });
 const r = await p.evaluate(() => {
   const g = window.__game, T = g.THREE, planes = new Map(), A = new T.Vector3(), B = new T.Vector3(), C = new T.Vector3(), N = new T.Vector3(), GAP = 0.003; let tris = 0;

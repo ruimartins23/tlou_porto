@@ -3,7 +3,7 @@
 import { chromium } from '@playwright/test';
 const args = process.argv.slice(2);
 const get = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
-const url = get('url', 'http://127.0.0.1:5188/');
+const url = get('url', (process.env.CINZA_URL || 'http://127.0.0.1:5188') + '/');
 const wait = +get('wait', '6500');
 const click = get('click', null);
 const sizes = get('sizes', '1440x900,1024x700').split(',');

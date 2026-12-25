@@ -3,7 +3,7 @@
 import { chromium } from '@playwright/test';
 const b = await chromium.launch({ channel: 'chromium' });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
-await p.goto('http://127.0.0.1:5188', { waitUntil: 'domcontentloaded' });
+await p.goto((process.env.CINZA_URL || 'http://127.0.0.1:5188'), { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => !!window.__game, null, { timeout: 40000 });
 const r = await p.evaluate(() => {
   const g = window.__game, w = g.world;

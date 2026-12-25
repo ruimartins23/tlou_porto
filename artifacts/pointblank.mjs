@@ -4,7 +4,7 @@
 import { chromium } from '@playwright/test';
 const b = await chromium.launch({ channel: 'chromium' });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
-await p.goto('http://127.0.0.1:5188', { waitUntil: 'domcontentloaded' });
+await p.goto((process.env.CINZA_URL || 'http://127.0.0.1:5188'), { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 40000 });
 await p.evaluate(async () => window.__THREE_GAME_TEST_HOOKS__.setState('active-play'));
 await p.evaluate(() => window.__THREE_GAME_TEST_HOOKS__.setPausedForScreenshot(true));

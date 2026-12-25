@@ -35,6 +35,7 @@ There is more off the road than on it: an old woman in the market, a boat, a wal
 - **21 hidden notes** — the city's last writings, telling the story of how Porto fell, for you to find.
 - **A paper map** (`M`) — the real street plan, where you have walked, the way on, and what Inês has pencilled over it.
 - **Voices** — every line is spoken, in both languages. The Corvos talk among themselves; the infected still mutter the last thing they were saying; Beatriz warns you about what is behind you. Everything shouted is captioned.
+- **Nobody stops the game to talk** — conversations go on while you walk, search and swing. They break off when a fight starts and pick up after it. Only a question that needs your answer holds the world still.
 - **Weather** — a storm comes in over the course of the evening. Rain hides your footsteps.
 - **Readable combat** — a directional arc shows which way a hit came from, the crosshair tells you when a melee swing will connect, and shots land exactly where you aim.
 - **Light** — sun that bounces off the house across the street, eyes that adjust when you go indoors, haze with shafts in it, puddles and a river that mirror the real city.
@@ -107,6 +108,7 @@ The city is built by [`src/city/`](src/city/), square by square, in workers. The
 | `node tools/people.mjs <makehuman> [who…]` | the people |
 | `node tools/props.mjs <folder of glTF props>` | the props |
 | `tools/voices/` | the voices: `lines.mjs` lists every line in the script, `make.py` speaks the new ones and listens back to check them. A line that is rewritten has to be recorded again, or it is read in silence |
+| `tools/voices/hits.py <punches> <wood> public/voice/hit` | the blows, cut and layered from recordings |
 | `python tools/music/make.py` | the music |
 
 ### Checking it
@@ -115,7 +117,8 @@ With the dev server on port 5188 (`npx vite --port 5188`):
 
 | | |
 |---|---|
-| `npm run checks` | twenty-five checks at once, in a little over two minutes. One of them plays the whole story on foot, and one compares the picture while you move with the same view at rest |
+| `npm run checks` | twenty-seven checks at once, in a little over two minutes. One of them plays the whole story on foot, and one compares the picture while you move with the same view at rest |
+| `npm run groundtest` | stairs, slopes, streets and pavements, read from the map files in a second. Run it after rebuilding the map |
 | `npm run test:visual` | seven pictures compared with the last accepted ones |
 | `npm run frames -- id,x,0,z,yaw,pitch` | what a real frame costs, standing there |
 | `node artifacts/firstvisit.mjs` | how long the loading screen lasts on a machine that has never seen the game |
@@ -124,7 +127,7 @@ With the dev server on port 5188 (`npx vite --port 5188`):
 
 Scanned materials, sky and props from [Poly Haven](https://polyhaven.com/), human bodies from [MakeHuman](http://www.makehumancommunity.org/). Both are released under CC0.
 
-The voices were synthesised with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and its [European Portuguese fine-tune by logus2k](https://huggingface.co/logus2k/kokoro_tts_eu_pt), both under the Apache License 2.0. The infected are made from CC0 recordings by [artisticdude](https://opengameart.org/content/zombies-sound-pack) and [Darsycho](https://opengameart.org/content/zombie-moans).
+The voices were synthesised with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and its [European Portuguese fine-tune by logus2k](https://huggingface.co/logus2k/kokoro_tts_eu_pt), both under the Apache License 2.0. The infected are made from CC0 recordings by [artisticdude](https://opengameart.org/content/zombies-sound-pack) and [Darsycho](https://opengameart.org/content/zombie-moans). The blows are cut from [37 hits/punches](https://opengameart.org/content/37-hitspunches) and [35 wooden cracks/hits/destructions](https://opengameart.org/content/35-wooden-crackshitsdestructions) by Independent.nu, also CC0.
 
 The streets, buildings, stairs, walls and trees of Porto and Gaia are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the Open Database License. The hills come from the Copernicus DEM: © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
 

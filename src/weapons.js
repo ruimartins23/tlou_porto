@@ -169,7 +169,7 @@ export class WeaponSystem {
   switchTo(key) {
     if (!this.owned[key] || this.active === key) return;
     if (this.reloadT > 0) return;
-    this.active = key;
+    this.active = key; this.blow = null;
     for (const k in this.models) this.models[k].visible = (k === key);
     const rest = this.models[key].userData.rest;
     this.models[key].position.copy(rest.pos);
@@ -231,15 +231,23 @@ export class WeaponSystem {
 
   melee(w) {
     this.cooldown = w.cooldown;
-    this.swingT = 0; this.stick = 0;
+    this.swingT = 0; this.blow = w;
     this.audio?.play('swing');
+    // melee is quiet — only a soft noise
+    if (this.onNoise) this.onNoise(this.player.position.clone(), w.noise);
+    return true;
+  }
+
+  // The plank arrives a tenth of a second after the arm sets off, and everything about the
+  // blow — the sound, the blood, the jolt — belongs to that moment and not to the click.
+  land(w) {
     const fwd = this.forwardVec();
     let hit = false, killed = false;
     for (const e of this.enemies) {
       if (!e.active || e.dead) continue;
       const to = e.group.position.clone(); to.y += 1.1; to.sub(this.player.position);
       const d = to.length();
-      if (d < w.range) {
+      if (d < w.range + 0.2) {                 // they had a tenth of a second to step back in
         const flat = new THREE.Vector3(to.x, 0, to.z).normalize();
         // generous arc so hits land where they look like they should
         if (to.normalize().dot(fwd) > 0.3 || d < 1.2) {
@@ -253,13 +261,13 @@ export class WeaponSystem {
     if (hit) {
       this.onHit?.(false, killed);               // crosshair hitmarker
       this.player.shake(killed ? 0.17 : 0.1);    // felt impact
-      this.stick = 0.05;                          // hit-stick: plank "connects" and holds a beat
-      this.audio?.play('meleeConnect');
+      this.swingHold = 0.05;                      // hit-stick: plank "connects" and holds a beat
     }
-    // melee is quiet — only a soft noise
-    if (this.onNoise) this.onNoise(this.player.position.clone(), w.noise);
     return hit;
   }
+
+  // using it, or about to: not the moment to let it hang
+  get busy() { return this.aiming || this.reloadT > 0 || this.cooldown > 0 || (this.restT ?? 9) < 2.5; }
 
   // any live enemy inside the plank's reach & arc right now? (drives the crosshair cue)
   meleeReady() {
@@ -392,9 +400,9 @@ export class WeaponSystem {
   }
 
   update(dt, moving, running) {
-    this.cooldown = Math.max(0, this.cooldown - dt);
+    this.cooldown = Math.max(0, this.cooldown - dt); this.restT = this.cooldown > 0 || this.aiming ? 0 : (this.restT ?? 9) + dt;
     if (this.swingHold > 0) this.swingHold -= dt;              // hit-stick: hold the plank on contact
-    else { const was = this.swingT; this.swingT = Math.min(1, was + dt * 3.4); if (this.stick && was < 0.3 && this.swingT >= 0.3) { this.swingHold = this.stick; this.stick = 0; } }
+    else { const was = this.swingT; this.swingT = Math.min(1, was + dt * 3.4); if (this.blow && was < 0.3 && this.swingT >= 0.3) { const w = this.blow; this.blow = null; this.land(w); } }
     this.recoilT = Math.max(0, this.recoilT - dt * 6);
     this.equipT = Math.min(1, (this.equipT ?? 1) + dt * 3.6);  // draw/raise animation
 

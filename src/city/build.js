@@ -24,7 +24,18 @@ function setup({ map, heights }) {
   map.buildings.forEach((raw, i) => { const b = building(raw, i, land); put(b.cx, b.cz, 'b', b); });
   for (const w of map.walls) for (const r of wallRuns(w, land)) put(r.x1, r.z1, 'w', r);
   for (let i = 0; i < map.trees.length; i += 2) { const x = map.trees[i] / 20, z = map.trees[i + 1] / 20; put(x, z, 't', [x, z]); }
-  for (const s of map.streets) if (s[1] === 'steps' && !s[4] && s[6]) for (let k = 0; k + 3 < s[0].length; k += 2) put(s[0][k] / 20, s[0][k + 1] / 20, 's', [s[0][k] / 20, s[0][k + 1] / 20, s[0][k + 2] / 20, s[0][k + 3] / 20, s[2] / 10]);
+  const roads = []; for (const s of map.streets) if (!s[4] && ROAD.test(s[1])) for (let k = 0; k + 3 < s[0].length; k += 2) roads.push([s[0][k] / 20, s[0][k + 1] / 20, s[0][k + 2] / 20, s[0][k + 3] / 20, s[2] / 20]);
+  for (const s of map.streets) if (s[1] === 'steps' && !s[4] && s[6]) for (let k = 0; k + 3 < s[0].length; k += 2) { const f = offRoad(roads, s[0][k] / 20, s[0][k + 1] / 20, s[0][k + 2] / 20, s[0][k + 3] / 20); if (f) put(s[0][k] / 20, s[0][k + 1] / 20, 's', [...f, s[2] / 10]); }
+}
+
+// On the map a stairway runs on to the middle of the street it comes out in. The stairs
+// themselves stop at the kerb: this is the part of a flight that is not in the road.
+const ROAD = /^(primary|secondary|tertiary|residential|living_street|unclassified|service)/;
+function offRoad(roads, x1, z1, x2, z2) {
+  const near = roads.filter(([a, b, c, d, w]) => Math.min(a, c) - w < Math.max(x1, x2) && Math.max(a, c) + w > Math.min(x1, x2) && Math.min(b, d) - w < Math.max(z1, z2) && Math.max(b, d) + w > Math.min(z1, z2)); if (!near.length) return [x1, z1, x2, z2];
+  const inside = (x, z) => near.some(([a, b, c, d, w]) => { const u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v || 1))); return Math.hypot(a + u * t - x, b + v * t - z) < w; });
+  const n = Math.max(2, Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 0.25)), at = (i) => [x1 + (x2 - x1) * i / n, z1 + (z2 - z1) * i / n]; let i = 0, j = n; while (i < j && inside(...at(i))) i++; while (j > i && inside(...at(j))) j--;
+  return j > i ? [...at(i), ...at(j)] : null;
 }
 
 function draw(q, tx, tz, near) {
@@ -184,7 +195,7 @@ function wall(q, w, near) {
 
 function steps(q, [x1, z1, x2, z2, w]) {
   let a = land.at(x1, z1), b = land.at(x2, z2); if (a > b) { [x1, x2, z1, z2, a, b] = [x2, x1, z2, z1, b, a]; }
-  const L = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.round((b - a) / 0.165)); if (L < 0.4 || b - a < 0.15) return;
+  const L = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.round((b - a) / 0.165)); if (L < 0.4 || b - a < 0.15 || L / n > 0.8) return;     // a tread longer than a stride is not a stair, it is a slope: leave it paved
   const ux = (x2 - x1) / L, uz = (z2 - z1) / L, hw = w / 2;
   for (let i = 0; i < n; i++) {
     const t0 = (i / n) * L, t1 = ((i + 1) / n) * L, P = (t, s) => [x1 + ux * t - uz * s * hw, z1 + uz * t + ux * s * hw];

@@ -3,7 +3,7 @@ import { chromium } from '@playwright/test';
 const b = await chromium.launch({ channel: 'chromium' }), p = await b.newPage({ viewport: { width: 1280, height: 720 } }), errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 240)));
 await p.addInitScript(() => { window.WebSocket = class { constructor() { this.readyState = 0; } addEventListener() {} removeEventListener() {} send() {} close() {} }; window.__cold = true; });
 if (process.env.SHOT) await p.addInitScript(() => { window.__want = true; });
-await p.goto('http://127.0.0.1:5188/'); await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 60000 });
+await p.goto((process.env.CINZA_URL || 'http://127.0.0.1:5188') + '/'); await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 60000 });
 if (process.env.SHOT) p.waitForFunction(() => window.__shot, null, { timeout: 60000 }).then(async () => { await p.screenshot({ path: process.env.SHOT, type: 'jpeg', quality: 90 }); await p.evaluate(() => { window.__shot = false; }); }).catch(() => {});
 const r = await p.evaluate(async () => {
   const out = [], ok = (n, v) => out.push([n, !!v]); const g = window.__game, s = g.story, ui = g.ui, P = g.player, W = g.world, wait = (f, ms = 9000) => new Promise((done) => { const t = performance.now(), k = () => (f() ? done(true) : performance.now() - t > ms ? done(false) : requestAnimationFrame(k)); k(); });

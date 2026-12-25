@@ -252,7 +252,7 @@ gamepad = ui.pad = new Pad({ player, weapons, ui, enemies, world, look: () => Se
   fire: () => { weapons.fire(); ui.setWeapon(weapons); }, pause: () => { if (!started || ended || dead) return; if (paused) setPaused(false); else { document.exitPointerLock?.(); setPaused(true); } } });
 let craftOpen = false;
 
-player.uiBlocked = () => ui.dialogueActive || paused || journalOpen || craftOpen || settingsOpen || dead || !!paper?.open;
+player.uiBlocked = () => ui.holding || paused || journalOpen || craftOpen || settingsOpen || dead || !!paper?.open;
 player.onBrickLand = (pos) => { for (const e of enemies) e.hearNoise(pos, 17, true); };
 // a molotov shattering is loud and bright — it draws the whole block
 player.onMolotovLand = (pos) => { for (const e of enemies) e.hearNoise(pos, 28, true); };
@@ -489,11 +489,11 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyM' || e.code === 'Tab') {
     e.preventDefault();
-    if (!ui.dialogueActive && !craftOpen && !journalOpen && story.stage >= 0) { paper ||= new PaperMap({ world, story, player, audio, trail }); paper.toggle(true); syncOverlay(); }
+    if (!ui.holding && !craftOpen && !journalOpen && story.stage >= 0) { paper ||= new PaperMap({ world, story, player, audio, trail }); paper.toggle(true); syncOverlay(); }
     return;
   }
   if (e.code === 'KeyE' || e.code === 'Enter') {
-    if (ui.dialogueActive) {
+    if (ui.holding || (ui.dialogueActive && e.code === 'Enter')) {
       if (!ui.choiceMode) ui.advanceDialogue();
       e.preventDefault();
       return;
@@ -503,22 +503,22 @@ document.addEventListener('keydown', (e) => {
     const sv = findShivTarget();
     if (sv) { doShivKill(sv); return; }
     const it = story.currentInteractable(player.position, player.forward());
-    if (it) { it.action(); return; }
+    if (it) { story.use(it); return; }
     const body = findLootTarget();
-    if (body) doLoot(body);
+    if (body) doLoot(body); else if (ui.dialogueActive) ui.advanceDialogue();   // nothing here to touch: on with the conversation
   } else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') {
     const n = Number(e.code.slice(-1));
     if (ui.dialogueActive && ui.choiceMode) { ui.pickChoice(n - 1); return; }
     if (craftOpen) { tryCraft(n - 1); return; }        // in the craft menu, 1/2/3 build
-    if (!ui.dialogueActive) weapons.switchTo(['plank', 'revolver', 'shotgun'][n - 1]);
+    if (!ui.holding) weapons.switchTo(['plank', 'revolver', 'shotgun'][n - 1]);
   } else if (e.code === 'KeyR') {
-    if (!ui.dialogueActive && weapons.reload()) ui.setWeapon(weapons);
+    if (!ui.holding && weapons.reload()) ui.setWeapon(weapons);
   } else if (e.code === 'KeyX') {
     // crafting menu — only with full control (not mid-dialogue/pause)
     if (craftOpen) { craftOpen = ui.toggleCraft(player, false); }
     else if (player.canControl) { craftOpen = ui.toggleCraft(player, true); }
   } else if (e.code === 'KeyJ') {
-    if (!ui.dialogueActive) journalOpen = ui.toggleJournal();
+    if (!ui.holding) journalOpen = ui.toggleJournal();
   } else if (e.code === 'KeyQ') {
     if (player.throwBrick(scene)) {
       ui.setSupplies(player.bandages, player.bricks, player.molotovs);
@@ -548,7 +548,7 @@ document.addEventListener('keydown', (e) => {
 
 document.addEventListener('mousedown', (e) => {
   if (!started || ended || paused || dead) return;
-  if (ui.dialogueActive) {
+  if (ui.holding) {
     if (!ui.choiceMode) ui.advanceDialogue();
     return;
   }
@@ -576,7 +576,7 @@ weapons.onHit = (headshot, killed) => {
 };
 
 document.addEventListener('wheel', (e) => {
-  if (!started || ended || paused || dead || ui.dialogueActive || !player.canControl) return;
+  if (!started || ended || paused || dead || ui.holding || !player.canControl) return;
   if (!document.pointerLockElement) return;
   weapons.cycle(e.deltaY > 0 ? 1 : -1);
 }, { passive: true });
@@ -791,11 +791,11 @@ function tick(dt) {
       const pulse = 0.5 + 0.5 * Math.sin(t * 5);
 
       player.regard = story.regard(); player.update(dt, scene, enemies);
-      weapons.atEase = ui.dialogueActive; weapons.update(dt, player.moving, player.running);
+      weapons.atEase = ui.holding || (ui.dialogueActive && !ui.hushed && !weapons.busy && !player.running); weapons.update(dt, player.moving, player.running);
       story.update(t, dt, player.position);
       follower.low = player.crouching;
       follower.update(dt, t, player.position, player.yaw, player.moving);
-      story.mouths(dt); ui.tickDialogue();
+      story.mouths(dt); ui.tickDialogue(dt);
       audio.tick(dt);
       audio.setZone(zoneFor(player.position), weather.outdoors);
       ui.setWeapon(weapons); // keep reload/ammo readout live
@@ -814,10 +814,9 @@ function tick(dt) {
       let maxSuspicion = 0;
       let hunter = null, hunterD = Infinity;
       let deadInfected = 0, deadCorvos = 0;
-      // A line of dialogue takes the controls away, so nothing may close on the player
-      // while it plays: a runner mid-chase when a trigger fired was a death you could
-      // only watch. The infected hold their pose for the sentence and resume after.
-      const holdEnemies = ui.dialogueActive || player.frozen;
+      // Whatever takes the controls away stops everybody else too: a runner mid-chase when
+      // a scene began was a death you could only watch. Talk in passing takes nothing away.
+      const holdEnemies = ui.holding || player.frozen;
       for (const e of enemies) {
         const d = e.group.position.distanceTo(player.position);
         if (holdEnemies && !e.dead) { e.setGhost(false); continue; }

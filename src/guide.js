@@ -8,7 +8,8 @@ import { SIGHT } from './engine/physics.js';
 export class Guide {
   constructor(world) {
     this.world = world; this.ways = new Ways(world.land.map, { extra: WAYS_EXTRA }); this.at = new THREE.Vector3(); this.want = null; this.t = 0; this.left = 0; this.goal = null; this.has = false;
-    this.names = new Map(); const B = 16; for (const [pts, , w10, name, up] of world.land.map.streets) { if (!name) continue; for (let i = 0; i + 3 < pts.length; i += 2) { const ax = pts[i] / 20, az = pts[i + 1] / 20, bx = pts[i + 2] / 20, bz = pts[i + 3] / 20, L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 8) || 1, seen = new Set(); for (let k = 0; k <= n; k++) { const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n, g = `${Math.floor(x / B)}|${Math.floor(z / B)}`; if (seen.has(g)) continue; seen.add(g); if (!this.names.has(g)) this.names.set(g, []); this.names.get(g).push([ax, az, bx, bz, w10 / 20, name, up]); } } } this.B = B;
+    this.names = new Map(); const B = 16; for (const [pts, , w10, called, up] of world.land.map.streets) { if (!called || (up && /inferior/.test(called))) continue; const name = called.replace('Luiz I', 'Luís I');      // the low deck is in the river
+      for (let i = 0; i + 3 < pts.length; i += 2) { const ax = pts[i] / 20, az = pts[i + 1] / 20, bx = pts[i + 2] / 20, bz = pts[i + 3] / 20, L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 8) || 1, seen = new Set(); for (let k = 0; k <= n; k++) { const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n, g = `${Math.floor(x / B)}|${Math.floor(z / B)}`; if (seen.has(g)) continue; seen.add(g); if (!this.names.has(g)) this.names.set(g, []); this.names.get(g).push([ax, az, bx, bz, w10 / 20, name, up]); } } } this.B = B;
     this.street = null; this.cand = null; this.candT = 0;
   }
 

@@ -2,10 +2,11 @@
 // to a file, named after the words in them: a line that has been rewritten since is simply
 // not found, and is read in silence. This fetches them, plays them where they come from,
 // and says how open the mouth should be.
-import { CORVO, ERRANTE, HER, THROATS, VOICES, voiceId } from './barks.js';
+import { CORVO, ERRANTE, HER, HITS, THROATS, VOICES, voiceId } from './barks.js';
 import { Lang, tr } from './lang.js';
 
 const BASE = `${import.meta.env?.BASE_URL ?? '/'}voice/`, KEEP = 170;
+const KEPT = (id) => id.startsWith('throat/') || id.startsWith('hit/');      // always at hand
 const plain = (w) => (typeof w === 'string' ? w : w.en);
 
 export class Voices {
@@ -17,17 +18,18 @@ export class Voices {
   async init() {
     const ctx = this.audio.ctx; this.mouth = ctx.createAnalyser(); this.mouth.fftSize = 512; this.wave = new Float32Array(512); this.mouth.connect(this.audio.speech);
     await this.ready;
+    for (const [k, n] of Object.entries(HITS)) for (let i = 0; i < n; i++) await this.load(`hit/${k}${i}`);
     for (const [k, n] of Object.entries(THROATS)) for (let i = 0; i < n; i++) await this.load(`throat/${k}${i}`);
     await this.learn();
   }
   // what may be shouted at any moment has to be in memory before it is needed
   async learn() { const l = Lang.cur; for (const pool of Object.values(HER)) for (const t of pool) await this.load(voiceId(l, 'Beatriz', t[l])); for (let v = 0; v < VOICES.corvo; v++) for (const pool of Object.values(CORVO)) for (const t of pool) { if (Lang.cur !== l) return this.learn(); await this.load(voiceId(l, `corvo${v}`, t[l])); } }
 
-  has(id) { return id.startsWith('throat/') || !!this.list?.[id]; }
+  has(id) { return KEPT(id) || !!this.list?.[id]; }
   load(id) {
     if (!this.has(id)) return Promise.resolve(null); let k = this.kept.get(id); if (k) { this.kept.delete(id); this.kept.set(id, k); return k.wait; }
     k = { buffer: null }; k.wait = fetch(`${BASE}${id}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then((b) => this.reader.decodeAudioData(b)).then((b) => (k.buffer = b)).catch(() => null); this.kept.set(id, k);
-    if (this.kept.size > KEEP) for (const [old] of this.kept) { if (this.kept.size <= KEEP) break; if (!old.startsWith('throat/')) this.kept.delete(old); } return k.wait;
+    if (this.kept.size > KEEP) for (const [old] of this.kept) { if (this.kept.size <= KEEP) break; if (!KEPT(old)) this.kept.delete(old); } return k.wait;
   }
 
   // ---- a line of dialogue, and the ones after it fetched while it is being said
@@ -63,6 +65,9 @@ export class Voices {
   }
   pick(key, n) { let i = Math.floor(Math.random() * n); if (n > 1 && i === this.last[key]) i = (i + 1) % n; this.last[key] = i; return i; }
   throat(kind, pos, gain = 0.6) { return !!this.from(`throat/${kind}${this.pick(kind, THROATS[kind])}`, pos, { gain, rate: 0.88 + Math.random() * 0.2 }); }
+
+  // something hard meets somebody; no two the same twice running
+  blow(kind, pos, gain = 1) { return !!this.from(`hit/${kind}${this.pick(kind, HITS[kind])}`, pos, { gain, rate: 0.94 + Math.random() * 0.12 }); }
 
   // An enemy opens its mouth. Two at a time at most, and nobody talks over themselves.
   bark(e, kind, { gain = 1, chance = 1 } = {}) {

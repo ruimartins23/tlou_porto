@@ -97,6 +97,7 @@ export class Player {
     document.addEventListener('mousemove', (e) => {
       if (!this.canControl) return;
       const sens = 0.0023 * (this.sensitivity ? this.sensitivity() : 1);
+      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) this.handsOn = true;     // looking for herself: nobody turns her head for her
       this.yaw -= e.movementX * sens;
       this.pitch -= e.movementY * sens;
       this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch));
@@ -432,7 +433,8 @@ export class Player {
 
   // Turning to somebody the way a person does: off the mark gently, never fast, and settling.
   attend(at, dt) {
-    if (!at || this.canControl || this.reducedMotion) { this.turnYaw = this.turnPitch = 0; return; }
+    if (this.moving) this.handsOn = true;
+    if (!at || (this.canControl && this.handsOn) || this.reducedMotion) { this.turnYaw = this.turnPitch = 0; return; }
     const c = this.camera.position, dx = at.x - c.x, dz = at.z - c.z, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), k = Math.min(1, dt * 5), go = (e, v) => Math.max(-v, Math.min(v, e * 2.6));
     this.turnYaw += (go(wrap(Math.atan2(-dx, -dz) - this.yaw), 1.9) - this.turnYaw) * k; this.turnPitch += (go(Math.atan2(at.y - c.y, Math.hypot(dx, dz)) - this.pitch, 0.9) - this.turnPitch) * k;
     this.yaw += this.turnYaw * dt; this.pitch = Math.max(-1.1, Math.min(0.9, this.pitch + this.turnPitch * dt));

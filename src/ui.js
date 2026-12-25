@@ -270,20 +270,28 @@ export class UI {
   }
 
   // ---- dialogue -------------------------------------------------------------
-  startDialogue(lines, { choices = null, onEnd = null } = {}) {
+  // People talk while the world goes on: you walk, search and fight, and they keep talking.
+  // Only a scene that is waiting for an answer from you (`hold`) stops everything else.
+  get holding() { return this.dialogueActive && (this.held || this.choiceMode); }
+  _pose() { const on = this.dialogueActive && !this.hushed, c = document.body.classList; c.toggle('talking', this.holding); c.toggle('chatting', on && !this.holding); $('dialogue').style.display = on ? 'block' : 'none'; }
+  // Somebody is trying to kill you: the sentence is dropped, and taken up again afterwards.
+  hush(on) {
+    if (on === !!this.hushed || !this.dialogueActive || this.holding) return; this.hushed = on; this._pose();
+    if (on) this.audio?.voices?.stop(); else this.renderDialogueLine();
+  }
+  startDialogue(lines, { choices = null, onEnd = null, hold = false } = {}) {
     this.dialogueQueue = lines;
     this.dialogueIndex = 0;
     this.dialogueChoices = choices;
     this.onDialogueEnd = onEnd;
     this.dialogueActive = true; $('caption').classList.remove('on'); this.audio?.voices?.shush();   // whatever was being shouted, this matters more
-    document.body.classList.add('talking');
-    this.choiceMode = false;
-    $('dialogue').style.display = 'block';
+    this.choiceMode = false; this.held = hold; this.hushed = false; this._pose();
     this.renderDialogueLine();
   }
 
   renderDialogueLine() {
     const line = this.dialogueQueue[this.dialogueIndex];
+    this.lineT = 0;
     $('dialogue-speaker').textContent = tr(line.speaker);
     $('dialogue-text').textContent = tr(line.text);
     $('dialogue-choices').style.display = 'none';
@@ -291,7 +299,12 @@ export class UI {
     if (!this.audio?.voices?.say(line, this.dialogueQueue.slice(this.dialogueIndex + 1, this.dialogueIndex + 3))) this.audio?.play('dialogue');
   }
   // Once a line has been heard to the end, and a breath after it, the next one follows.
-  tickDialogue() { if (this.dialogueActive && !this.choiceMode && Settings.autoplay && (this.audio?.voices?.quiet || 0) > 0.6) this.advanceDialogue(); }
+  // A browser that has gone deaf never hears the end of anything, and the story hangs on the end
+  // of some of these, so in passing no line lasts longer than it would take to read aloud slowly.
+  tickDialogue(dt = 0) {
+    if (!this.dialogueActive || this.hushed || this.choiceMode || (this.held && !Settings.autoplay)) return;
+    this.lineT += dt; if ((this.audio?.voices?.quiet || 0) > 0.6 || (!this.held && this.lineT > 3 + $('dialogue-text').textContent.length / 8)) this.advanceDialogue();
+  }
 
   // Something said in passing, with nobody stopping to listen.
   caption(who, line, ms = 2500) {
@@ -299,7 +312,7 @@ export class UI {
   }
 
   advanceDialogue() {
-    if (!this.dialogueActive || this.choiceMode) return;
+    if (!this.dialogueActive || this.choiceMode || this.hushed) return;
     if (this.dialogueIndex < this.dialogueQueue.length - 1) {
       this.dialogueIndex++;
       this.renderDialogueLine();
@@ -311,7 +324,7 @@ export class UI {
   }
 
   showChoices() {
-    this.choiceMode = true; this.audio?.voices?.stop();
+    this.choiceMode = true; this.audio?.voices?.stop(); this._pose();
     const wrap = $('dialogue-choices');
     wrap.innerHTML = '';
     $('dialogue-next').style.display = 'none';
@@ -335,9 +348,7 @@ export class UI {
   }
 
   endDialogue() {
-    this.dialogueActive = false; this.audio?.voices?.stop();
-    document.body.classList.remove('talking');
-    $('dialogue').style.display = 'none';
+    this.dialogueActive = this.held = this.hushed = false; this.audio?.voices?.stop(); this._pose();
     if (this.onDialogueEnd) {
       const cb = this.onDialogueEnd;
       this.onDialogueEnd = null;

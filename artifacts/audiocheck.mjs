@@ -5,7 +5,7 @@
 import { chromium } from '@playwright/test';
 
 const URL = process.argv.includes('--url')
-  ? process.argv[process.argv.indexOf('--url') + 1] : 'http://127.0.0.1:5188';
+  ? process.argv[process.argv.indexOf('--url') + 1] : (process.env.CINZA_URL || 'http://127.0.0.1:5188');
 
 const browser = await chromium.launch({
   channel: 'chromium',
@@ -61,7 +61,7 @@ if (!clockLive) {
 const CUES = ['step', 'stepRun', 'land', 'stepInfected', 'stepBoot', 'stepCrouch', 'pickup',
   'objective', 'dialogue', 'click', 'throw', 'brickLand', 'brickHit', 'swing', 'revolverFire',
   'shotgunFire', 'dryFire', 'reloadStart', 'reloadDone', 'weaponSwitch', 'hitFlesh', 'meleeHit',
-  'meleeConnect', 'focusIn', 'molotov', 'craft', 'takedown', 'hurt', 'bandage', 'splash',
+  'focusIn', 'molotov', 'craft', 'takedown', 'hurt', 'bandage', 'splash',
   'errante', 'eco', 'corvo', 'chaseRoar', 'corvoAlert', 'corvoShot', 'attackSnarl',
   'infectedDown', 'manDown', 'death', 'success'];
 

@@ -83,9 +83,10 @@ export class Story {
     this.woundedBody = person('man5', { dirt: 0.6, blood: 0.95, seed: 9, tint: '#6f6a62' }); Object.assign(this.woundedBody.s, { sit: 1, nod: 0.45, look: 0.2 }); this.woundedBody.pose(0); this.wounded = this.woundedBody.group; this.wounded.position.copy(at('wounded')); this.wounded.rotation.y = 0.6; this.wounded.visible = false; scene.add(this.wounded);
     use('wounded', 'wounded', 2.6, tx('The wounded Corvo', 'O Corvo ferido'), () => this.stage === 8 && this.flags.woundedReveal && this.mercy === null && this.wounded.visible, () => this.woundedChoice());
 
-    this.triggers = S.BEATS.map((b) => { const [lo, hi] = Array.isArray(b.ch) ? b.ch : [b.ch, b.ch]; return { id: b.id, pos: at(b.at), radius: b.r, when: () => this.stage >= lo && this.stage <= hi && !this.flags[b.id], action: () => this.play(b) }; });
+    this.talks = []; this.busy = new Set(); this.early = this.waiting = this.using = null;
+    this.triggers = S.BEATS.map((b) => { const [lo, hi] = Array.isArray(b.ch) ? b.ch : [b.ch, b.ch]; return { id: b.id, pos: at(b.at), radius: b.r, quiet: !b.lines, when: () => this.stage >= lo && this.stage <= hi && !this.flags[b.id], action: () => this.play(b) }; });
     this.triggers.push({ id: 'toRiver', pos: at([61, 470]), radius: 13, when: () => this.stage === 11 && this.s.boat && !this.s.sailed && !this.flags.toRiver, action: () => { this.flags.toRiver = true; this.say(S.TO_RIVER, { onEnd: () => this.step(S.RIVER_STEP, this.at([-30, 308.4])) }); } });
-    this.triggers.push({ id: 'shut', pos: at('deckSouth'), radius: 6, when: () => this.stage === 9 && this.s.falcao && !this.flags.shut, action: () => { this.flags.shut = true; this.shutGate(); } });
+    this.triggers.push({ id: 'shut', quiet: true, pos: at('deckSouth'), radius: 6, when: () => this.stage === 9 && this.s.falcao && !this.flags.shut, action: () => { this.flags.shut = true; this.shutGate(); } });
   }
 
   at(p, dy = 0) { return place(this.world, p, dy); }
@@ -249,7 +250,21 @@ export class Story {
   pickup(id, prompt, onTake, when) { return { id, pos: this.props[id].anchor, radius: 2.3, prompt, when: () => !this.props[id].taken && when(), action: () => { this.takeProp(id); onTake(); } }; }
 
   // ------------------------------------------------------------ turning pages
-  say(lines, opts = {}) { this.ui.startDialogue(lines, opts); }
+  // One conversation at a time. A scene that stops the world does not wait for small talk to
+  // finish: whatever that talk was leading to simply happens. Anything else takes its turn.
+  say(lines, opts = {}) {
+    const U = this.ui, P = this.player, hold = P.frozen; if (this.using) { opts = { ...opts, by: this.using }; this.busy.add(this.using); }
+    if (U.dialogueActive && !hold) { this.talks.push([lines, opts]); return; }
+    if (U.dialogueActive) { this.finishTalk(); P.frozen = true; }
+    const end = opts.onEnd; let told = false; const over = () => { if (told) return; told = true; this.early = null; this.busy.delete(opts.by); end?.(); };
+    this.early = hold || opts.choices ? null : over; this.talkFrom = P.position.clone(); if (!P.moving) P.handsOn = false;
+    U.startDialogue(lines, { ...opts, hold, onEnd: () => { over(); if (!U.dialogueActive && this.talks.length) this.say(...this.talks.shift()); } });
+  }
+  // What you put your hand to may set somebody talking, and until that is over there is nothing
+  // more to be had from it: a second press is for getting on with the conversation.
+  use(it) { this.using = it.id; try { it.action(); } finally { this.using = null; } }
+  // everything still waiting to be said is taken as said, and what follows from it follows
+  finishTalk() { for (let i = 0; i < 12 && this.ui.dialogueActive && !this.ui.holding; i++) this.ui.endDialogue(); this.talks.length = 0; this.busy.clear(); }
   // Whoever is talking to you is who you look at, and you go on looking at them while you
   // answer. A voice on a radio, or somebody round a corner, is nobody to look at; and Beatriz,
   // who is forever at your shoulder, is not worth spinning round for.
@@ -293,7 +308,7 @@ export class Story {
   markerTarget(dt = 1 / 60) { const g = this.stage === -1 ? this.rui.position : this.goal; return this.guide.update(g, this.player.position, dt); }
 
   begin() { const v = this.at('shelterIn'); this.player.teleport(v.x, v.y, v.z, 2.6 + this.world.sites.shelter.yaw); this.ui.areaCard('Cais da Ribeira', tx('Porto — year 8 of the Cinza', 'Porto — ano 8 da Cinza')); this.ui.setObjective(tx('Turn around — Rui is behind you, on the mattress', 'Vira-te — o Rui está atrás de ti, no colchão')); this.say(S.OPENING); }
-  prologue() { this.player.frozen = true; this.say(S.PROLOGUE, { onEnd: () => { this.player.frozen = false; this.ui.addJournal('Rui', tx('Bitten, dying, and still giving orders. Take Beatriz and Mariana\'s notebook to Dr. Amélia in the Gaia caves. There is a radio in São Bento, behind the ticket windows. The last run, traded to me.', 'Mordido, a morrer, e ainda a dar ordens. Levar a Beatriz e o caderno da Mariana à Dra. Amélia, nas caves de Gaia. Há um rádio em São Bento, atrás das bilheteiras. A última entrega, passada a mim.')); this.setStage(0); } }); }
+  prologue() { this.say(S.PROLOGUE, { onEnd: () => { this.ui.addJournal('Rui', tx('Bitten, dying, and still giving orders. Take Beatriz and Mariana\'s notebook to Dr. Amélia in the Gaia caves. There is a radio in São Bento, behind the ticket windows. The last run, traded to me.', 'Mordido, a morrer, e ainda a dar ordens. Levar a Beatriz e o caderno da Mariana à Dra. Amélia, nas caves de Gaia. Há um rádio em São Bento, atrás das bilheteiras. A última entrega, passada a mim.')); this.setStage(0); } }); }
   checkPrologueDone() { if (this.hasNotebook && this.weapons.owned.plank && this.stage === 0) this.say(S.LEAVING, { onEnd: () => { this.setStage(1); this.setCheckpoint(this.at('shelterIn'), -2.6, 1); } }); }
 
   // ---- São Bento
@@ -349,7 +364,7 @@ export class Story {
   }
   shutGate() { this.setGate(this.gateS, true); this.s.crossed = true; this.audio.play('gateSlam', this.at('deckSouth')); delete this.s.waves.surge; delete this.s.waves.surgeMore; for (const e of this.enemies) if (/^surge/.test(e.wave || '')) e.setActive(false); this.setStage(10); this.setCheckpoint(this.at({ xz: onDeck(236), y: DECK }), DECK_YAW + Math.PI, 10); this.ui.toast(tx('You drag the iron shut. They hit it like the sea.', 'Arrastas o portão. Batem nele como o mar.')); }
   // ---- the hill
-  hill() { this.player.frozen = true; this.audio.music.moment('hill', 3); this.say(S.HILL, { onEnd: () => { this.player.frozen = false; this.setStage(11); this.setCheckpoint(this.at('morro'), 0.6, 11); } }); }
+  hill() { this.audio.music.moment('hill', 3); this.say(S.HILL, { onEnd: () => { this.setStage(11); this.setCheckpoint(this.at('morro'), 0.6, 11); } }); }
   // ---- the caves
   finale() { this.player.frozen = true; this.say(S.FINALE(this.s), { choices: [{ label: tx('She stays. Make the cure. (I\'ll stay with her.)', 'Ela fica. Façam a cura. (Eu fico com ela.)'), onPick: () => { this.endingChoice = 'stay'; this.epilogue(); } }, { label: tx('The notebook stays. Beatriz comes with me.', 'O caderno fica. A Beatriz vem comigo.'), onPick: () => { this.endingChoice = 'leave'; this.epilogue(); } }] }); }
   epilogue() {
@@ -434,13 +449,13 @@ export class Story {
     this.hasNotebook = true; for (const id of ['notebook', 'plank', 'revolver', 'shelfBandage']) if (!this.props[id].taken) { this.props[id].taken = true; this.scene.remove(this.props[id].mesh, this.props[id].glow); }
     if (!W.owned.plank) W.give('plank'); if (!W.owned.revolver) W.give('revolver', 6 + Math.min(4, n) * 6); if (n > 5 && !W.owned.shotgun) W.give('shotgun', 8); p.bandages = Math.max(p.bandages, Math.min(4, n - 1)); p.bricks = Math.max(p.bricks, 3); p.molotovs = Math.max(p.molotovs, n > 2 ? 2 : 0);
     if (n > 5) s.letter = true; if (n > 6) { s.crank = true; s.amparo ||= 'promise'; } if (n > 7) { Object.assign(s, { wound: 3, bells: n < 10 }); this.flags.fitted = true; Object.assign(s.waves, { wind1: true, wind2: true, wind3: true, bells: true, march: true }); } if (n > 8) this.mercy ||= 'spare'; if (n > 9) { this.flags.shut = true; Object.assign(s, { falcao: 'down', page: s.page || 'given', crossed: true }); }
-    this.ui.endDialogue(); this.player.frozen = false; this.setStage(n); const [at, yaw] = S.STARTS[n], v = this.at(at); p.teleport(v.x, v.y, v.z, yaw); this.follower.setActive(true, new THREE.Vector3(v.x + 0.8, v.y, v.z + 0.8)); this.resumeScene(); this.setCheckpoint(v, yaw, n); this.ui.setSupplies(p.bandages, p.bricks, p.molotovs); this.ui.setWeapon(W);
+    this.talks.length = 0; this.busy.clear(); this.early = null; this.ui.onDialogueEnd = null; this.ui.endDialogue(); this.player.frozen = false; this.setStage(n); const [at, yaw] = S.STARTS[n], v = this.at(at); p.teleport(v.x, v.y, v.z, yaw); this.follower.setActive(true, new THREE.Vector3(v.x + 0.8, v.y, v.z + 0.8)); this.resumeScene(); this.setCheckpoint(v, yaw, n); this.ui.setSupplies(p.bandages, p.bricks, p.molotovs); this.ui.setWeapon(W);
   }
 
   // a wave is a set of bodies whose moment has come
   wave(name) { this.s.waves[name] = true; this.onWave?.(name); }
 
-  onDeath() { this.combatHot = false; this.timesDied++; this.turning = 0; this.audio.play('death'); this.audio.setHeartbeat(false); }
+  onDeath() { this.finishTalk(); this.waiting = null; this.combatHot = false; this.timesDied++; this.turning = 0; this.audio.play('death'); this.audio.setHeartbeat(false); }
   respawn() {
     const cp = this.checkpoint; this.player.health = this.player.maxHealth;
     // the same corner has killed you more than once: somebody has been saving things for you
@@ -469,17 +484,30 @@ export class Story {
     // put off, not cancelled, and never for more than a dozen seconds: a fight that does
     // not end must not be a story that does not go on.
     const held = this.combatHot && this.hold < 12;
-    if (this.ui.dialogueActive || this.player.frozen) return;
+    if (this.player.frozen || this.ui.holding) return;
+    const talk = this.ui.dialogueActive, inside = (b, more = 0) => { const dx = playerPos.x - b.pos.x, dz = playerPos.z - b.pos.z; return dx * dx + dz * dz < (b.radius + more) ** 2 && Math.abs(playerPos.y - 1.68 - b.pos.y) < 6; };
+    if (talk) {
+      this.calm = this.combatHot ? 0 : (this.calm ?? 0) + dt; this.ui.hush(this.calm < 1.6 && (this.ui.hushed || this.combatHot));
+      // walked off with the talk still going: what it leads to does not wait for the last word
+      if (this.early && this.talkFrom.distanceTo(playerPos) > 22) this.early();
+      // Come to the next thing before this one was done. If it can be said afterwards it is;
+      // but walk out of the far side of it and it is said now, because it is about that place.
+      const b = this.triggers.find((q) => inside(q) && q.when());
+      if (b?.quiet) { b.action(); return; }
+      if (b) this.waiting = b; else if (this.waiting && !inside(this.waiting, 2)) { const w = this.waiting; this.waiting = null; if (w.when()) { if (held) this.pendingBeat = w; else { this.finishTalk(); w.action(); } } }
+      return;
+    }
+    this.waiting = null; this.calm = 9;
     if (!held && this.pendingBeat) { const b = this.pendingBeat; this.pendingBeat = null; if (b.when()) { b.action(); return; } }
     for (const b of this.triggers) { const dx = playerPos.x - b.pos.x, dz = playerPos.z - b.pos.z; if (dx * dx + dz * dz < b.radius * b.radius && Math.abs(playerPos.y - 1.68 - b.pos.y) < 6 && b.when()) { if (held && b.id !== 'shut') this.pendingBeat = b; else b.action(); break; } }
   }
 
   currentInteractable(playerPos, playerForward) {
-    if (this.ui.dialogueActive || this.player.frozen) return null;
+    if (this.ui.holding || this.player.frozen) return null;
     let best = null;
     let bestD = Infinity;
     for (const it of this.interactables) {
-      if (!it.when()) continue;
+      if (this.busy.has(it.id) || !it.when()) continue;
       const d = Math.hypot(playerPos.x - it.pos.x, playerPos.z - it.pos.z);
       if (Math.abs(playerPos.y - it.pos.y) > 4) continue;
       if (d < it.radius + 0.6 && d < bestD) {

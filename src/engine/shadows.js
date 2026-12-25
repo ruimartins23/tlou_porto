@@ -67,7 +67,7 @@ export class ClipShadows extends THREE.ShadowBaseNode {
   reset() { this.frame = 0; for (const r of this.rings) { r.seen.set(1e6, 0, 0); r.lw.shadow.needsUpdate = true; } }
 
   setup() {
-    const R = uniform(this.right), U = uniform(this.up);
+    const R = uniform(this.right), U = uniform(this.up), S = uniform(this.toSun);
     return Fn((builder) => {
       this.setupShadowPosition(builder);
       const out = (r) => {
@@ -77,6 +77,9 @@ export class ClipShadows extends THREE.ShadowBaseNode {
       // past the last map, the city's own shadow, worked out once and for all
       let s = float(sunAt(positionWorld, normalWorldGeometry));
       for (const r of [...this.rings].reverse()) s = mix(float(r.node), s, smoothstep(0.80, 0.96, out(r)));
+      // A wall with its back to the sun gets none of it, whatever the relief in its stones
+      // says: their edges lean towards the light, and glowed along every joint of a dark room.
+      if (builder.material?.side === THREE.FrontSide) s = s.mul(smoothstep(0, 0.09, dot(normalWorldGeometry, S)));
       return s;
     })();
   }

@@ -35,7 +35,9 @@
     "voicetest": "node artifacts/voicecheck.mjs",
     "padtest": "node artifacts/padcheck.mjs",
     "bodytest": "node artifacts/bodycheck.mjs",
-    "starttest": "node artifacts/startcheck.mjs"
+    "starttest": "node artifacts/startcheck.mjs",
+    "groundtest": "node artifacts/groundcheck.mjs",
+    "talktest": "node --import ./artifacts/simclock.mjs artifacts/talkcheck.mjs"
   },
   "keywords": [],
   "author": "",

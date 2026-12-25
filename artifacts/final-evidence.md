@@ -530,6 +530,24 @@ flaw was:
 - Streets tilted sideways, one point in ten by a quarter or more, because paths over the same open ground were
   settled at different heights. The map tool now joins them and levels each street from kerb to kerb.
 
+**What the next player report found.** Slabs in the squares, a sound that grated, and a game that stopped
+whenever anybody spoke:
+
+- 220 flights of stairs had treads longer than a stride, up to several metres: a map marks a gentle ramp as
+  steps, and the game built each "step" as a slab. Those stretches are paved as slopes now.
+- Pavements were settled apart from their street, as much as 4 m lower beside Praça da Liberdade. 317 of them
+  now belong to the street they run along, and each street is levelled from house front to house front.
+- Cobbles were stretched down 7,500 m² of bank. Anything too steep to be a street is grass or earth.
+  `groundtest` measures all three, and fails on both earlier versions of the map.
+- Sunlight leaked along the joints of stone walls that face away from the sun, because the relief in their
+  texture leans towards it: bright dashes in every dark room. A wall with its back to the sun now gets none.
+- Puddles drew the outline of each step their reflection was searched in. Stairs ran on into the middle of the
+  street. Market signs read backwards from behind. The top deck of the bridge was labelled as the bottom one.
+- The hit sound was two square-wave beeps over a thud. It is now one of fourteen recorded blows, heard when
+  the plank arrives, about a tenth of a second after the click, together with the damage and the jolt.
+- Conversations took the controls away and froze the enemies. They no longer do, and every beat of the story
+  survives being walked out of, fought through or died in: `talkcheck`.
+
 **A picture test that nearly lied.** `--update-snapshots` keeps the old picture when the difference happens to
 fall under the limit, so a change of 1.09% against a limit of 1% was "updated" without being written and
 failed on the next run. Use `--update-snapshots=all`.
@@ -546,5 +564,4 @@ failed on the next run. Use `--update-snapshots=all`.
   The lethality looks deliberate — `characters.js` carries an explicit balance note that
   fleeing should rarely work — so this was left alone and is flagged rather than changed.
 - **The player's own display.** Every frame time here is headless. In game, P shows the real one.
-- **Difficulty tuning** beyond the dialogue hold above is still a judgement call left
-  to the designer.
+- **Difficulty tuning** is still a judgement call left to the designer.

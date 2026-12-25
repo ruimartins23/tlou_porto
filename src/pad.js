@@ -37,7 +37,7 @@ export class Pad {
   }
 
   play(dt, on, hit, off, lx, ly, rx, ry) {
-    const P = this.player, W = this.weapons, m = Math.hypot(lx, ly), k = m > 0.16 ? Math.min(1, (m - 0.16) / 0.74) / m : 0; this.stick.x = lx * k; this.stick.y = -ly * k; P.stick = this.stick;
+    const P = this.player, W = this.weapons, m = Math.hypot(lx, ly), k = m > 0.16 ? Math.min(1, (m - 0.16) / 0.74) / m : 0; this.stick.x = lx * k; this.stick.y = -ly * k; P.stick = this.stick; if (m > 0.2 || Math.hypot(rx, ry) > 0.2) P.handsOn = true;
     if (hit('L3')) this.run = !this.run; if (m < 0.45 || ly > 0.5) this.run = false; if (this.run) this.down('ShiftLeft'); else this.up('ShiftLeft');
     // looking: slow in the middle, quick at the rim, quicker if it is held there; and it drags a little over somebody
     const r = Math.hypot(rx, ry); this.edge = r > 0.94 ? Math.min(1, this.edge + dt * 2.6) : 0; const s = this.look() * (W.aiming ? 0.42 : 1) * (this.sticky(rx, ry) ? 0.55 : 1) * dt; P.yaw -= curve(rx) * (2.9 + 1.9 * this.edge) * s; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - curve(ry) * 2.1 * s));
@@ -57,7 +57,7 @@ export class Pad {
   menu(dt, on, hit, lx, ly, rx, ry) {
     this.player.stick = null; this.up('ShiftLeft'); this.aim = false; const ui = this.ui, rep = (v) => { if (!v) return false; if (this.dir !== v) { this.dir = v; this.step = 0.38; return true; } if ((this.step -= dt) < 0) { this.step = 0.11; return true; } return false; };
     const y = on[B.UP] || ly < -0.6 ? 'up' : on[B.DOWN] || ly > 0.6 ? 'down' : '', x = on[B.LEFT] || lx < -0.6 ? 'left' : on[B.RIGHT] || lx > 0.6 ? 'right' : '', go = rep(y || x) ? y || x : ''; if (!y && !x) this.dir = '';
-    if (ui.dialogueActive && !this.sheet()) {
+    if (ui.holding && !this.sheet()) {
       if (!ui.choiceMode) { if (hit('A') || hit('X') || hit('RT')) this.tap('KeyE'); if (hit('MENU')) this.pause(); return; }
       const c = [...document.querySelectorAll('#dialogue-choices .choice')]; if (!c.length) return; if (this.choices !== c[0]) { this.choices = c[0]; this.pickAt = 0; } if (go === 'down') this.pickAt = (this.pickAt + 1) % c.length; if (go === 'up') this.pickAt = (this.pickAt + c.length - 1) % c.length; c.forEach((e, i) => e.classList.toggle('padon', i === this.pickAt)); if (hit('A') || hit('X')) ui.pickChoice(this.pickAt); return;
     }

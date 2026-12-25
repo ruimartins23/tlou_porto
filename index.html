@@ -263,6 +263,16 @@
   #caption b { color: var(--gold); font: 600 11px/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; margin-right: 6px; }
   #caption.lost { font-style: italic; color: #b9b3a5; font-size: 15px; }
   body.talking #caption { opacity: 0; }
+  /* said in passing: subtitles, not a curtain */
+  body.chatting #dialogue { background: radial-gradient(60% 100% at 50% 100%, rgba(4,4,6,0.62), transparent 78%); padding: 14px 0 24px; }
+  body.chatting #dialogue-inner { max-width: 620px; text-align: center; }
+  body.chatting #dialogue-speaker { justify-content: center; margin-bottom: 5px; letter-spacing: 0.2em; }
+  body.chatting #dialogue-speaker::after { display: none; }
+  body.chatting #dialogue-text { font-size: clamp(15px, 1.25vw, 18px); line-height: 1.45; min-height: 0; margin: 0 auto; text-shadow: 0 0 5px #000, 0 1px 3px #000, 0 0 14px rgba(0,0,0,0.8); }
+  body.chatting #dialogue-next { margin-top: 6px; font-size: 10px; }
+  body.chatting #toast { bottom: 168px; }
+  body.chatting #tutorial { bottom: 176px; }
+  body.chatting #caption { bottom: 236px; }
 
   /* area title cards */
   /* the enamel plates on Porto's street corners: white on deep blue, a thin white rule */

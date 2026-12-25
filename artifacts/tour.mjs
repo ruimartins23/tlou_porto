@@ -34,7 +34,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e).split('\n')[0]));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); });
 
-await page.goto('http://127.0.0.1:5188', { waitUntil: 'domcontentloaded' });
+await page.goto((process.env.CINZA_URL || 'http://127.0.0.1:5188'), { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 40000 });
 await page.evaluate(async () => window.__THREE_GAME_TEST_HOOKS__.setState('active-play'));
 await page.evaluate(() => window.__THREE_GAME_TEST_HOOKS__.setPausedForScreenshot(false));

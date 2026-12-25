@@ -4,7 +4,7 @@
 import { chromium } from '@playwright/test';
 
 const URL = process.argv.includes('--url')
-  ? process.argv[process.argv.indexOf('--url') + 1] : 'http://127.0.0.1:5188';
+  ? process.argv[process.argv.indexOf('--url') + 1] : (process.env.CINZA_URL || 'http://127.0.0.1:5188');
 
 // channel:'chromium' — the default headless shell ships no GPU backend and silently
 // falls back to SwiftShader, which makes every frame-time number meaningless.

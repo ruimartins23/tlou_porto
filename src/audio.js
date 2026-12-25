@@ -7,6 +7,7 @@ import { Voices } from './voice.js';
 
 const MENU = new Set(['pickup', 'objective', 'dialogue', 'click', 'craft', 'success', 'focusIn', 'paper']);
 // what the infected used to be made of, and the recordings that have taken over from it
+const BLOWS = { meleeHit: ['plank', 1], hitFlesh: ['shot', 0.75], hurt: ['hurt', 0.95] };
 const THROAT = { errante: ['moan', 0.85], chaseRoar: ['roar', 1.15], attackSnarl: ['snarl', 0.95], infectedDown: ['die', 0.9] };
 
 export class GameAudio {
@@ -277,6 +278,7 @@ export class GameAudio {
   play(name, pos = null) {
     if (!this.ctx) return;
     const T = THROAT[name]; if (T && pos && this.voices.throat(T[0], pos, T[1])) return;
+    const B = BLOWS[name]; if (B && this.voices.blow(B[0], pos || this.listener?.position, B[1])) return;
     if (MENU.has(name)) this._dest = this.menu;
     if (pos) {
       const dest = this.spatialDest(pos);
@@ -402,11 +404,6 @@ export class GameAudio {
         this.blip(95, 0.16, 0.2, 'triangle', 0, 55);
         this.noiseBurst(0.05, 0.22, 2600, 0, 'bandpass'); // the wood
         break;
-      case 'meleeConnect':
-        // crisp confirm tick that cuts through — the "you hit it" cue
-        this.blip(1500, 0.03, 0.12, 'square', 0, 900);
-        this.blip(760, 0.05, 0.08, 'square', 0.02);
-        break;
       case 'stepCrouch':
         this.noiseBurst(0.07, 0.02, 220);
         break;
@@ -434,8 +431,8 @@ export class GameAudio {
         this.noiseBurst(0.1, 0.06, 900, 0.1, 'bandpass');
         break;
       case 'hurt':
-        this.blip(180, 0.18, 0.1, 'sawtooth', 0, 120);
-        this.noiseBurst(0.12, 0.08, 900, 0.02);
+        this.blip(92, 0.16, 0.22, 'sine', 0, 48);
+        this.noiseBurst(0.1, 0.16, 420);
         break;
       case 'bandage':
         this.noiseBurst(0.35, 0.05, 1400, 0, 'bandpass');

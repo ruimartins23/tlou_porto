@@ -112,13 +112,22 @@ export const skySeen = Fn(([P, N]) => {
 const mirrored = Fn(([P, V, pool]) => {
   const out = vec2(0, 0).toVar();
   If(pool.greaterThan(0.02), () => {
-    const R = reflect(V, vec3(0, 1, 0)).toVar(), t = float(0.9).toVar();
+    const R = reflect(V, vec3(0, 1, 0)).toVar(), t = float(0.9).toVar(), was = float(0).toVar(), a = float(0).toVar(), b = float(0).toVar();
     Loop({ start: int(0), end: int(11), type: 'int', condition: '<' }, () => {
       const q = P.add(R.mul(t)).toVar(), h = tallOver(q.xz);
       const k = smoothstep(t.mul(-0.10).sub(0.5), t.mul(0.10).add(0.5), h.sub(q.y)).toVar();
-      If(k.greaterThan(out.x), () => { out.x.assign(k); out.y.assign(openAt(q.sub(R.mul(1.6))).a); });
+      If(k.greaterThan(out.x), () => { out.x.assign(k); a.assign(was); b.assign(t); });
       If(out.x.greaterThan(0.98), () => { Break(); });
-      t.assign(t.mul(1.42).add(0.25));
+      was.assign(t); t.assign(t.mul(1.42).add(0.25));
+    });
+    // The steps are long, and reading the light wherever one happened to end drew their
+    // outlines in the water. Close in on the wall itself first.
+    If(out.x.greaterThan(0.02), () => {
+      Loop({ start: int(0), end: int(4), type: 'int', condition: '<' }, () => {
+        const m = a.add(b).mul(0.5).toVar(), q = P.add(R.mul(m)).toVar();
+        If(tallOver(q.xz).greaterThan(q.y), () => { b.assign(m); }).Else(() => { a.assign(m); });
+      });
+      out.y.assign(openAt(P.add(R.mul(b.sub(1.6)))).a);
     });
   });
   return out;

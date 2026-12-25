@@ -3,7 +3,7 @@
 import { chromium } from '@playwright/test';
 const b = await chromium.launch({ channel: 'chromium' }), p = await b.newPage({ viewport: { width: 1280, height: 720 } }), errs = []; p.on('pageerror', (x) => errs.push(String(x.stack).slice(0, 300)));
 const rows = [], ok = (n, v, note = '') => rows.push([v, n, note]);
-await p.goto('http://127.0.0.1:5188/', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 25000 });
+await p.goto((process.env.CINZA_URL || 'http://127.0.0.1:5188') + '/', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 25000 });
 await p.evaluate(async () => { await window.__THREE_GAME_TEST_HOOKS__.setState('active-play'); const g = window.__game; g.story.update = () => {}; g.ui.endDialogue(); g.enemies.forEach((e) => e.setActive(false)); });
 const state = () => p.evaluate(() => { const g = window.__game, q = g.player.position; return { open: document.getElementById('paper-map').classList.contains('open'), at: [q.x, q.y, q.z].map((v) => +v.toFixed(2)), can: g.player.canControl, hud: document.body.classList.contains('overlay'), text: document.querySelector('#paper-map .foot').textContent }; });
 const a = await state(); await p.keyboard.press('m'); await p.waitForTimeout(500); const c = await state(); ok('M unfolds it and hides the HUD', c.open && c.hud); ok('it says where you are going and how far', /\d+ m/.test(c.text) && c.text.length > 30, c.text.trim().slice(0, 80));

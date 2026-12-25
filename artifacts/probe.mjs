@@ -12,7 +12,7 @@ const get = (k, d = null) => {
   return i >= 0 ? args[i + 1] : d;
 };
 
-const url = get('url', 'http://127.0.0.1:5188');
+const url = get('url', (process.env.CINZA_URL || 'http://127.0.0.1:5188'));
 const state = get('state', 'active-play');
 const out = get('out', 'artifacts/probe.png');
 const js = get('eval', null);

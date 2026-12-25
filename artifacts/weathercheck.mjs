@@ -3,7 +3,7 @@
 import { chromium } from '@playwright/test';
 const b = await chromium.launch({ channel: 'chromium' }); const p = await b.newPage({ viewport: { width: 640, height: 360 } }); const errs = []; let bad = 0;
 p.on('pageerror', (e) => errs.push(String(e).slice(0, 200)));
-await p.goto('http://127.0.0.1:5188/', { waitUntil: 'domcontentloaded' });
+await p.goto((process.env.CINZA_URL || 'http://127.0.0.1:5188') + '/', { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 20000 });
 const r = await p.evaluate(async () => {
   const g = window.__game, w = g.weather, out = {}, H = window.__THREE_GAME_TEST_HOOKS__; await H.setState('active-play');
