@@ -53,7 +53,7 @@ export class Engine {
     this.handCamera.layers.set(VIEW_LAYER);
 
     this.u = {
-      time: uniform(0), exposure: uniform(1), listen: uniform(0), grain: uniform(0.035), vignette: uniform(0.26),
+      time: uniform(0), exposure: uniform(1), listen: uniform(0), grain: uniform(0.035), vignette: uniform(0.17),
       sunDir: uniform(new THREE.Vector3(0, 1, 0)), haze: uniform(1), hurt: uniform(0),
     };
     this.quality = null;

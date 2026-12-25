@@ -4,6 +4,7 @@ import { Engine, VIEW_LAYER } from './engine/render.js';
 import { loadSky, texturesReady, setProgress } from './engine/assets.js';
 import { World } from './world.js';
 import { buildDistricts } from './districts.js';
+import { loadProps } from './engine/props.js';
 import { Player, RECIPES } from './player.js';
 import { Story } from './story.js';
 import { Enemy, Follower } from './characters.js';
@@ -18,6 +19,8 @@ import { Nav } from './engine/nav.js';
 import { light } from './engine/materials.js';
 import { stage } from './engine/stage.js';
 import { loadCast } from './bodies.js';
+import { loadSkylight, skyAt } from './engine/skylight.js';
+import { Near } from './engine/near.js';
 import { loadHands } from './engine/hands.js';
 import { SIGHT } from './engine/physics.js';
 import { installTestHooks, installDiagnostics } from './testhooks.js';
@@ -85,12 +88,17 @@ const { renderer, scene, camera } = engine;
 const VIEWMODEL_LAYER = VIEW_LAYER;
 const GRAIN_BASE = engine.u.grain.value;          // restored when reduced motion is off
 
+let seen = 1;                                     // how much sky there is where we stand
+const near = new Near(scene);
+const _eyeAt = new THREE.Vector3(1e5, 0, 0);
+const eye = (v) => Math.min(3.3, 1.1 / (0.17 + 0.88 * Math.pow(Math.max(0, v), 0.6)));
 let resScale = 1;                                 // stepped down when frames run long
 function resize() { engine.setSize(window.innerWidth, window.innerHeight, pixelRatioFor(Settings.quality) * resScale); }
 window.addEventListener('resize', resize);
 
 // ---------------------------------------------------------------- systems
 const audio = new GameAudio();
+await loadProps();
 const world = new World(scene, engine.u.time);
 buildDistricts(world);
 // Merge the static city into one mesh per material per spatial cell. The scene is ~2600
@@ -104,7 +112,7 @@ const bakeStats = _q.has('nobake') ? null : world.bakeStatic({ cell: +(_q.get('c
 for (const o of scene.children) o.userData.city = true;
 engine.setSun(world.sun);
 engine.setSky(await loadSky(Math.atan2(world.toSun.z, world.toSun.x)), world.toSun);
-await Promise.all([loadCast(), loadHands()]);
+await Promise.all([loadCast(), loadHands(), loadSkylight()]);
 // Everywhere a body can walk, grown out from the shelter door.
 const _navT = performance.now();
 world.nav = new Nav(world.physics, { bounds: { x1: -118, x2: 142, z1: -201, z2: 152 } }).build(-52, 0, 10);
@@ -897,6 +905,12 @@ function frame() {
   world.updateLights(camera.position, dt);
 
   engine.u.time.value = t;
+  near.update(camera.position, dt);
+  // the eye opens up in the dark and the haze stays out of doors
+  seen += (skyAt(camera.position) - seen) * (_eyeAt.distanceToSquared(camera.position) > 36 ? 1 : Math.min(1, dt * 1.6));     // at once after a jump
+  _eyeAt.copy(camera.position);
+  engine.u.exposure.value = eye(seen);
+  engine.u.haze.value = 0.10 + 0.90 * Math.min(1, seen * 2.2);
   if (!window.__simOnly) engine.render();      // the checks run the game without drawing it
   adaptResolution(raw);
   // Work actually done this frame. Frame *delta* is pinned to the display refresh, so

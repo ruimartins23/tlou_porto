@@ -790,7 +790,7 @@ export class Story {
       map: this.world.glowTex, color: 0xb8a05c, transparent: true,
       blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.7,
     }));
-    glow.scale.set(1.3, 1.3, 1);
+    glow.scale.set(0.9, 0.9, 1);
     glow.position.copy(pos).add(new THREE.Vector3(0, 0.45, 0));
     this.scene.add(glow);
     this.props[id] = { mesh, glow, anchor: pos.clone(), taken: false, baseY: pos.y };

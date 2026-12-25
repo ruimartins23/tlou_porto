@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { woodTexture, rand, withSeed } from './textures.js';
 import { house, farHouse } from './houses.js';
+import { buildHall } from './station.js';
+import { prop, flame } from './engine/props.js';
 
 function signTexture(text, fg = '#c8bd9e', bg = '#241f18', ruined = true) {
   const c = document.createElement('canvas');
@@ -85,7 +87,7 @@ function buildRibeira(world) {
   const mattress = world.box(1.9, 0.22, 1.0, new THREE.MeshStandardMaterial({ color: 0x6a6152, roughness: 1 }), -55.5, 0.46, 6.2, { solid: false });
   mattress.castShadow = false;
   world.box(1.2, 1.4, 0.5, M.wood, -47.5, 0.7, 6);               // shelf
-  world.box(0.9, 0.9, 0.9, M.wood, -50, 0.45, 5.2);              // crate
+  world.crate(0.9, 0.9, 0.9, -50, 0.45, 5.2);              // crate
   world.box(0.9, 0.5, 1.4, M.wood, -52.5, 0.25, 10.5);           // bench
   // ---- the oil lamp: an actual hurricane lantern hung from the ceiling beam, so the
   //      flame has something holding it up instead of floating in the dark
@@ -104,6 +106,7 @@ function buildRibeira(world) {
   base.castShadow = true;
   const wick = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffcf80 }));
   wick.position.set(LX, LY + 0.06, LZ);
+  wick.scale.setScalar(0.3);
   world.scene.add(cap, glass, base, wick);
 
   const lamp = new THREE.PointLight(0xffa050, 14, 15, 1.8);
@@ -111,12 +114,9 @@ function buildRibeira(world) {
   world.scene.add(lamp);
   world.addCullableLight(lamp, 1);
   world.animated.push({ update: (t) => { lamp.intensity = 9.5 + Math.sin(t * 9.1) * 1.1 + Math.sin(t * 15.7) * 0.7; } });
-  const flame = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: world.emberTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85,
-  }));
-  flame.scale.set(0.62, 0.62, 1);
-  flame.position.set(LX, LY + 0.07, LZ);
-  world.scene.add(flame);
+  const lit = flame(0.13, 0.22, 3);
+  lit.position.set(LX, LY - 0.03, LZ);
+  world.scene.add(lit);
 
   // ---- Praça da Ribeira
   // o Cubo (dry fountain)
@@ -233,40 +233,9 @@ function buildSaoBento(world) {
   const X1 = 50, X2 = 90, Z1 = -148, Z2 = -112, FY = 22, H = 12;
   const wall = M.graniteBig;
 
-  // west wall (plaza-facing) with the grand entrance z -134..-126
-  world.box(1, H, (-126) - Z1 - 8, wall, X1 + 0.5, FY + H / 2, (Z1 + (-134)) / 2, { occlude: true });
-  world.box(1, H, Z2 - (-126), wall, X1 + 0.5, FY + H / 2, ((-126) + Z2) / 2, { occlude: true });
-  world.box(1, H - 5, 8, wall, X1 + 0.5, FY + 5 + (H - 5) / 2, -130, { solid: false, occlude: true }); // entrance header
-  // north / east walls with interior murals
-  const muralN = new THREE.Mesh(new THREE.PlaneGeometry(X2 - X1, H), M.mural);
-  muralN.position.set((X1 + X2) / 2, FY + H / 2, Z1 + 1.05);
-  world.scene.add(muralN);
-  world.box(X2 - X1, H, 1, wall, (X1 + X2) / 2, FY + H / 2, Z1 + 0.5, { occlude: true });
-  const muralE = new THREE.Mesh(new THREE.PlaneGeometry(Z2 - Z1, H), M.mural);
-  muralE.rotation.y = -Math.PI / 2;
-  muralE.position.set(X2 - 1.05, FY + H / 2, (Z1 + Z2) / 2);
-  world.scene.add(muralE);
-  world.box(1, H, Z2 - Z1, wall, X2 - 0.5, FY + H / 2, (Z1 + Z2) / 2, { occlude: true });
-  // south wall with exit to the alley x 60..70
-  world.box(60 - X1, H, 1, wall, (X1 + 60) / 2, FY + H / 2, Z2 - 0.5, { occlude: true });
-  world.box(X2 - 70, H, 1, wall, (70 + X2) / 2, FY + H / 2, Z2 - 0.5, { occlude: true });
-  world.box(10, H - 4.2, 1, wall, 65, FY + 4.2 + (H - 4.2) / 2, Z2 - 0.5, { solid: false, occlude: true });
-  // ceiling + roof
-  // boarded ceiling lost in the gloom — a plain near-black plane read as a hole in
-  // the render, not as a roof
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(X2 - X1, Z2 - Z1),
-    new THREE.MeshStandardMaterial({ map: withSeed(7001, () => woodTexture('#4a3c2c', 10, 5)),
-      emissive: 0x100d0a, side: THREE.DoubleSide, roughness: 1 }));
-  ceil.rotation.x = Math.PI / 2;
-  ceil.position.set((X1 + X2) / 2, FY + H, (Z1 + Z2) / 2);
-  world.scene.add(ceil);
-  for (const s of [-1, 1]) {
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(X2 - X1 + 2, 0.4, (Z2 - Z1) / 2 + 1.5), M.roof);
-    slab.position.set((X1 + X2) / 2, FY + H + 2.2, (Z1 + Z2) / 2 + s * (Z2 - Z1) / 4);
-    slab.rotation.x = -s * 0.3;
-    slab.castShadow = true;
-    world.scene.add(slab);
-  }
+  const HOLES = [[64, -128, 2.6], [80, -138, 2.1]];                 // where the roof came in
+  buildHall(world, { X1, X2, Z1, Z2, FY, H, holes: HOLES });
+  world.gable(X1, X2, Z1, Z2, FY + H, 5.6, { wall, over: 0.8, holes: HOLES });
   // clock gable + sign over the entrance
   world.box(6, 4, 1, wall, X1 + 0.5, FY + H + 1.6, -130, { solid: false });
   const clock = new THREE.Mesh(new THREE.CircleGeometry(1.2, 20), new THREE.MeshStandardMaterial({ color: 0xd8d2c0, roughness: 0.6 }));
@@ -288,29 +257,28 @@ function buildSaoBento(world) {
 
   // interior dressing: benches, ticket booth, luggage, rubble
   for (const bz of [-142, -136, -124, -118]) {
-    world.box(4.4, 0.5, 0.7, M.woodDark, 66, FY + 0.5, bz, { occlude: false });
-    world.box(4.4, 0.9, 0.15, M.woodDark, 66, FY + 1.1, bz - 0.35, { solid: false });
+    world.bench(66, FY, bz, 4.4);
   }
   world.box(6, 3.2, 2.4, M.woodDark, 84, FY + 1.6, -142, { occlude: true }); // ticket booth
-  world.box(2.2, 1.1, 1.4, M.wood, 57, FY + 0.55, -140);                     // luggage carts
-  world.box(1.6, 0.8, 1.1, M.wood, 74, FY + 0.4, -132);
+  world.crate(2.2, 1.1, 1.4, 57, FY + 0.55, -140);                     // luggage carts
+  world.crate(1.6, 0.8, 1.1, 74, FY + 0.4, -132, { turn: 0.35 });
   world.rubblePile(56, -120, FY, 2.4, 1.5, 12);
   world.rubblePile(80, -126, FY, 2.8, 1.7, 12);
 
   // spore nest growths: pale fungal shelves + faint teal glow
-  const fungal = new THREE.MeshStandardMaterial({ color: 0xc9b98a, roughness: 0.7, emissive: 0x2a2410, emissiveIntensity: 0.4 });
+  const fungal = new THREE.MeshStandardMaterial({ color: 0x8a7a58, roughness: 0.62 });
   for (const [fx, fz, fs] of [[62, -146, 1.6], [76, -145, 2.2], [88.5, -134, 1.8], [70, -113.5, 1.4], [52, -128, 1.5]]) {
     for (let b = 0; b < 5; b++) {
       const blob = new THREE.Mesh(new THREE.SphereGeometry(0.3 + rand() * fs * 0.35, 8, 6), fungal);
       // Growths sit on the floor. Scattered up to 2.6m they read as pale stones hanging
       // in mid-air in the middle of the concourse, which is what they looked like.
       blob.position.set(fx + (rand() - 0.5) * fs, FY + 0.12 + rand() * 0.5, fz + (rand() - 0.5) * 1.2);
-      blob.scale.y = 0.55;
+      blob.scale.y = 0.42;
       blob.castShadow = true;
       world.scene.add(blob);
     }
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: world.glowTex, color: 0x9ab87a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.28,
+      map: world.glowTex, color: 0x9ab87a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.08,
     }));
     glow.scale.set(3.4, 3.4, 1);
     glow.position.set(fx, FY + 1.4, fz);
@@ -318,14 +286,9 @@ function buildSaoBento(world) {
   }
 
   // light shafts through the broken roof + dim interior lights
-  const shaftMat = new THREE.MeshBasicMaterial({
-    color: 0xffe6b8, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-  });
   for (const [sx, sz, r] of [[64, -128, 2.2], [80, -138, 1.6]]) {
-    const shaft = new THREE.Mesh(new THREE.ConeGeometry(r, H + 1, 12, 1, true), shaftMat);
-    shaft.position.set(sx, FY + (H + 1) / 2, sz);
-    world.scene.add(shaft);
-    const pool = new THREE.PointLight(0xffe0a8, 14, 16, 2);
+    world.shaft(sx, sz, FY, r, H);
+    const pool = new THREE.PointLight(0xffe0a8, 7, 16, 2);
     pool.position.set(sx, FY + 3, sz);
     world.scene.add(pool);
     world.addCullableLight(pool);
@@ -409,8 +372,7 @@ function buildSe(world) {
   world.box(24, 20, 34, M.graniteBig, 102, 28 + 10, -60, { occlude: true });   // nave (taller)
   crenellate(102, -60, 11.5, 16.5, 28 + 20);                                    // nave battlements
   // steep roof ridge over the nave
-  const ridge = new THREE.Mesh(new THREE.BoxGeometry(20, 3, 34), M.roof);
-  ridge.position.set(102, 28 + 21.5, -60); add(ridge);
+  world.gable(91, 113, -76, -44, 28 + 19.6, 4.6, { wall: M.graniteBig, over: 0 });
 
   world.box(9, 20, 15, M.graniteBig, 86.5, 28 + 10, -60, { occlude: true });    // west front block
   crenellate(86.5, -60, 4, 7, 28 + 20);
@@ -432,6 +394,12 @@ function buildSe(world) {
   // Nasoni-style portico over the west portal: two columns + arch entablature
   const portal = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 6), M.dark);
   portal.rotation.y = -Math.PI / 2; portal.position.set(WF + 0.03, 28 + 3, -60); add(portal);
+  for (const part of ['frame', 'left', 'right']) {                                 // shut for eight years
+    const d = prop('large_castle_door', part), K = 1.86;
+    d.scale.set(K, K, K); d.rotation.y = -Math.PI / 2;
+    const [ox, oy] = part === 'left' ? [-0.99, 1.16] : part === 'right' ? [0.9, 1.16] : [0, 0];
+    d.position.set(WF - 0.06, 28.62 + oy * K, -60 + ox * K); add(d);
+  }
   const arch = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.4, 6, 12, Math.PI), M.granite);
   arch.rotation.y = Math.PI / 2; arch.position.set(WF + 0.05, 28 + 6, -60); add(arch);
   for (const cz of [-62.4, -57.6]) {
@@ -484,12 +452,7 @@ function buildSe(world) {
   world.scene.add(fire);
   world.addCullableLight(fire, 1);
   world.animated.push({ update: (t) => { fire.intensity = 14 + Math.sin(t * 11) * 2.5 + Math.sin(t * 23) * 1.5; } });
-  const fireGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: world.emberTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9,
-  }));
-  fireGlow.scale.set(2, 2, 1);
-  fireGlow.position.set(70, 28.7, -56);
-  world.scene.add(fireGlow);
+  world.fire(70, 28.16, -56, 1.15);
   for (let i = 0; i < 5; i++) {
     const log = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.1, 6), M.woodDark);
     log.position.set(70 + (rand() - 0.5), 28.15, -56 + (rand() - 0.5));
@@ -527,67 +490,46 @@ function buildGaia(world) {
   ceil.rotation.x = Math.PI / 2;
   ceil.position.set((X1 + X2) / 2, H, (Z1 + Z2) / 2);
   world.scene.add(ceil);
-  for (const s of [-1, 1]) {
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(X2 - X1 + 1.5, 0.35, (Z2 - Z1) / 2 + 1.2), M.roof);
-    slab.position.set((X1 + X2) / 2, H + 1.6, (Z1 + Z2) / 2 + s * (Z2 - Z1) / 4);
-    slab.rotation.x = -s * 0.28;
-    slab.castShadow = true;
-    world.scene.add(slab);
-  }
+  world.gable(X1 - 0.4, X2 + 0.4, Z1 - 0.4, Z2 + 0.4, H, 4.2, { wall });
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.7), new THREE.MeshBasicMaterial({ map: signTexture('CAVES  DO  DOURO', '#d8c9a0', '#4a2018', false) }));
   sign.position.set(70, 5.9, Z1 - 0.06);
   sign.rotation.y = Math.PI;
   world.scene.add(sign);
 
   // wooden doors ajar
-  const door = new THREE.Mesh(new THREE.BoxGeometry(1.9, 3.1, 0.12), M.woodDark);
-  door.position.set(58.6, 1.55, 122.5);
-  door.rotation.y = 0.6;
-  door.castShadow = true;
-  world.scene.add(door);
+  for (const [side, hx, turn] of [['left', 58.08, -1.75], ['right', 61.92, 1.62]]) {
+    const leaf = prop('large_castle_door', side); leaf.scale.setScalar(1.1);
+    leaf.position.set(hx, 1.24, Z1 + 0.42); leaf.rotation.y = turn; world.scene.add(leaf);
+    world.physics.addBox(hx + Math.cos(turn) * (side === 'left' ? 0.5 : -0.5), Z1 + 0.42 - Math.sin(turn) * (side === 'left' ? 0.5 : -0.5), 0.5, 0.07, 0, 3.05, turn);
+  }
 
   // interior: barrel racks, candlelight, the doctors' camp at the back
   const rackMat = M.woodDark;
   for (const rz of [128, 134, 140]) {
     for (const rx of [46, 54, 70, 78]) {
       if (rz === 134 && (rx === 54 || rx === 70)) continue; // center aisle
-      world.box(6, 0.5, 2.2, rackMat, rx, 0.25, rz, { occlude: true });
-      for (let b = 0; b < 3; b++) {
-        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.7, 10), M.wood);
-        barrel.position.set(rx - 1.8 + b * 1.8, 1.05, rz);
-        barrel.rotation.z = Math.PI / 2;
-        barrel.castShadow = true;
-        world.scene.add(barrel);
-      }
-      world.solid(rx - 3, rx + 3, 0, 1.8, rz - 1.1, rz + 1.1);
-      if (rand() < 0.6) {
-        const barrel2 = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.7, 10), M.wood);
-        barrel2.position.set(rx - 0.9 + rand() * 1.8, 2.1, rz);
-        barrel2.rotation.z = Math.PI / 2;
-        barrel2.castShadow = true;
-        world.scene.add(barrel2);
-      }
+      for (const bz of [-0.5, 0.5]) world.box(6, 0.22, 0.24, rackMat, rx, 0.11, rz + bz, { occlude: true });
+      const upper = rand() < 0.6; if (upper) rand();
+      world.casks(rx, rz, 0.2, 4, upper);
+      world.solid(rx - 2.72, rx + 2.72, 0, upper ? 2.5 : 1.44, rz - 0.78, rz + 0.78);
     }
   }
   // doctors' corner: table, cots, medical crates
   world.box(3, 0.9, 1.4, M.wood, 62, 0.45, 143);
   world.box(2, 0.3, 0.9, M.woodDark, 68, 0.15, 142.5);
   world.box(2, 0.3, 0.9, M.woodDark, 71, 0.15, 143.5);
-  world.box(1, 1, 1, M.wood, 58, 0.5, 143.5);
+  world.crate(1, 1, 1, 58, 0.5, 143.5, { turn: 0.2 });
   // candles + lanterns
-  for (const [cx, cz] of [[62, 141.5], [58, 132], [74, 137], [66, 126]]) {
-    const pl = new THREE.PointLight(0xffa050, 8, 11, 2);
-    pl.position.set(cx, 2, cz);
-    world.scene.add(pl);
-    world.addCullableLight(pl);
-    const fl = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: world.emberTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.7,
-    }));
-    fl.scale.set(0.8, 0.8, 1);
-    fl.position.set(cx, 2, cz);
-    world.scene.add(fl);
-    world.animated.push({ update: (t) => { pl.intensity = 7.5 + Math.sin(t * 12 + cx) * 1.1; } });
+  world.candles(61.2, 0.9, 142.8, 6);
+  world.crate(0.8, 0.62, 0.62, 58, 0.31, 131.4); world.candles(58, 0.62, 131.4, 4);
+  world.crate(0.8, 0.62, 0.62, 74.6, 0.31, 137, { turn: 0.4 }); world.candles(74.6, 0.62, 137, 5);
+  world.crate(0.7, 0.55, 0.6, 66.4, 0.275, 125.4, { turn: -0.3 }); world.candles(66.4, 0.55, 125.4, 4);
+  // roof trusses, and the piers they sit on
+  for (let x = X1 + 7; x < X2 - 3; x += 7.6) {
+    world.box(0.34, 0.42, Z2 - Z1, M.woodDark, x, H - 0.9, (Z1 + Z2) / 2, { solid: false });
+    for (const s of [-1, 1]) { const st = world.box(0.2, 0.24, 3.4, M.woodDark, x, H - 1.75, s < 0 ? Z1 + 1.45 : Z2 - 1.45, { solid: false }); st.rotation.x = s * 0.66; world.box(0.9, H - 1.1, 0.45, M.graniteBig, x, (H - 1.1) / 2, s < 0 ? Z1 + 0.6 : Z2 - 0.6); }
   }
+  for (let z = Z1 + 3; z < Z2 - 1; z += 3) world.box(X2 - X1, 0.2, 0.2, M.woodDark, (X1 + X2) / 2, H - 0.58, z, { solid: false });
 
   // Gaia bank dressing
   world.rubblePile(20, 110, 0, 3, 2, 14);
@@ -796,7 +738,7 @@ function buildBolhao(world) {
         world.scene.add(post);
       }
       if (rand() < 0.45) {                                                                   // crates on top
-        world.box(0.8, 0.7, 0.8, M.wood, x + (rand() - 0.5) * 2, FY + 1.45, row.z, { solid: false });
+        { const u = (rand() - 0.5) * 2; world.crate(0.8, 0.5, 0.6, x + u, FY + 1.35, row.z, { solid: false, turn: u * 0.3 }); }
       }
       if (rand() < 0.3) world.rubblePile(x + (rand() - 0.5) * 3, row.z + 2.6, FY, 1.3, 0.8, 7);
     }
@@ -804,10 +746,12 @@ function buildBolhao(world) {
 
   // ---- dressing: produce crates, a scale, hanging hooks, moss, ash, ivy on the walls
   for (let i = 0; i < 18; i++) {
-    const cx = X1 + 3 + rand() * (X2 - X1 - 6);
-    const cz = Z1 + 3 + rand() * (Z2 - Z1 - 6);
+    let cx = X1 + 3 + rand() * (X2 - X1 - 6), cz = Z1 + 3 + rand() * (Z2 - Z1 - 6);
     const s = 0.55 + rand() * 0.5;
-    world.box(s, s * 0.8, s, rand() < 0.5 ? M.wood : M.woodDark, cx, FY + s * 0.4, cz, { solid: false });
+    // pushed back against the nearest wall, out of the way of anyone running
+    const near = [cx - X1, X2 - cx, cz - Z1], w = near.indexOf(Math.min(...near));
+    if (w === 0) cx = X1 + 1.15 + s / 2; else if (w === 1) cx = X2 - 1.15 - s / 2; else cz = Z1 + 1.15 + s / 2;
+    const dark = rand() < 0.5; if (!world.insideSolid(cx, FY + 0.3, cz)) world.crate(s, s * 0.8, s, cx, FY + s * 0.4, cz, { dark, turn: i * 0.7 });
   }
   world.grassTufts(X1 + 2, X2 - 2, Z1 + 2, Z2 - 2, FY, 90);
   for (const [ix, iz, rot] of [[X1 + 1.4, -180, Math.PI / 2], [X2 - 1.4, -186, -Math.PI / 2], [12, Z1 + 1.4, 0]]) {
@@ -820,15 +764,9 @@ function buildBolhao(world) {
 
   // daylight falling through the holes in the gallery roof — the market reads as a lit
   // space rather than a black box, and the shafts pick out the stall rows
-  const shaftMat = new THREE.MeshBasicMaterial({
-    color: 0xffe6b8, transparent: true, opacity: 0.055, blending: THREE.AdditiveBlending,
-    depthWrite: false, side: THREE.DoubleSide,
-  });
   for (const [sx, sz, r] of [[16, -176, 2.6], [26, -188, 2.0], [6, -182, 2.2]]) {
-    const shaft = new THREE.Mesh(new THREE.ConeGeometry(r, 10, 12, 1, true), shaftMat);
-    shaft.position.set(sx, FY + 5, sz);
-    world.scene.add(shaft);
-    const pool = new THREE.PointLight(0xffe0a8, 13, 17, 2);
+    world.shaft(sx, sz, FY, r, 10);
+    const pool = new THREE.PointLight(0xffe0a8, 7, 17, 2);
     pool.position.set(sx, FY + 3.2, sz);
     world.scene.add(pool);
     world.addCullableLight(pool, 1);   // keep the market readable while you are inside it
@@ -840,12 +778,7 @@ function buildBolhao(world) {
   world.scene.add(brazier);
   world.addCullableLight(brazier, 1);
   world.animated.push({ update: (t) => { brazier.intensity = 11 + Math.sin(t * 10.3) * 2.2 + Math.sin(t * 21) * 1.2; } });
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: world.emberTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85,
-  }));
-  glow.scale.set(2.2, 2.2, 1);
-  glow.position.set(X1 + 4, FY + 1.3, Z1 + 9);
-  world.scene.add(glow);
+  world.fire(X1 + 4, FY + 0.66, Z1 + 9, 1.0);
   world.box(1.3, 0.7, 1.3, M.rust, X1 + 4, FY + 0.35, Z1 + 9, { solid: false });
 
   world.locations.bolhaoGate = new THREE.Vector3(11, FY, -166);
@@ -865,7 +798,28 @@ export function buildDistricts(world) {
   buildGaia(world);
   buildBackdrop(world);
   dressStreets(world);
+  putOutBags(world);
   world.mesher.build(world.scene);
+}
+
+// Rubbish gathers where a wall stops it: look for a clear spot with a wall close on one
+// side and room to walk past on the other.
+function putOutBags(world) {
+  let r = 4021; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+  for (const [x1, x2, z1, z2, y, want] of [[-100, 40, 6, 24, 0, 6], [-24, 38, -88, -58, 12, 5], [-16, 44, -150, -112, 22, 5], [0, 32, -198, -164, 22, 3], [-30, 38, 104, 140, 0, 3]]) {
+    for (let tries = 0, put = 0; tries < 900 && put < want; tries++) {
+      const x = x1 + rnd() * (x2 - x1), z = z1 + rnd() * (z2 - z1), g = world.groundAt(x, z, y + 2);
+      if (g === null || Math.abs(g - y) > 0.3 || world.insideSolid(x, g + 0.4, z)) continue;
+      const wall = (dx, dz, d) => world.insideSolid(x + dx * d, g + 1.7, z + dz * d);
+      const side = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dz]) => wall(dx, dz, 0.75) && !wall(dx, dz, 0.55));
+      if (!side) continue;
+      let room = true;
+      for (let d = 0.6; d <= 3.4; d += 0.4) if (wall(-side[0], -side[1], d) || world.insideSolid(x - side[0] * d, g + 0.4, z - side[1] * d)) room = false;
+      for (const d of [-0.8, 0.8]) if (world.insideSolid(x + side[1] * d, g + 0.4, z + side[0] * d)) room = false;
+      if (!room || Object.values(world.locations).some((l) => l && Math.hypot(l.x - x, l.z - z) < 3.5)) continue;
+      world.bags(x, z, g, 3 + Math.floor(rnd() * 4)); put++;
+    }
+  }
 }
 
 // Street dressing runs last, once every district has registered its solids — otherwise

@@ -23,7 +23,7 @@ function mats() {
     steel: steel([0.075, 0.08, 0.09], 0.55), dark: steel([0.035, 0.037, 0.042], 0.35),
     brass: new THREE.MeshStandardMaterial({ color: 0xa27a34, roughness: 0.38, metalness: 0.9 }),
     walnut: surface({ scan: 'wood_planks_grey', name: 'walnut', size: 0.24, tint: '#6a3f22', gain: 1.25, vary: 0.3, bump: 0.35, rough: 0.72, local: 1 }),
-    plank: surface({ scan: 'weathered_planks', name: 'plank', size: 0.62, tint: '#c9b79c', vary: 0.25, bump: 1.2, local: 1 }),
+    plank: surface({ scan: 'weathered_planks', name: 'plank', size: 0.62, tint: '#a09a8e', vary: 0.3, bump: 1.2, local: 1 }),
     cloth: new THREE.MeshStandardMaterial({ color: 0x4a4335, roughness: 0.98 }),
     nail: new THREE.MeshStandardMaterial({ color: 0x6b5a4c, roughness: 0.6, metalness: 0.75 }),
   };

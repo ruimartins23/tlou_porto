@@ -18,6 +18,7 @@ import { surface, corrugated } from './engine/materials.js';
 import { Mesher } from './engine/mesher.js';
 import { makeWater } from './engine/water.js';
 import { makeAsh, makeParticles } from './engine/motes.js';
+import { prop, brokenBlock, rubbleBed, dock, lightShaft, flame } from './engine/props.js';
 import { Physics, BODY, SHOT, SIGHT, ALL } from './engine/physics.js';
 
 export const WATER_Y = -2;
@@ -87,6 +88,7 @@ export class World {
       hillside: surface({ scan: 'mossy_rock', size: 5, vary: 0.45, moss: 0.3 }),
       earth: surface({ scan: 'rock_ground_02', size: 3.5, moss: 0.35, wet: 0.35 }),
       rubble: surface({ scan: 'concrete_debris', size: 3 }),
+      masonry: surface({ scan: 'white_plaster_02', size: 1.9, name: 'masonry', tint: '#a3957d', speckle: 0.7, moss: 0.5, bump: 1.7, gray: 0.35, vary: 0.45 }),
       rubbleRock: surface({ scan: 'medieval_blocks_03', size: 2.9, name: 'rock', moss: 0.35, tint: '#cbc4b8' }),
       metal: corrugated({}),
       metalWide: corrugated({ size: 3.1 }),
@@ -422,28 +424,26 @@ export class World {
   }
 
   lamp(x, z, groundY, { light = false, broken = false } = {}) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 4.6, 8), this.mats.iron);
-    pole.position.set(x, groundY + 2.3, z);
-    pole.rotation.z = broken ? 0.25 : 0;
-    pole.castShadow = true;
-    this.scene.add(pole);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.42), this.mats.iron);
-    head.position.set(x + (broken ? 0.62 : 0), groundY + (broken ? 4.42 : 4.75), z);
-    if (broken) head.rotation.z = 0.25;
-    this.scene.add(head);
-    this.physics.addCylinder(x, z, 0.13, groundY, groundY + 4.6, BODY | SHOT);
+    const K = 1.2, post = prop('street_lamp_01', 'lamp', { dust: 0.2 });
+    post.scale.setScalar(K);
+    post.position.set(x, groundY - (broken ? 0.05 : 0), z);
+    post.rotation.set(0, (x * 1.7 + z) % 3, broken ? 0.13 : 0, 'ZYX');
+    this.scene.add(post);
+    this.physics.addCylinder(x, z, 0.17, groundY, groundY + 4.6, BODY | SHOT);
     if (!broken && light) {
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffc878 }));
-      bulb.position.set(x, groundY + 4.68, z);
+      const top = groundY + 3.3 * K;
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(5.2, 3.0, 1.2) }));
+      bulb.scale.y = 1.7;
+      bulb.position.set(x, top, z);
       this.scene.add(bulb);
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: this.glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.7,
+        map: this.glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.32,
       }));
-      glow.scale.set(2.4, 2.4, 1);
-      glow.position.set(x, groundY + 4.7, z);
+      glow.scale.set(1.0, 1.0, 1);
+      glow.position.set(x, top, z);
       this.scene.add(glow);
       const pl = new THREE.PointLight(0xffb86b, 12, 15, 1.8);
-      pl.position.set(x, groundY + 4.4, z);
+      pl.position.set(x, top, z);
       this.scene.add(pl);
       this.addCullableLight(pl);
       this.animated.push({ update: (t) => { pl.intensity = 11 + Math.sin(t * 13.7) * 1.2 + Math.sin(t * 7.3) * 0.8; } });
@@ -455,60 +455,165 @@ export class World {
   // in mid-air — so no rock ever hovers over a gap.
   rubblePile(x, z, groundY, radius = 2.2, height = 1.4, count = 12) {
     const grp = new THREE.Group();
+    let n = Math.abs(Math.round(x * 13 + z * 7));
     const place = (rr, y, s) => {
-      const a = rand() * Math.PI * 2;
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), this.mats.rubbleRock);
+      const a = rand() * Math.PI * 2, i = n++;
+      // mostly blocks out of the walls, lying roughly flat; now and then a mossed boulder
+      const rock = i % 6 === 5
+        ? prop('rock_moss_set_01', 'rock' + (1 + i % 5), { moss: 0.5 })
+        : new THREE.Mesh(brokenBlock(i % 7), i % 3 ? this.mats.granite : this.mats.masonry);
       rock.position.set(x + Math.cos(a) * rr, y, z + Math.sin(a) * rr);
-      rock.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+      const tx = rand() * 3, ty = rand() * 3, tz = rand() * 3;
+      rock.rotation.set((tx - 1.5) * 0.36, ty * 2.1, (tz - 1.5) * 0.36);
+      rock.scale.setScalar(i % 6 === 5 ? s * 0.72 : s);
       rock.castShadow = true;
       rock.receiveShadow = true;
       grp.add(rock);
       // each rock is its own obstacle, so the edge of the heap is where it looks to be
-      this.physics.addCylinder(rock.position.x, rock.position.z, s * 0.86, groundY - 0.1, y + s * 0.78);
+      this.physics.addCylinder(rock.position.x, rock.position.z, s * 0.86, groundY - 0.1, y + s * 0.66);
     };
     // base layer — grounded rocks across the whole footprint (bigger toward the centre)
     for (let i = 0; i < count; i++) {
       const rr = Math.sqrt(rand()) * radius;                 // uniform over the disc
       const centrality = 1 - rr / radius;
       const s = 0.34 + (0.4 + centrality * 0.8) * rand() * radius * 0.4;
-      place(rr, groundY + s * 0.5, s);                        // base half-buried in the floor
+      place(rr, groundY + s * 0.3, s * 0.72);                 // sunk a little into what fell with it
     }
     // cap layer — a few larger rocks near the centre, resting on the mound (supported, not floating)
     const caps = Math.max(2, Math.round(count / 4));
     for (let i = 0; i < caps; i++) {
       const rr = rand() * radius * 0.42;                      // stay over the dense centre
-      const s = 0.5 + rand() * radius * 0.32;
-      place(rr, groundY + Math.min(height, s * 0.75 + 0.25), s);
+      const s = 0.4 + rand() * radius * 0.2;
+      place(rr, groundY + Math.min(height, s * 0.7 + 0.2), s);
     }
+    // and what broke off them, scattered round the edge
+    let q = n * 31 + 7; const rnd = () => ((q = (q * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < count * 2; i++) {
+      const a = rnd() * 6.283, d = radius * (0.45 + rnd() * 0.75), k = 0.07 + rnd() * rnd() * 0.17;
+      const bit = new THREE.Mesh(brokenBlock(i % 7, true), i % 4 === 1 ? this.mats.roof : i % 3 ? this.mats.masonry : this.mats.granite);
+      bit.position.set(x + Math.cos(a) * d, groundY + k * 0.45, z + Math.sin(a) * d); bit.rotation.set(rnd() * 0.6, rnd() * 6, rnd() * 0.6); bit.scale.setScalar(k);
+      bit.castShadow = bit.receiveShadow = true; grp.add(bit);
+    }
+    const bed = new THREE.Mesh(rubbleBed(radius * 1.12, 0.2, n), this.mats.rubble);
+    bed.position.set(x, groundY + 0.015, z);
+    bed.receiveShadow = true;
+    grp.add(bed);
     this.scene.add(grp);
     return grp;
   }
 
   carWreck(x, z, groundY, rotY = 0) {
+    const covers = ['#ffffff', '#c9b79a', '#8fa3a0', '#d0a48c', '#a9ad9b'];
+    const car = prop('covered_car', 'car', { paint: covers[Math.abs(Math.round(x + z)) % covers.length], dust: 0.75 });
     const grp = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(4.1, 1.0, 1.8), this.mats.rust);
-    body.position.y = 0.75;
-    body.castShadow = true;
-    grp.add(body);
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.75, 1.7), this.mats.dark);
-    cabin.position.set(-0.2, 1.6, 0);
-    cabin.castShadow = true;
-    grp.add(cabin);
-    const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.25, 10);
-    for (const [wx, wz] of [[-1.4, 0.9], [1.4, 0.9], [-1.4, -0.9], [1.4, -0.9]]) {
-      const wheel = new THREE.Mesh(wheelGeo, this.mats.dark);
-      wheel.position.set(wx, 0.36, wz);
-      wheel.rotation.x = Math.PI / 2;
-      grp.add(wheel);
-    }
+    car.rotation.y = Math.PI / 2;
+    car.position.y = -0.03;                                   // the tyres went flat years ago
+    grp.add(car);
     grp.position.set(x, groundY, z);
     grp.rotation.y = rotY;
     this.scene.add(grp);
-    // turned with the car: hull, then the cabin set back on top of it
-    this.physics.addBox(x, z, 2.05, 0.9, groundY, groundY + 1.25, rotY);
-    const cc = Math.cos(rotY), cs = Math.sin(rotY);
-    this.physics.addBox(x - 0.2 * cc, z + 0.2 * cs, 1.1, 0.85, groundY + 1.2, groundY + 1.98, rotY);
-    this.occluders.push(body);
+    // turned with the car: the body, then the roof set in from its ends
+    this.physics.addBox(x, z, 2.16, 0.88, groundY, groundY + 0.95, rotY);
+    this.physics.addBox(x, z, 1.15, 0.74, groundY + 0.9, groundY + 1.36, rotY);
+    this.occluders.push(car);
+    return grp;
+  }
+
+  // Rubbish put out for a collection that never came.
+  bags(x, z, y, n = 4) {
+    let r = Math.abs(Math.round(x * 31 + z * 17)) + 3; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < n; i++) {
+      const b = prop('trashbag', 'bag', { dust: 0.55 }), k = 0.85 + rnd() * 0.5, a = i * 2.3 + rnd(), d = i ? 0.34 + rnd() * 0.16 : 0;
+      b.position.set(x + Math.cos(a) * d, y - 0.02 + (i > 3 ? 0.36 : 0), z + Math.sin(a) * d);
+      b.rotation.set((rnd() - 0.5) * 0.3, rnd() * 6, (rnd() - 0.5) * 0.3); b.scale.setScalar(k);
+      this.scene.add(b);
+    }
+    this.physics.addCylinder(x, z, n > 2 ? 0.62 : 0.4, y, y + 0.5);
+  }
+
+  // A row of casks on their sides, heads to the aisle, and a second row lying in its hollows.
+  casks(x, z, y, n, upper) {
+    const K = 1.72, R = 0.36 * K, lay = (cx, cy, i) => {
+      const b = prop('wine_barrel_01', 'barrel', { dust: 0.6 });
+      b.scale.setScalar(K); b.rotation.set(Math.PI / 2, 0, 0); b.rotation.order = 'XYZ';
+      const hold = new THREE.Group(); hold.add(b); b.position.set(0, 0, -0.437 * K);
+      hold.position.set(cx, cy, z); hold.rotation.z = (i * 2.39) % 6.28;
+      this.scene.add(hold);
+    }, gap = R * 2 + 0.1, x0 = x - gap * (n - 1) / 2, lift = Math.sqrt(4 * R * R - gap * gap / 4);
+    for (let i = 0; i < n; i++) lay(x0 + i * gap, y + R, i + Math.round(x));
+    if (upper) for (let i = 0; i < n - 1; i++) if ((i + Math.round(x + z)) % 4 !== 3) lay(x0 + (i + 0.5) * gap, y + R + lift, i + 5);
+  }
+
+  // A few stubs of candle in their own wax, lit.
+  candles(x, y, z, n = 4, { power = 8, reach = 11, priority = 0 } = {}) {
+    const wax = this._wax ??= new THREE.MeshStandardMaterial({ color: 0xcdbb95, roughness: 0.55, emissive: 0x5a2c0c, emissiveIntensity: 0.5 });
+    for (let i = 0; i < n; i++) {
+      const h = 0.07 + ((i * 37) % 11) * 0.011, a = i * 2.4, d = i ? 0.08 + (i % 3) * 0.02 : 0, cx = x + Math.cos(a) * d, cz = z + Math.sin(a) * d;
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.024, h, 10), wax); c.position.set(cx, y + h / 2, cz); this.scene.add(c);
+      const f = flame(0.075, 0.13, i + x); f.position.set(cx, y + h, cz); this.scene.add(f);
+    }
+    const pl = new THREE.PointLight(0xffa050, power, reach, 2); pl.position.set(x, y + 0.42, z);
+    this.scene.add(pl); this.addCullableLight(pl, priority);
+    this.animated.push({ update: (t) => { pl.intensity = power * (0.94 + Math.sin(t * 12 + x) * 0.09 + Math.sin(t * 27.3 + z) * 0.05); } });
+  }
+
+  // A fire big enough to stand round.
+  fire(x, y, z, k = 1) { for (let i = 0; i < 4; i++) { const f = flame((0.75 - i * 0.09) * k, (1.05 - i * 0.16) * k, i * 1.7 + x); f.position.set(x + Math.cos(i * 2.2) * 0.17 * k * (i ? 1 : 0), y, z + Math.sin(i * 2.2) * 0.17 * k * (i ? 1 : 0)); this.scene.add(f); } }
+
+  // A nailed-up crate: boards inside a frame, a brace across two sides.
+  crate(w, h, d, x, y, z, { solid = true, turn = 0, dark = false } = {}) {
+    const g = new THREE.Group(), T = 0.028, B = Math.min(0.1, w * 0.13), A = dark ? this.mats.wood : this.mats.woodDark, F = dark ? this.mats.woodDark : this.mats.wood;
+    const put = (a, b, c, u, v, q, mat = F, rz = 0) => { const m = new THREE.Mesh(this.unitBox(), mat); m.scale.set(a, b, c); m.position.set(u, v, q); m.rotation.z = rz; m.castShadow = m.receiveShadow = true; g.add(m); };
+    const rows = Math.max(3, Math.round(h / 0.17)), bh = h / rows;
+    for (let i = 0; i < rows; i++) { const v = -h / 2 + (i + 0.5) * bh; for (const s of [-1, 1]) { put(w - T * 2, bh - 0.012, T, 0, v, s * (d / 2 - T * 1.5), A); put(T, bh - 0.012, d - T * 4, s * (w / 2 - T * 1.5), v, 0, A); } }
+    const n = Math.max(3, Math.round(w / 0.17)); for (let i = 0; i < n; i++) put(w / n - 0.012, T, d - T * 2, -w / 2 + (i + 0.5) * w / n, h / 2 - T * 1.5, 0, A);
+    for (const s of [-1, 1]) for (const q of [-1, 1]) { put(B, h, T, s * (w - B) / 2, 0, q * (d - T) / 2); put(w - B * 2, B, T, 0, s * (h - B) / 2, q * (d - T) / 2); put(T, h, B, s * (w - T) / 2, 0, q * (d - B) / 2 - q * T); put(T, B, d - B * 2, s * (w - T) / 2, q * (h - B) / 2, 0); }
+    const len = Math.hypot(w - B * 2, h - B * 2); for (const q of [-1, 1]) put(len, B * 0.9, T * 0.8, 0, 0, q * (d - T) / 2, F, q * Math.atan2(h - B * 2, w - B * 2));
+    g.position.set(x, y, z); g.rotation.y = turn; this.scene.add(g);
+    if (solid) this.physics.addBox(x, z, w / 2, d / 2, y - h / 2, y + h / 2, turn);
+    return g;
+  }
+
+  // A slatted waiting-room bench along x, its back to -z.
+  bench(x, y, z, w) {
+    const put = (a, b, c, u, v, q, mat = this.mats.wood, rx = 0) => { const m = new THREE.Mesh(this.unitBox(), mat); m.scale.set(a, b, c); m.position.set(x + u, y + v, z + q); m.rotation.x = rx; m.castShadow = m.receiveShadow = true; this.scene.add(m); };
+    for (let i = 0; i < 5; i++) put(w, 0.035, 0.085, 0, 0.46, -0.21 + i * 0.105);
+    for (let i = 0; i < 5; i++) put(w, 0.085, 0.032, 0, 0.60 + i * 0.105, -0.29 - i * 0.022, this.mats.wood, -0.2);
+    for (const u of [-w / 2 + 0.12, -w / 6, w / 6, w / 2 - 0.12]) { put(0.05, 0.46, 0.05, u, 0.23, 0.22, this.mats.iron); put(0.05, 1.1, 0.05, u, 0.55, -0.33, this.mats.iron, -0.12); put(0.05, 0.05, 0.56, u, 0.43, -0.03, this.mats.iron); put(0.05, 0.05, 0.44, u, 0.66, 0.0, this.mats.iron); }
+    this.solid(x - w / 2, x + w / 2, y, y + 0.5, z - 0.35, z + 0.27); this.solid(x - w / 2, x + w / 2, y, y + 1.1, z - 0.42, z - 0.27);
+  }
+
+  // Dusty light under a hole in a roof.
+  shaft(x, z, y, r, h) { const s = lightShaft(r, h); s.position.set(x, y + h / 2, z); this.scene.add(s); return s; }
+
+  // A pitched roof with its ridge along x or z, closed by a gable of `wall` at each end.
+  gable(x1, x2, z1, z2, y, rise, { axis = 'x', over = 0.7, wall = this.mats.plaster, inset = 0, holes = null } = {}) {
+    const alongX = axis === 'x', L = alongX ? x2 - x1 : z2 - z1, half = (alongX ? z2 - z1 : x2 - x1) / 2;
+    const grp = new THREE.Group(), slope = rise / half, a = Math.atan(slope), run = (half + over) / Math.cos(a), T = 0.24;
+    for (const s of [-1, 1]) {
+      // whole, or in patches with the ones over a hole left out
+      const nx = holes ? Math.round((L + over * 2) / 1.6) : 1, nz = holes ? Math.round(run / 1.6) : 1, w = (L + over * 2) / nx, d = run / nz;
+      for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
+        const lx = -L / 2 - over + (i + 0.5) * w, along = (k + 0.5) * d, lz = s * along * Math.cos(a);
+        const X = (x1 + x2) / 2 + (alongX ? lx : lz), Z = (z1 + z2) / 2 + (alongX ? lz : -lx);
+        if (holes?.some(([hx, hz, r]) => Math.hypot(X - hx, Z - hz) < r + 0.5 + Math.sin(i * 5.1 + k * 3.7) * 0.5)) continue;
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(w, T, d), this.mats.roof);
+        slab.position.set(lx, rise - along * Math.sin(a) + T / 2, lz);
+        slab.rotation.x = s * a;
+        slab.castShadow = slab.receiveShadow = true;
+        grp.add(slab);
+      }
+    }
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, L + over * 2, 10), this.mats.roof);
+    cap.rotation.z = Math.PI / 2; cap.position.y = rise + T * 0.8; cap.castShadow = true; grp.add(cap);
+    const tri = new THREE.Shape(); tri.moveTo(-half, 0); tri.lineTo(half, 0); tri.lineTo(0, rise); tri.closePath();
+    for (const s of [-1, 1]) {
+      const end = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: 0.5, bevelEnabled: false }).translate(0, 0, -0.25).rotateY(Math.PI / 2), wall);
+      end.position.x = s * (L / 2 - 0.25 - inset); end.castShadow = end.receiveShadow = true; grp.add(end);
+    }
+    if (!alongX) grp.rotation.y = Math.PI / 2;
+    grp.position.set((x1 + x2) / 2, y, (z1 + z2) / 2);
+    this.scene.add(grp);
     return grp;
   }
 
@@ -566,6 +671,17 @@ export class World {
     }
     inst.instanceColor.needsUpdate = true;
     this.scene.add(inst);
+    // and broad-leaved dock among it, where there is a little more soil
+    const D = dock(), n = Math.max(3, Math.round(count / 4)), leaves = new THREE.InstancedMesh(D.g, D.m, n);
+    leaves.receiveShadow = true;
+    let r = Math.abs(Math.round(x1 * 11 + z1 * 5)) + 7; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < n; i++) {
+      dummy.position.set(x1 + rnd() * (x2 - x1), y, z1 + rnd() * (z2 - z1));
+      dummy.rotation.y = rnd() * 6.28; dummy.scale.setScalar(0.6 + rnd() * 0.8); dummy.updateMatrix();
+      if (this.insideSolid(dummy.position.x, y + 0.3, dummy.position.z)) dummy.matrix.makeScale(0, 0, 0);
+      leaves.setMatrixAt(i, dummy.matrix);
+    }
+    this.scene.add(leaves);
     return inst;
   }
 

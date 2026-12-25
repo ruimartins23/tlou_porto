@@ -32,7 +32,22 @@ function unpack(buf, meta) {
   g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(buf, n * 16, n * 4), 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(buf, n * 20, n * 4), 4, true));
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, n * 24, meta.indices), 1));
-  return { g, meta };
+  return { g, meta, far: coarse(g) };
+}
+
+// The same body for when it is a street away: corners that fall in the same small cell of
+// space (and of the texture, so seams stay shut) are drawn as one. It borrows every buffer.
+function coarse(g, cell = 0.034) {
+  const P = g.attributes.position, T = g.attributes.uv, I = g.index, rep = new Map(), to = new Uint16Array(P.count), out = [];
+  for (let i = 0; i < P.count; i++) {
+    const head = P.getY(i) > 1.42 ? 0.6 : 1, c = cell * head;
+    const key = `${Math.floor(P.getX(i) / c)},${Math.floor(P.getY(i) / c)},${Math.floor(P.getZ(i) / c)},${Math.floor(T.getX(i) * 7)},${Math.floor(T.getY(i) * 7)}`;
+    if (!rep.has(key)) rep.set(key, i); to[i] = rep.get(key);
+  }
+  for (let i = 0; i < I.count; i += 3) { const a = to[I.getX(i)], b = to[I.getX(i + 1)], c = to[I.getX(i + 2)]; if (a !== b && b !== c && a !== c) out.push(a, b, c); }
+  const f = new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) f.setAttribute(k, g.attributes[k]);
+  f.setIndex(new THREE.BufferAttribute(new Uint16Array(out), 1)); f.boundingSphere = g.boundingSphere; f.boundingBox = g.boundingBox;
+  return f;
 }
 
 // ---------------------------------------------------------------- how a body looks
@@ -79,8 +94,8 @@ const ease = (k) => k * k * (3 - 2 * k);
 
 export class Body {
   constructor(id, look = {}) {
-    const { g, meta } = DATA[id];
-    this.meta = meta;
+    const { g, meta, far } = DATA[id];
+    this.meta = meta; this.full = g; this.far = far;
     this.group = new THREE.Group();
     this.bones = {};
     const list = meta.bones.map((b) => { const o = new THREE.Bone(); o.name = b.name; this.bones[b.name] = o; return o; });
@@ -116,6 +131,10 @@ export class Body {
     this.quirk = { lean: 0, limp: 0, head: 0, ...look.quirk };
     this.pose(0);
   }
+
+  // (a ghost drawn over the body follows whichever is showing)
+  // full detail up close, the light version down the street (with some give, so it never dithers)
+  detail(d) { const m = this.mesh, want = d > (m.geometry === this.far ? 17 : 20) ? this.far : this.full; if (m.geometry !== want) { m.geometry = want; if (this.ghost) this.ghost.geometry = want; } }
 
   _down(a, b) { const x = b[0] - a[0], y = b[1] - a[1]; return -Math.PI / 2 - Math.atan2(y, x); }
 
@@ -275,7 +294,7 @@ export class Body {
     const m = new THREE.SkinnedMesh(this.mesh.geometry, material);
     m.bind(this.mesh.skeleton, this.mesh.bindMatrix);
     m.boundingSphere = this.mesh.boundingSphere;
-    return m;
+    return this.ghost = m;
   }
 
   _apply() {

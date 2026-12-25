@@ -147,9 +147,10 @@ export function surface(o) {
   if (o.wet) {
     // damp first darkens the joints, then stands in the low places and goes still
     const low = far.g.mul(0.6).add(mid.r.mul(0.4)).toVar();
-    const damp = smoothstep(0.34, 0.62, low.add(float(1).sub(ao).mul(0.25))).mul(wetness).mul(select(g.up, float(1), float(0.25))).toVar();
+    const rained = smoothstep(0.13, 0.30, sky.tex.sample(positionWorld.add(vec3(0, 1.2, 0)).sub(sky.min).div(sky.size)).a).toVar();     // not under a roof
+    const damp = smoothstep(0.34, 0.62, low.add(float(1).sub(ao).mul(0.25))).mul(wetness).mul(select(g.up, float(1), float(0.25))).mul(rained).toVar();
     const edge = float(1).sub(float(o.wet).mul(0.42)).toVar();
-    const pool = smoothstep(edge, edge.add(0.09), low.add(float(1).sub(D.g).mul(0.14))).mul(wetness).mul(select(g.up, float(1), float(0))).toVar();
+    const pool = smoothstep(edge, edge.add(0.09), low.add(float(1).sub(D.g).mul(0.14))).mul(wetness).mul(select(g.up, float(1), float(0))).mul(rained).toVar();
     color = color.mul(mix(float(1), float(0.56), damp)).mul(mix(float(1), float(0.62), pool));
     rough = mix(mix(rough, rough.mul(0.62), damp), float(0.045), pool);
     n = mix(n, vec3(0, 0, 1), pool.mul(0.94));

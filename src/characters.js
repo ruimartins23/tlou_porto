@@ -140,7 +140,8 @@ export class NPC {
       this.figure.s.look += (THREE.MathUtils.clamp(dy, -0.9, 0.9) - this.figure.s.look) * Math.min(1, dt * 5);
       this.group.rotation.y += dy * Math.min(1, dt * 2.4);
     }
-    if (Math.hypot(dx, dz) < 40) this.figure.pose(dt);
+    const far = Math.hypot(dx, dz); this.figure.detail(far);
+    if (far < 40) this.figure.pose(dt);
   }
 }
 
@@ -247,6 +248,7 @@ export class Enemy {
       color: 0xdfe8ff, transparent: true, opacity: 0.4,
       depthTest: false, depthWrite: false, fog: false,
     });
+    this.figure.detail(100);
     this.ghost = this.figure.shade(this.ghostMat);
     this.ghost.renderOrder = 998;
     this.ghost.visible = false;
@@ -581,6 +583,7 @@ export class Enemy {
     S.look += (turn - S.look) * soft;
     // far off, a body is a few pixels tall: every third frame is plenty
     this.poseT = (this.poseT || 0) + dt; this.poseN = (this.poseN || 0) + 1;
+    F.detail(away);
     if (this.group.visible && (away < 26 || this.poseN % 3 === 0)) { F.pose(this.poseT); this.poseT = 0; }
     if (walking) {
       this.stepD = (this.stepD || 0) + went;
