@@ -517,6 +517,19 @@ eight stages and a set of checks since replaced. This is the current one.
   themselves. The game also forgot which language had been chosen. `starttest` covers both.
 - 631 stretches of wall, 4.5 km in all, were blank because a neighbour touched some other part of the same wall.
 
+**What playing at normal speed found.** The story bot was slowed to real time, with sound, and photographed
+every nine seconds. Nothing in the suite looked at a picture that was moving, and that was where the worst
+flaw was:
+
+- Motion between frames was kept in an 8-bit texture that cannot hold a negative number, so whatever moved
+  left or up was taken to be standing still. While walking, 3.4% of the picture was plainly wrong: streaked
+  paving, torn edges, balconies without railings. It is now about 0.2%. `motioncheck` measures it.
+- The first frame measured motion against the shifted camera, for good. The bug above had been hiding it.
+- During conversations the camera stayed wherever it had been left, often on a wall. It now turns to whoever
+  is speaking, unless reduced motion is on.
+- Streets tilted sideways, one point in ten by a quarter or more, because paths over the same open ground were
+  settled at different heights. The map tool now joins them and levels each street from kerb to kerb.
+
 **A picture test that nearly lied.** `--update-snapshots` keeps the old picture when the difference happens to
 fall under the limit, so a change of 1.09% against a limit of 1% was "updated" without being written and
 failed on the next run. Use `--update-snapshots=all`.

@@ -95,7 +95,7 @@ npm run preview   # serve the built bundle locally
 - **[Vite](https://vitejs.dev/)** — dev server & bundler
 - **WebAudio** — footsteps, weapons, rain and the river are synthesised as you play; voices and music are recordings made by the tools below
 
-The engine lives in [`src/engine/`](src/engine/): `physics.js` (solids, slopes, sliding, vaulting), `nav.js` (the map enemies and Beatriz walk by), `render.js` (the frame: shadows, contact shading, temporal anti-aliasing, bloom, grade), `shadows.js`, `materials.js` (scanned surfaces that weather, run with damp and mirror the street in puddles), `bounce.js` and `skylight.js` (light off the houses, and how much sky every corner sees), `air.js` and `rain.js`, `people.js` and `hands.js` (skinned bodies), `rehearse.js` (everything drawn once behind the loading screen, so nothing is drawn for the first time in play), `water.js`.
+The engine lives in [`src/engine/`](src/engine/): `physics.js` (solids, slopes, sliding, vaulting), `nav.js` (the map enemies and Beatriz walk by), `render.js` (the frame: shadows, contact shading, bloom, grade), `temporal.js` (one clean picture out of many small ones, standing or moving), `shadows.js`, `materials.js` (scanned surfaces that weather, run with damp and mirror the street in puddles), `bounce.js` and `skylight.js` (light off the houses, and how much sky every corner sees), `air.js` and `rain.js`, `people.js` and `hands.js` (skinned bodies), `rehearse.js` (everything drawn once behind the loading screen, so nothing is drawn for the first time in play), `water.js`.
 
 The city is built by [`src/city/`](src/city/), square by square, in workers. The game is the rest of [`src/`](src/): `script.js` (every word of the story) and `story.js` (what makes it happen), `characters.js` (enemy AI and Beatriz), `crowd.js`, `company.js`, `player.js`, `weapons.js`, `weather.js`, `voice.js`, `barks.js`, `music.js`, `echo.js`, `audio.js`, `pad.js`, `paper.js` (the map), `ui.js`, and `main.js` (the loop).
 
@@ -115,7 +115,7 @@ With the dev server on port 5188 (`npx vite --port 5188`):
 
 | | |
 |---|---|
-| `npm run checks` | twenty-four checks at once, in about two minutes. One of them plays the whole story on foot |
+| `npm run checks` | twenty-five checks at once, in a little over two minutes. One of them plays the whole story on foot, and one compares the picture while you move with the same view at rest |
 | `npm run test:visual` | seven pictures compared with the last accepted ones |
 | `npm run frames -- id,x,0,z,yaw,pitch` | what a real frame costs, standing there |
 | `node artifacts/firstvisit.mjs` | how long the loading screen lasts on a machine that has never seen the game |

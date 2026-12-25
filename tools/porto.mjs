@@ -77,7 +77,7 @@ export const SITES = {
   station: { a: [49.6, 22, -130], o: [201, -538.5], y: 57.8, yaw: -0.121, flat: [[44, 232, -150.5, -109.5]], sunk: [[52, 88, -146, -114]], tall: [[49, 91, -149, -111, 16]],
     add: [[[204, -575.5], [246, -572], [245, -558], [203, -560.4]], 13, [[246, -572], [292, -567.8], [291, -553.6], [245, -558]], 9, [[292, -567.8], [338, -563.7], [337, -549.3], [291, -553.6]], 9, [[338, -563.7], [383, -559.6], [382, -545], [337, -549.3]], 9, [[198, -517.4], [240, -511.6], [238, -495], [197, -502]], 13, [[240, -511.6], [286, -506.2], [283, -491], [238, -495]], 9, [[286, -506.2], [332, -500.9], [328, -487], [283, -491]], 9, [[332, -500.9], [378, -495.5], [372, -483], [328, -487]], 9] },
   market: { a: [13, 22, -163.8], o: [467, -893.6], y: 79.8, yaw: -0.303, flat: [[-14, 40, -199.5, -161]], tall: [[-12, 38, -198, -192, 9], [-12, -6, -198, -170, 9], [32, 38, -198, -170, 9]], add: [[[454.6, -936.4], [502.2, -921.4], [513, -943], [535, -998], [541, -1015], [489, -1031]], 10.5] },
-  se: { a: [80.7, 28, -60], o: [114.2, -230], y: 76, yaw: 0, flat: [[70, 115, -80, -40]], tall: [[82, 114, -77, -43, 22], [81, 90, -78, -68, 34], [81, 90, -52, -42, 34]], add: [[[147.6, -241], [151, -241], [151, -249], [166, -247], [165, -240], [182, -240], [182, -224], [164, -223], [165, -215], [151, -213], [151, -222], [147.6, -222]], 13] },
+  se: { a: [80.7, 28, -60], o: [114.2, -230], y: 76, yaw: 0, flat: [[70, 115, -80, -40], [63, 70, -70, -42]], tall: [[82, 114, -77, -43, 22], [81, 90, -78, -68, 34], [81, 90, -52, -42, 34]], add: [[[147.6, -241], [151, -241], [151, -249], [166, -247], [165, -240], [182, -240], [182, -224], [164, -223], [165, -215], [151, -213], [151, -222], [147.6, -222]], 13] },
   caves: { a: [62.5, 0, 121.6], o: [-54.5, 437.4], y: 3.5, yaw: 0.102, flat: [[38, 87, 116, 148]], tall: [[40, 85, 122, 146, 11]], add: [[[-68, 466.4], [-34, 462.8], [-15, 488], [-11, 498], [-30, 506], [-57, 513]], 10] },
 };
 const toW = (s, x, z) => { const c = Math.cos(s.yaw), n = Math.sin(s.yaw), dx = x - s.a[0], dz = z - s.a[2]; return { x: s.o[0] + dx * c + dz * n, z: s.o[1] - dx * n + dz * c }; };
@@ -150,13 +150,28 @@ for (const s of S) {
 }
 for (const v of V) { v.p = prior(v.x, v.z); for (const k of KNOWN) { const d = Math.hypot(v.x - k.x, v.z - k.z); if (d < k.r) { v.pin = k.y; } } v.h = v.pin ?? v.p; }
 const nb = V.map(() => []); for (const [a, b, L] of link) { nb[a].push([b, 1 / L]); nb[b].push([a, 1 / L]); }
-for (let it = 0; it < 900; it++) {
+const settle = (rounds) => { for (let it = 0; it < rounds; it++) {
   for (let i = 0; i < V.length; i++) {
     const v = V[i]; if (v.pin !== null) { v.h += (v.pin - v.h) * 0.5; continue; }
     let s = v.w * v.p, w = v.w; for (const [j, k] of nb[i]) { s += V[j].h * k; w += k; } v.h = s / w;
   }
   // no street is steeper than people build them, no stair steeper than people climb
   for (let r = 0; r < 3; r++) for (const [a, b, L, m] of link) { const d = V[b].h - V[a].h, o = Math.abs(d) - m * L; if (o > 0) { const c = Math.sign(d) * o * 0.5; if (V[a].pin === null) V[a].h += c; if (V[b].pin === null) V[b].h -= c; } }
+} };
+settle(900);
+// Two paths across the same open ground are the same ground. Once the hills have found their
+// height, ways that pass close by with nothing between them are made to agree: no house, no
+// wall, no stair, and not where one runs along the top of a drop and the other at its foot.
+{
+  const stair = new Set(), cell = new Map(), key = (x, z) => `${Math.floor(x / 14)},${Math.floor(z / 14)}`, bars = new Map(), cut = (a, b, c, d) => { const o = (p, q, r) => (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
+  for (const s of S) if (s.v && s.kind === 'steps') for (const v of s.v) stair.add(v);
+  for (const w of walls) for (let i = 0; i + 1 < w.p.length; i++) { const [a, b] = [w.p[i], w.p[i + 1]], n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 7) || 1; for (const k of new Set(Array.from({ length: n + 1 }, (_, t) => key(a.x + (b.x - a.x) * t / n, a.z + (b.z - a.z) * t / n)))) (bars.get(k) || bars.set(k, []).get(k)).push([a, b]); }
+  V.forEach((v, i) => { if (!stair.has(i)) { const k = key(v.x, v.z); (cell.get(k) || cell.set(k, []).get(k)).push(i); } });
+  let n = 0; const around = (m, v) => { const out = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) out.push(...(m.get(key(v.x + i * 14, v.z + j * 14)) || [])); return out; };
+  V.forEach((v, i) => { if (stair.has(i)) return; const near = new Set(nb[i].map((e) => e[0])), wall = around(bars, v); for (const j of around(cell, v)) { if (j <= i || near.has(j)) continue; const u = V[j], L = Math.hypot(u.x - v.x, u.z - v.z); if (L > 13 || L < 0.5 || Math.abs(u.h - v.h) > Math.min(3.2, 0.5 * L + 0.4)) continue;
+    let open = true; for (let t = 0.15; t < 0.9 && open; t += 0.17) if (buildingAt(v.x + (u.x - v.x) * t, v.z + (u.z - v.z) * t) >= 0) open = false; if (!open || wall.some(([a, b]) => cut(v, u, a, b))) continue;
+    link.push([i, j, L, 0.12]); nb[i].push([j, 1.5 / L]); nb[j].push([i, 1.5 / L]); n++; } });
+  console.log('paths over the same ground, joined', n); settle(500);
 }
 // where a known height and a slope cannot both be true, the slope wins
 for (let r = 0; r < 2500; r++) { let bad = 0; for (const [a, b, L, m] of link) { const d = V[b].h - V[a].h, o = Math.abs(d) - m * L; if (o > 0.002) { const c = Math.sign(d) * o * 0.52; V[a].h += c; V[b].h -= c; bad++; } } if (!bad) break; }
@@ -181,6 +196,26 @@ for (let n = 0; n < N; n++) if (wsum[n]) { H[n] /= wsum[n]; held[n] = 1; }
 }
 // paviours leave no lumps: the skin is worked smooth, the squares most of all
 for (let it = 0; it < 7; it++) { const was = H.slice(); for (let j = 1; j < D - 1; j++) for (let i = 1; i < W - 1; i++) { const n = j * W + i, m = (was[n - 1] + was[n + 1] + was[n - W] + was[n + W]) / 4; H[n] += (m - was[n]) * (it < 3 ? 0.7 : 0.45); } }
+// A square is one surface from edge to edge, however many paths the map draws across it...
+const flat = new Uint8Array(N);
+for (const q of squares) {
+  const xs = q.p.map((v) => v.x), zs = q.p.map((v) => v.z), i0 = Math.max(1, Math.floor((Math.min(...xs) - BOX.x1) / G)), i1 = Math.min(W - 2, Math.ceil((Math.max(...xs) - BOX.x1) / G)), j0 = Math.max(1, Math.floor((Math.min(...zs) - BOX.z1) / G)), j1 = Math.min(D - 2, Math.ceil((Math.max(...zs) - BOX.z1) / G)), own = [];
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (inside(q.p, gx(i), gz(j))) { own.push(j * W + i); flat[j * W + i] = 1; }
+  for (let it = 0; it < 260; it++) for (const n of own) H[n] += ((H[n - 1] + H[n + 1] + H[n - W] + H[n + W]) / 4 - H[n]) * 1.6;
+}
+// ...and a street is level from kerb to kerb, whatever the hill does on either side of it
+{
+  const num = new Float32Array(N), den = new Float32Array(N), out = new Float32Array(N).fill(9), EASE = 3.6;
+  for (const s of S) if (s.v) { const r = Math.max(3.3, s.w / 2 + 2); for (let e = 0; e + 1 < s.v.length; e++) {
+    const a = V[s.v[e]], b = V[s.v[e + 1]], dx = b.x - a.x, dz = b.z - a.z, LL = dx * dx + dz * dz || 1, R = r + EASE;
+    for (let j = Math.max(0, Math.ceil((Math.min(a.z, b.z) - R - BOX.z1) / G)); j <= Math.min(D - 1, (Math.max(a.z, b.z) + R - BOX.z1) / G); j++) for (let i = Math.max(0, Math.ceil((Math.min(a.x, b.x) - R - BOX.x1) / G)); i <= Math.min(W - 1, (Math.max(a.x, b.x) + R - BOX.x1) / G); i++) {
+      const x = gx(i) - a.x, z = gz(j) - a.z, t = Math.max(0, Math.min(1, (x * dx + z * dz) / LL)), d = Math.hypot(x - dx * t, z - dz * t); if (d > R) continue;
+      const n = j * W + i, k = 1 / (d + 0.4) ** 2; num[n] += (a.h + (b.h - a.h) * t) * k; den[n] += k; out[n] = Math.min(out[n], Math.max(0, d - r));
+    }
+  } }
+  for (let n = 0; n < N; n++) if (den[n] && !flat[n]) { const k = 1 - out[n] / EASE; H[n] += (num[n] / den[n] - H[n]) * k * k * (3 - 2 * k); }
+}
+for (let it = 0; it < 2; it++) { const was = H.slice(); for (let j = 1; j < D - 1; j++) for (let i = 1; i < W - 1; i++) { const n = j * W + i; H[n] += ((was[n - 1] + was[n + 1] + was[n - W] + was[n + W]) / 4 - was[n]) * 0.4; } }
 // the floors of the halls, and the ground eased up to them
 for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
   const n = j * W + i, x = gx(i), z = gz(j);
