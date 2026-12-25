@@ -9,12 +9,14 @@ const BASE = `${import.meta.env?.BASE_URL ?? '/'}voice/`, KEEP = 170;
 const plain = (w) => (typeof w === 'string' ? w : w.en);
 
 export class Voices {
-  constructor(audio) { this.audio = audio; this.list = null; this.kept = new Map(); this.live = new Set(); this.turn = 0; this.now = null; this.level = 0; this.quiet = 0; this.hush = 0; this.last = {}; this.caption = null; }
+  constructor(audio) { this.audio = audio; this.list = null; this.kept = new Map(); this.live = new Set(); this.turn = 0; this.now = null; this.level = 0; this.quiet = 0; this.hush = 0; this.last = {}; this.caption = null;
+    // Neither of these has to wait for a click, and the click is usually on Begin, with the first line right behind it.
+    this.reader = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 24000);     // they were recorded at this rate; keep them at it
+    this.ready = fetch(`${BASE}list.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((l) => (this.list = l)); }
 
   async init() {
     const ctx = this.audio.ctx; this.mouth = ctx.createAnalyser(); this.mouth.fftSize = 512; this.wave = new Float32Array(512); this.mouth.connect(this.audio.speech);
-    this.reader = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 24000);     // they were recorded at this rate; keep them at it
-    this.list = await fetch(`${BASE}list.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    await this.ready;
     for (const [k, n] of Object.entries(THROATS)) for (let i = 0; i < n; i++) await this.load(`throat/${k}${i}`);
     await this.learn();
   }
@@ -32,8 +34,11 @@ export class Voices {
   say(line, next = []) {
     this.stop(); const who = plain(line.speaker), text = tr(line.text), id = voiceId(Lang.cur, who, text); if (!this.audio.ctx) return false;
     if (this.list && !/\p{L}/u.test(text)) { this.now = { who, id, from: 0, src: null, over: true }; this.quiet = -1.3; return true; }     // somebody saying nothing takes a moment too
-    if (!this.has(id)) return false; const turn = this.turn; this.now = { who, id, from: 0, src: null };
-    this.load(id).then((b) => { if (b && turn === this.turn) this.speak(b, 0); }); for (const n of next) this.load(voiceId(Lang.cur, plain(n.speaker), tr(n.text))); return true;
+    if (this.list && !this.has(id)) return false; const turn = this.turn, n = this.now = { who, id, from: 0, src: null };
+    this.ready.then(() => this.load(id)).then((b) => {
+      if (turn !== this.turn) return; if (b && !this.held) this.speak(b, 0); else if (b) n.buffer = b;                    // paused meanwhile: it starts when the game does
+      else { n.over = true; this.quiet = -1.5 - text.length / 15; }                                                         // lost on the way: leave time to read it
+    }); this.ready.then(() => { for (const q of next) this.load(voiceId(Lang.cur, plain(q.speaker), tr(q.text))); }); return true;
   }
   speak(buffer, from) {
     const ctx = this.audio.ctx, n = this.now, src = ctx.createBufferSource(), turn = this.turn; src.buffer = buffer; src.connect(this.mouth); src.start(0, from); n.src = src; n.buffer = buffer; n.at = ctx.currentTime - from; this.heard = turn;

@@ -38,5 +38,16 @@ if (!live) console.log('SKIP  this machine renders no audio: only the files were
   check('a Corvo shouts, from where they stand', r.bark && r.pan > 0.4 && r.gain > 0.1, `pan ${r.pan?.toFixed(2)}, gain ${r.gain?.toFixed(2)}, caption "${r.cap}"`); check('and not over themselves', r.twice === false); check('the shout is captioned', /Corvo/.test(r.cap)); check('Beatriz speaks in passing', r.her && /Beatriz/.test(r.herCap), r.herCap);
   check('danger brings the drums', r.hunt !== null && r.huntGain > 0.2, `gain ${r.huntGain.toFixed(2)}`); check('and they leave when it does', r.gone !== null); check('the caves ring longer than the street', r.caves > r.street * 3, `${r.caves.toExponential(1)} against ${r.street.toExponential(1)}`);
 }
+// The very first thing a new player does is press Begin, and the first line is right behind it. Here even
+// the list of recordings only turns up a second and a half later, as it might on a slow line.
+{
+  const cold = await browser.newPage({ viewport: { width: 960, height: 540 } }); cold.on('pageerror', (e) => errors.push(String(e).slice(0, 160))); let let_go; const late = new Promise((r) => { let_go = r; });
+  await cold.route('**/voice/list.json', async (r) => { await late; await r.continue(); }); await cold.addInitScript(() => { window.__cold = true; });
+  await cold.goto('http://127.0.0.1:5188', { waitUntil: 'domcontentloaded' }); await cold.waitForFunction(() => document.getElementById('loading').classList.contains('done') && !!window.__game, null, { timeout: 60000 });
+  await cold.click('#btn-start'); setTimeout(let_go, 1500);
+  const first = await cold.waitForFunction(() => window.__game.ui.audio.voices.now?.src && window.__game.ui.audio.voices.now.id, null, { timeout: 9000 }).then((h) => h.jsonValue()).catch(() => null);
+  const on = first && await cold.waitForFunction((id) => { const n = window.__game.ui.audio.voices.now; return n?.src && n.id !== id; }, first, { timeout: 14000 }).then(() => true).catch(() => false);
+  check('the first line of the game is spoken, however soon you begin', !!first); check('and the second follows it', !!on); await cold.close();
+}
 check('no errors', !errors.length, errors.slice(0, 3).join(' | ')); await browser.close();
 for (const r of results) console.log(`${r.pass ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  (${r.detail})` : ''}`); console.log(`${results.filter((r) => r.pass).length}/${results.length}`); process.exit(results.every((r) => r.pass) ? 0 : 1);
