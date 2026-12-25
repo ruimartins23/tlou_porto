@@ -298,7 +298,11 @@ export class Enemy {
   }
 
   // begin (or refresh) a search of a spot — walk there, then sweep a couple of nearby points
+  // Corvos talk. Until their voices have arrived, they make the noise they used to.
+  call(kind, old, how) { const V = this.audio?.voices; if (!V?.list) { if (old) this.audio?.play(old, this.group.position); return false; } return V.bark(this, kind, how); }
+
   startInvestigate(pos) {
+    if (this.type === 'corvo' && (this.state === 'patrol' || this.state === 'wait')) this.call('wary', 'corvo');
     this.noiseTarget = pos ? pos.clone() : this.group.position.clone();
     if (this.state !== 'chase') {
       this.state = 'investigate';
@@ -396,6 +400,7 @@ export class Enemy {
       this.audio?.play(this.type === 'corvo' ? 'manDown' : 'infectedDown', this.group.position);
       return true;
     } else {
+      if (this.type === 'corvo') this.call('hurt', null, { chance: 0.7 });
       // getting hit reveals the player
       this.state = 'chase';
       this.suspicion = 1;
@@ -486,7 +491,7 @@ export class Enemy {
       this.suspicion = Math.min(1, this.suspicion + (1.0 + seen * 2.4) * dt * (playerMoving ? 1.4 : 0.9));
       if (this.suspicion >= 1) {
         if (this.state !== 'chase') {  // just locked on — roar/shout and rally the others
-          this.audio?.play(this.type === 'corvo' ? 'corvoAlert' : 'chaseRoar', p);
+          if (this.type === 'corvo') this.call('alert', 'corvoAlert'); else this.audio?.play('chaseRoar', p);
           this.onSpotted?.(playerPos.clone(), this.type);
         }
         this.state = 'chase';
@@ -505,7 +510,11 @@ export class Enemy {
       const d = p.distanceTo(playerPos);
       const chasing = this.state === 'chase';
       this.growlT = chasing ? (0.9 + Math.random() * 1.3) : (2.5 + Math.random() * 5);
-      if (d < 44) this.audio?.play(this.cfg.growl, p);
+      if (this.type === 'corvo') { if (d < 44 && this.call(chasing ? 'fight' : this.state === 'investigate' ? 'wary' : 'idle', 'corvo', { chance: chasing ? 0.5 : 0.6 }) && !chasing) this.growlT = 9 + Math.random() * 11; }
+      else if (d < 44) {
+        if (this.type === 'errante' && !chasing && d < 16 && this.audio?.voices?.bark(this, 'lost', { chance: 0.4 })) this.growlT += 5;
+        else { this.audio?.play(chasing && this.type === 'errante' && Math.random() < 0.6 ? 'attackSnarl' : this.cfg.growl, p); if (this.type === 'eco' && Math.random() < 0.3) this.audio?.play('errante', p); }
+      }
     }
 
     // state machine
@@ -543,6 +552,7 @@ export class Enemy {
             this.noiseTarget = new THREE.Vector3(target.x + Math.cos(a) * r, target.y, target.z + Math.sin(a) * r);
           } else {
             this.suspicion = 0; this.state = 'patrol'; this.searchHops = 0;   // lost the trail
+            if (this.type === 'corvo') this.call('lost');
           }
         }
       }

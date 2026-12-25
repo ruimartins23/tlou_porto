@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { tr, Lang, UI_TEXT } from './lang.js';
 import { RECIPES, COMPONENTS } from './player.js';
+import { Settings } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -50,7 +51,7 @@ export class UI {
   prompt(text, key = 'E') {
     const el = $('prompt');
     if (text) {
-      el.querySelector('b').textContent = key;
+      el.querySelector('b').textContent = this.pad ? this.pad.key(key) : key;
       $('prompt-text').textContent = tr(text);
       el.style.display = 'block';
     } else {
@@ -98,7 +99,7 @@ export class UI {
   setTutorial(text) {
     const el = $('tutorial');
     if (!el) return;
-    const str = text ? tr(text) : '';
+    const said = text ? tr(text) : '', str = this.pad ? this.pad.text(said) : said;
     if (str === this._tut) return;
     this._tut = str;
     if (str) {
@@ -117,7 +118,7 @@ export class UI {
 
   toast(text, ms = 4200) {
     const el = $('toast');
-    el.textContent = tr(text);
+    el.textContent = this.pad ? this.pad.text(tr(text)) : tr(text);
     el.style.opacity = 1;
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => { el.style.opacity = 0; }, ms);
@@ -287,7 +288,14 @@ export class UI {
     $('dialogue-text').textContent = tr(line.text);
     $('dialogue-choices').style.display = 'none';
     $('dialogue-next').style.display = 'block';
-    this.audio?.play('dialogue');
+    if (!this.audio?.voices?.say(line, this.dialogueQueue.slice(this.dialogueIndex + 1, this.dialogueIndex + 3))) this.audio?.play('dialogue');
+  }
+  // Once a line has been heard to the end, and a breath after it, the next one follows.
+  tickDialogue() { if (this.dialogueActive && !this.choiceMode && Settings.autoplay && (this.audio?.voices?.quiet || 0) > 0.6) this.advanceDialogue(); }
+
+  // Something said in passing, with nobody stopping to listen.
+  caption(who, line, ms = 2500) {
+    const el = $('caption'), said = tr(line); el.replaceChildren(); if (who) { const b = document.createElement('b'); b.textContent = who; el.append(b, ' '); } el.append(who ? said : `“${said}”`); el.classList.toggle('lost', !who); el.classList.add('on'); clearTimeout(this._cap); this._cap = setTimeout(() => el.classList.remove('on'), ms);
   }
 
   advanceDialogue() {
@@ -303,7 +311,7 @@ export class UI {
   }
 
   showChoices() {
-    this.choiceMode = true;
+    this.choiceMode = true; this.audio?.voices?.stop();
     const wrap = $('dialogue-choices');
     wrap.innerHTML = '';
     $('dialogue-next').style.display = 'none';
@@ -327,7 +335,7 @@ export class UI {
   }
 
   endDialogue() {
-    this.dialogueActive = false;
+    this.dialogueActive = false; this.audio?.voices?.stop();
     document.body.classList.remove('talking');
     $('dialogue').style.display = 'none';
     if (this.onDialogueEnd) {

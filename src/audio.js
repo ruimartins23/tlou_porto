@@ -1,4 +1,14 @@
-// CINZA — all audio synthesized with WebAudio, no asset files.
+// CINZA — the sound of the place: worked out as it is needed with WebAudio, except for the
+// voices (voice.js), which were recorded. Four channels meet in the master: the world, which
+// gets the echo of wherever you are standing; speech; music; and the menus, which are dry.
+import { Echo } from './echo.js';
+import { Music } from './music.js';
+import { Voices } from './voice.js';
+
+const MENU = new Set(['pickup', 'objective', 'dialogue', 'click', 'craft', 'success', 'focusIn', 'paper']);
+// what the infected used to be made of, and the recordings that have taken over from it
+const THROAT = { errante: ['moan', 0.85], chaseRoar: ['roar', 1.15], attackSnarl: ['snarl', 0.95], infectedDown: ['die', 0.9] };
+
 export class GameAudio {
   constructor() {
     this.ctx = null;
@@ -10,6 +20,7 @@ export class GameAudio {
     this.listener = null;     // camera, set by main — for positional audio
     this.maxAudible = 60;
     this._dest = null;        // temp routing target for the current play() call
+    this.levels = { voice: 1, music: 0.7 }; this.voices = new Voices(this); this.music = new Music(this);
   }
 
   init() {
@@ -18,9 +29,16 @@ export class GameAudio {
     this.ctx = new AC();
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.68;
-    this.master.connect(this.ctx.destination);
-    this.startAmbience();
+    const lid = this.ctx.createDynamicsCompressor(); lid.threshold.value = -5; lid.knee.value = 5; lid.ratio.value = 14; lid.attack.value = 0.002; lid.release.value = 0.16;
+    this.master.connect(lid).connect(this.ctx.destination);        // a shotgun in a vault must not clip
+    const bus = (g = 1) => { const b = this.ctx.createGain(); b.gain.value = g; b.connect(this.master); return b; };
+    this.air = bus(); this.sfx = bus(); this.menu = bus(); this.speech = bus(); this.tune = bus(0);
+    this.send = this.ctx.createGain(); this.sfx.connect(this.send); const near = this.ctx.createGain(); near.gain.value = 0.3; this.speech.connect(near).connect(this.send);
+    this.echo = new Echo(this.ctx, this.send, this.master); this.echo.prepare();
+    this.startAmbience(); this.voices.init(); this.music.init(); this.mix();
   }
+
+  mix() { if (!this.ctx) return; const t = this.ctx.currentTime; this.speech.gain.setTargetAtTime(this.levels.voice, t, 0.03); this.tune.gain.setTargetAtTime(this.levels.music, t, 0.05); }
 
   resume() {
     if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
@@ -70,7 +88,7 @@ export class GameAudio {
       lfo.connect(lg).connect(filt.frequency);
       lfo.start();
     }
-    src.connect(filt).connect(g).connect(this.master);
+    src.connect(filt).connect(g).connect(this.air);
     src.start();
     return { gain: g, target: gain };
   }
@@ -95,7 +113,8 @@ export class GameAudio {
   }
 
   // mix per zone — [river, wind, room, herd]
-  setZone(zone) {
+  setZone(zone, outdoors = 1) {
+    if (this.echo) this.echo.set(zone, outdoors);
     if (!this.ctx || !this.beds || this.zone === zone) return;
     this.zone = zone;
     const MIX = {
@@ -143,7 +162,7 @@ export class GameAudio {
     let at = t + 0.05; g.gain.linearRampToValueAtTime(loud, at);
     for (const k of [0.35, 0.8, 0.4, 0.55, 0.22]) { at += 0.28 + Math.random() * 0.4; g.gain.linearRampToValueAtTime(loud * k, at); }
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(this.master); src.start(t); src.stop(t + dur);
+    src.connect(f).connect(g).connect(this.air); src.start(t); src.stop(t + dur);
     if (near > 0.45 && outdoors > 0.4) { this.noiseBurst(0.09, 0.30 * near, 2600, 0, 'highpass'); this.noiseBurst(0.4, 0.26 * near, 1300, 0.03); }
   }
 
@@ -179,7 +198,7 @@ export class GameAudio {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(gainV, t + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(g).connect(this._dest || this.master);
+    osc.connect(g).connect(this._dest || this.sfx);
     osc.start(t);
     osc.stop(t + dur + 0.05);
   }
@@ -194,7 +213,7 @@ export class GameAudio {
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(gainV, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(filt).connect(g).connect(this._dest || this.master);
+    src.connect(filt).connect(g).connect(this._dest || this.sfx);
     src.start(t);
     src.stop(t + dur + 0.1);
   }
@@ -212,7 +231,7 @@ export class GameAudio {
     const pan = Math.max(-1, Math.min(1, (dx * e[0] + dy * e[1] + dz * e[2]) / dist));
     const sp = this.ctx.createStereoPanner();
     sp.pan.value = pan;
-    sp.connect(gn).connect(this.master);
+    sp.connect(gn).connect(this.sfx);
     return sp;
   }
 
@@ -226,7 +245,9 @@ export class GameAudio {
 
   tick(dt) {
     if (!this.ctx) return;
-    this.tickBells(dt);
+    this.tickBells(dt); this.voices.tick(dt); this.music.tick(dt);
+    // everything else makes room for somebody talking
+    const hush = this.voices.now?.src ? 0.5 : 1; this._hush = (this._hush ?? 1) + (hush - (this._hush ?? 1)) * Math.min(1, dt * 4); if (Math.abs(this._hush - this.air.gain.value) > 0.002) this.air.gain.value = this._hush;
     // ease each bed toward its zone target
     if (this.beds) {
       for (const k in this.beds) {
@@ -254,6 +275,8 @@ export class GameAudio {
 
   play(name, pos = null) {
     if (!this.ctx) return;
+    const T = THROAT[name]; if (T && pos && this.voices.throat(T[0], pos, T[1])) return;
+    if (MENU.has(name)) this._dest = this.menu;
     if (pos) {
       const dest = this.spatialDest(pos);
       if (dest === 'silent') return;   // too far to hear
@@ -524,7 +547,7 @@ export class GameAudio {
       g.gain.linearRampToValueAtTime(0.05, this.ctx.currentTime + 2.5);
       o1.connect(filt);
       o2.connect(filt);
-      filt.connect(g).connect(this.master);
+      filt.connect(g).connect(this.air);
       o1.start();
       o2.start();
       this.droneNodes = { o1, o2, g };

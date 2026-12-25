@@ -253,6 +253,14 @@
     border-left: 1px solid var(--gold);
   }
   body.talking #toast { bottom: 260px; }
+  #caption {
+    position: absolute; bottom: 208px; left: 50%; transform: translateX(-50%); max-width: min(620px, 78%); text-align: center;
+    color: #ece5d6; font-size: 16px; line-height: 1.4; text-shadow: 0 0 5px #000, 0 1px 3px #000, 0 0 14px rgba(0,0,0,0.7); opacity: 0; transition: opacity 0.28s;
+  }
+  #caption.on { opacity: 1; }
+  #caption b { color: var(--gold); font: 600 11px/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; margin-right: 6px; }
+  #caption.lost { font-style: italic; color: #b9b3a5; font-size: 15px; }
+  body.talking #caption { opacity: 0; }
 
   /* area title cards */
   /* the enamel plates on Porto's street corners: white on deep blue, a thin white rule */
@@ -347,6 +355,9 @@
   }
   .choice:hover, .choice:focus-visible { color: var(--ash); padding-left: 10px; border-color: rgba(184,160,92,0.55); }
   .choice:focus-visible { outline: 2px solid var(--ash); outline-offset: 2px; }
+  .choice.padon { color: var(--ash); padding-left: 10px; border-color: rgba(184,160,92,0.75); }
+  body.pad .padon:not(.choice) { outline: 2px solid var(--gold); outline-offset: 4px; border-radius: 2px; }
+  body.pad .switch .padon + .track { outline: 2px solid var(--gold); outline-offset: 3px; }
   .choice .num {
     color: var(--gold); font-family: var(--mono); font-size: 12px; flex: 0 0 auto;
     border: 1px solid rgba(184,160,92,0.4); border-radius: 3px; padding: 1px 7px;
@@ -716,6 +727,7 @@
     <div id="tutorial"></div>
     <div id="detect"><div></div></div>
     <div id="marker"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 1.4 14.6 8 8 14.6 1.4 8Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="8" r="2.1" fill="currentColor"/></svg><span class="dist"></span></div>
+    <div id="caption" aria-live="polite"></div>
     <div id="toast"></div>
     <div id="street" aria-live="polite"><span></span></div>
     <div id="areacard"><div class="pt" id="areacard-pt"></div><div class="sub" id="areacard-sub"></div></div>
@@ -728,7 +740,7 @@
     <div id="dialogue-inner">
       <div id="dialogue-speaker"></div>
       <div id="dialogue-text"></div>
-      <div id="dialogue-next">[E] <span data-i18n="interactContinue">continue</span></div>
+      <div id="dialogue-next"><i id="dialogue-key" style="font-style:normal">[E]</i> <span data-i18n="interactContinue">continue</span></div>
       <div id="dialogue-choices"></div>
     </div>
   </div>
@@ -786,6 +798,21 @@
       <div class="setrow">
         <label><span data-i18n="setVolume">Volume</span><span class="val" id="val-vol">100%</span></label>
         <input type="range" id="set-vol" min="0" max="1.5" step="0.05" value="1">
+      </div>
+      <div class="setrow">
+        <label for="set-voice"><span data-i18n="setVoice">Voices</span><span class="val" id="val-voice">100%</span></label>
+        <input type="range" id="set-voice" min="0" max="1.5" step="0.05" value="1">
+      </div>
+      <div class="setrow">
+        <label for="set-music"><span data-i18n="setMusic">Music</span><span class="val" id="val-music">70%</span></label>
+        <input type="range" id="set-music" min="0" max="1.5" step="0.05" value="0.7">
+      </div>
+      <div class="setrow">
+        <label class="switch" for="set-auto">
+          <span data-i18n="setAuto">Conversations continue by themselves</span>
+          <input type="checkbox" id="set-auto"><span class="track"></span>
+        </label>
+        <div class="hint" data-i18n="setAutoHint">When a line has been spoken, the next one follows. E or a click still skips ahead.</div>
       </div>
 
       <div class="setgroup" data-i18n="setGroupComfort">Comfort</div>
@@ -859,7 +886,7 @@
     </button>
     <div id="controls-panel"><div class="controls-hint" id="controls-hint-title"></div></div>
     <div class="footnote" id="loading-note" data-i18n="loadingNote">Aim for the head. Take them silently from behind. Runners are loud; walkers live longer.</div>
-    <div class="credits"><span data-i18n="mapCredit">Map data © OpenStreetMap contributors (ODbL)</span> · <span data-i18n="hillCredit">Elevation: Copernicus DEM, © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA</span> · <span data-i18n="scanCredit">Scans by Poly Haven and bodies by MakeHuman, CC0</span></div>
+    <div class="credits"><span data-i18n="mapCredit">Map data © OpenStreetMap contributors (ODbL)</span> · <span data-i18n="hillCredit">Elevation: Copernicus DEM, © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA</span> · <span data-i18n="scanCredit">Scans by Poly Haven and bodies by MakeHuman, CC0</span> · <span data-i18n="soundCredit">Voices synthesised with Kokoro and its European Portuguese fine-tune by logus2k; the infected from CC0 recordings by artisticdude and Darsycho</span></div>
   </div>
 
   <div id="pause-screen" class="screen hidden">

@@ -18,6 +18,8 @@ import { PaperMap, walked } from './paper.js';
 import { Settings, rules, loadSettings, saveSettings, applySettings, pixelRatioFor } from './settings.js';
 import { hasSave, saveGame, loadGame, clearSave } from './save.js';
 import { Tutorial } from './tutorial.js';
+import { Company } from './company.js';
+import { Pad } from './pad.js';
 import { Weather } from './weather.js';
 import { Navigator } from './engine/nav.js';
 import { light, groundMaterial, clock as gameClock } from './engine/materials.js';
@@ -45,6 +47,9 @@ const CONTROLS = {
   },
 };
 
+// a first visit has every shader to build: say so, rather than let it look stuck
+const slow = setTimeout(() => { $('loading-msg').dataset.i18n = 'loadingFirst'; $('loading-msg').textContent = tr(UI_TEXT.loadingFirst); }, 8000);
+let gamepad = null;
 function applyStaticLang() {
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n');
@@ -60,8 +65,9 @@ function applyStaticLang() {
   // "<b>J</b> notebook" could break between the keycap and its label; keep pairs whole
   const pairs = (html) => html.replace(/<b>(.*?)<\/b>\s*([^&<]*)/g,
     (m, k, label) => `<span class="pair"><b>${k}</b> ${label.trim()}</span>`);
-  if (th) th.innerHTML = pairs(CONTROLS.title[Lang.cur]);
-  if (ph) ph.innerHTML = pairs(CONTROLS.pause[Lang.cur]);
+  if (th) th.innerHTML = pairs(gamepad?.active ? gamepad.help() : CONTROLS.title[Lang.cur]);
+  if (ph) ph.innerHTML = pairs(gamepad?.active ? gamepad.help() : CONTROLS.pause[Lang.cur]);
+  const T = (s) => (gamepad ? gamepad.text(s) : s); $('dialogue-key').textContent = T('[E]'); for (const [id, k] of [['listen-ind', 'V'], ['crouch-ind', 'C']]) $(id).querySelector('.key').textContent = gamepad ? gamepad.key(k) : k;
   // the six a player needs to start; everything else is one keystroke away
   const kl = $('keyline-essential');
   if (kl) {
@@ -73,7 +79,7 @@ function applyStaticLang() {
   const lb = document.getElementById('btn-lang');
   if (lb) lb.textContent = tr(UI_TEXT.langLabel);
   const wr = document.getElementById('weapon-reload');
-  if (wr) wr.textContent = '[R] ' + tr(UI_TEXT.reload);
+  if (wr) wr.textContent = T('[R] ') + tr(UI_TEXT.reload);
 }
 
 // What a player actually needs before the first door. The full reference is behind the
@@ -139,6 +145,11 @@ const follower = new Follower(scene, world);
 const weapons = new WeaponSystem(camera, world, audio, player);
 const story = new Story(scene, world, ui, audio, player, follower, weapons);
 const weather = new Weather(scene, engine, world, audio);
+const company = new Company({ audio, follower, player, world });
+audio.voices.caption = (who, line, ms) => { if (!ui.dialogueActive) ui.caption(who, line, ms); };
+// A browser will not make a sound until it has been touched: the first touch starts the tune.
+const wake = () => { removeEventListener('pointerdown', wake, true); removeEventListener('keydown', wake, true); if (started) return; audio.init(); audio.resume(); audio.listener = camera; applySettings({ engine, audio }); audio.music.moment('title', 3); };
+addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true);
 
 // ---------------------------------------------------------------- settings
 loadSettings();
@@ -155,7 +166,8 @@ function syncSettingsUI() {
   $('set-sens').value = Settings.sensitivity;
   $('set-bright').value = Settings.brightness;
   $('set-vol').value = Settings.volume;
-  $('set-motion').checked = !!Settings.reducedMotion;
+  $('set-motion').checked = !!Settings.reducedMotion; $('set-auto').checked = !!Settings.autoplay;
+  $('set-voice').value = Settings.voice; $('val-voice').textContent = Math.round(Settings.voice * 100) + '%'; $('set-music').value = Settings.music; $('val-music').textContent = Math.round(Settings.music * 100) + '%';
   $('val-sens').textContent = Number(Settings.sensitivity).toFixed(2);
   $('val-bright').textContent = Number(Settings.brightness).toFixed(2);
   $('val-vol').textContent = Math.round(Settings.volume * 100) + '%';
@@ -186,6 +198,8 @@ let settingsOpen = false;
 $('set-sens').addEventListener('input', (e) => { Settings.sensitivity = +e.target.value; syncSettingsUI(); saveSettings(); });
 $('set-bright').addEventListener('input', (e) => { Settings.brightness = +e.target.value; applyAll(); syncSettingsUI(); saveSettings(); });
 $('set-vol').addEventListener('input', (e) => { Settings.volume = +e.target.value; applyAll(); syncSettingsUI(); saveSettings(); });
+for (const k of ['voice', 'music']) $(`set-${k}`).addEventListener('input', (e) => { Settings[k] = +e.target.value; applySettings({ engine, audio }); syncSettingsUI(); saveSettings(); });
+$('set-auto').addEventListener('change', (e) => { Settings.autoplay = e.target.checked; saveSettings(); });
 document.querySelectorAll('.dbtn').forEach((b) => b.addEventListener('click', () => { Settings.difficulty = b.dataset.d; applyAll(); syncSettingsUI(); saveSettings(); }));
 $('set-fov').addEventListener('input', (e) => { Settings.fov = +e.target.value; applyAll(); syncSettingsUI(); saveSettings(); });
 document.querySelectorAll('.qbtn[data-q]').forEach((b) => b.addEventListener('click', () => {
@@ -225,6 +239,8 @@ let dead = false;
 let journalOpen = false;
 const trail = [];
 let paper = null;                                    // the map, made the first time it is unfolded
+gamepad = ui.pad = new Pad({ player, weapons, ui, enemies, world, look: () => Settings.sensitivity, calm: () => Settings.reducedMotion, map: () => (paper?.open ? paper : null), changed: () => { applyStaticLang(); ui._tut = null; },
+  fire: () => { weapons.fire(); ui.setWeapon(weapons); }, pause: () => { if (!started || ended || dead) return; if (paused) setPaused(false); else { document.exitPointerLock?.(); setPaused(true); } } });
 let craftOpen = false;
 
 player.uiBlocked = () => ui.dialogueActive || paused || journalOpen || craftOpen || settingsOpen || dead || !!paper?.open;
@@ -545,6 +561,7 @@ player.onDeath = () => onPlayerDeath();
 let hitstopT = 0;
 const hitstop = (sec) => { hitstopT = Math.max(hitstopT, Settings.reducedMotion ? sec * 0.4 : sec); };
 weapons.onHit = (headshot, killed) => {
+  gamepad.rumble(killed ? 0.6 : 0.3, 0.35, 90);
   ui.hitMarker(headshot, killed);
   hitstop(headshot ? 0.085 : (killed ? 0.065 : 0.03));
 };
@@ -577,7 +594,7 @@ function syncOverlay() {
 }
 
 function setPaused(on) {
-  paused = on;
+  paused = on; audio.voices.hold(on);
   if (on && craftOpen) craftOpen = ui.toggleCraft(player, false);  // Esc/blur closes the kit too
   if (on) paper?.toggle(false);
   $('pause-screen').classList.toggle('hidden', !on);
@@ -590,7 +607,7 @@ function setPaused(on) {
 applyStaticLang();
 $('btn-lang').addEventListener('click', (e) => {
   e.currentTarget.blur();
-  setLang(Lang.cur === 'en' ? 'pt' : 'en');
+  setLang(Lang.cur === 'en' ? 'pt' : 'en'); audio.voices.learn();
   applyStaticLang();
   ui.refreshObjective();
   ui.renderJournal();
@@ -611,6 +628,7 @@ $('btn-start').addEventListener('click', (e) => {
   started = true;
   audio.init();
   audio.resume();
+  audio.music.stop('title', 5);
   applyAll();               // the audio context exists now — honour the saved volume
   audio.listener = camera; // positional audio: pan/attenuate by enemy world position
   $('title-screen').classList.add('hidden');
@@ -750,7 +768,8 @@ function tick(dt) {
     if ((pending[i].t -= dt) <= 0) pending.splice(i, 1)[0].fn();
   }
 
-  world.update(t, dt);
+  world.update(t, dt); gamepad.update(dt);
+  if (!started) audio.tick(dt);        // the river, and the tune, under the title
   if (started && !ended && !dead) {
     if (!paused && !frozen && !paper?.open) {          // unfolding a map stops the clock
       // listen mode (hold V) — focus to sense the infected through walls; roots you to a creep
@@ -767,8 +786,9 @@ function tick(dt) {
       story.update(t, dt, player.position);
       follower.low = player.crouching;
       follower.update(dt, t, player.position, player.yaw, player.moving);
+      story.mouths(dt); ui.tickDialogue();
       audio.tick(dt);
-      audio.setZone(zoneFor(player.position));
+      audio.setZone(zoneFor(player.position), weather.outdoors);
       ui.setWeapon(weapons); // keep reload/ammo readout live
       audio.setHeartbeat(player.health > 0 && player.health <= 30);
 
@@ -793,6 +813,7 @@ function tick(dt) {
         const d = e.group.position.distanceTo(player.position);
         if (holdEnemies && !e.dead) { e.setGhost(false); continue; }
         if (e.dead) {
+          if (!e.mourned) { e.mourned = true; if (e.type === 'corvo' && e.deathT < 2) { const f = enemies.find((o) => o !== e && o.type === 'corvo' && o.active && !o.dead && o.state === 'chase' && o.group.position.distanceTo(e.group.position) < 28); if (f) after(0.6, () => { if (!f.dead && f.active) audio.voices.bark(f, 'down'); }); } }
           if (e.deathT < 98) { if (e.type === 'corvo') deadCorvos++; else deadInfected++; }
           if (e.deathT < 2) e.update(dt, t, player.position, false, false, () => {});
           e.setGhost(false);
@@ -803,7 +824,7 @@ function tick(dt) {
         e.perceiveSteps(player.position, player.running, player.moving, player.crouching, dt);
         e.update(dt, t, player.position, player.moving, player.running, (dmg) => {
           if (!player.takeDamage(dmg)) return;
-          ui.flashDamage();
+          ui.flashDamage(); gamepad.rumble(0.8, 0.5, 190);
           ui.showDamageFrom(bearingTo(e.group.position));   // which way the hit came from
           ui.setHealth(player.health, player.maxHealth);
           if (player.health <= 0) onPlayerDeath();
@@ -830,6 +851,8 @@ function tick(dt) {
       // across the terrace could keep a beat suppressed forever and the stage could
       // never advance.
       story.combatHot = (!!hunter && hunterD < 14) || player.hurtT > 0;
+      audio.music.danger = hunter ? 1 : maxSuspicion;
+      if (!holdEnemies) company.update(dt, { enemies, hunter, hunterD, rel: hunter ? bearingTo(hunter.group.position) : 0 });
       // Point at the nearest hunter while it is off screen. Something sprinting at your
       // back with no cue is what "it appeared out of nowhere" actually means.
       if (hunter) {
@@ -969,6 +992,7 @@ if (!window.__simOnly && !window.__cold) await rehearse(engine, { water: world.w
   const bar = $('loading-bar');
   if (bar) bar.style.transform = 'scaleX(1)';
   requestAnimationFrame(() => requestAnimationFrame(() => {
+    clearTimeout(slow);
     $('loading').classList.add('done');
     setTimeout(() => { $('loading').style.display = 'none'; }, 700);
   }));

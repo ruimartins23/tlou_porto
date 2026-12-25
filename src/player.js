@@ -119,7 +119,7 @@ export class Player {
 
   get moving() {
     return this.canControl &&
-      (this.keys['KeyW'] || this.keys['KeyA'] || this.keys['KeyS'] || this.keys['KeyD']);
+      (!!this.stick && Math.hypot(this.stick.x, this.stick.y) > 0.02 || this.keys['KeyW'] || this.keys['KeyA'] || this.keys['KeyS'] || this.keys['KeyD']);
   }
 
   setTorch(on) {
@@ -459,12 +459,13 @@ export class Player {
       let speed = run ? RUN : this.crouching ? CROUCH : WALK;
       if (this.focusing) speed = Math.min(speed, CROUCH);
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
-      const ahead = (this.keys['KeyW'] ? 1 : 0) - (this.keys['KeyS'] ? 1 : 0);
-      const side = (this.keys['KeyD'] ? 1 : 0) - (this.keys['KeyA'] ? 1 : 0);
+      const T = this.stick, ahead = (this.keys['KeyW'] ? 1 : 0) - (this.keys['KeyS'] ? 1 : 0) + (T ? T.y : 0);
+      const side = (this.keys['KeyD'] ? 1 : 0) - (this.keys['KeyA'] ? 1 : 0) + (T ? T.x : 0);
       wx = fx * ahead - fz * side; wz = fz * ahead + fx * side;
       const l = Math.hypot(wx, wz);
       if (l > 0) {
         this.running = run && !this.vault;
+        if (!this.running) speed *= Math.min(1, l);      // a stick pushed halfway is a slow walk
         if (ahead < 0) speed *= 0.82;       // nobody backs away at a full run
         wx = (wx / l) * speed; wz = (wz / l) * speed;
       }

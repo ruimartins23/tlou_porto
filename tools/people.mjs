@@ -23,6 +23,7 @@ export const CAST = {
     patch: [[813, 235, 96, 625, 235]], plain: { color: '#6a6254', boxes: [[0, 0, 1024, 440], [720, 560, 1024, 900]] } },
   woman2:  { body: { 'female-young': 0.6, 'female-old': 0.4 }, tall: 1.63, skin: 'middleage_caucasian_female', wear: ['male_casualsuit03', 'shoes03'], hair: 'bob01', brow: 'eyebrow001' },
   amelia:  { body: { 'female-old': 0.9, 'female-young': 0.1 }, tall: 1.62, skin: 'old_caucasian_female', wear: ['male_casualsuit06', 'shoes02'], hair: 'ponytail01', brow: 'eyebrow001', dye: '#d8d2c8', lift: 1.7, plain: { color: '#5d6a63', boxes: [[0, 0, 1024, 435]] } },
+  amparo:  { body: { 'female-old': 1 }, tall: 1.55, skin: 'old_caucasian_female', wear: ['male_casualsuit03', 'shoes02'], hair: 'braid01', brow: 'eyebrow001', dye: '#d6d1c8', lift: 5.5 },
   beatriz: { body: { 'female-child': 0.75, 'female-young': 0.25 }, tall: 1.42, skin: 'young_caucasian_female', wear: ['male_casualsuit05', 'shoes04'], hair: 'ponytail01', brow: 'eyebrow001', dye: '#7d6250' },
 };
 

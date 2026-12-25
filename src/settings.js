@@ -6,6 +6,9 @@ export const Settings = {
   sensitivity: 1.0,   // multiplier on look speed
   brightness: 1.0,    // multiplier on tone-mapping exposure
   volume: 1.0,        // multiplier on the audio master gain
+  voice: 1.0,         // spoken lines, on top of that
+  music: 0.7,
+  autoplay: true,     // a line that has been spoken makes way for the next by itself
   quality: 'high',    // high | medium | low
   difficulty: 'normal', // story | normal | grim
   fov: 72,            // vertical field of view, degrees
@@ -59,7 +62,7 @@ export function applySettings({ engine, audio }) {
   engine.u.exposure.value = BASE_EXPOSURE * Settings.brightness;
   engine.baseFov = Settings.fov;
   if (audio && audio.master) audio.master.gain.value = BASE_VOLUME * Settings.volume;
-  if (audio) audio.volumeScale = Settings.volume;
+  if (audio) { audio.volumeScale = Settings.volume; audio.levels.voice = Settings.voice; audio.levels.music = Settings.music; audio.mix(); }
   const p = PRESETS[Settings.quality] || PRESETS.high;
   if (engine.quality !== p) engine.build(p);
 }

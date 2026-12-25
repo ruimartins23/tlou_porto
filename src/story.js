@@ -53,7 +53,7 @@ export class Story {
     this.rui.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeRotationY(sy).multiply(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0)))); scene.add(this.rui);
     // --- the living
     const npc = (cast, look, p, yaw) => { const v = at(p); return new NPC(scene, cast, look, v.x, v.y, v.z, yaw); };
-    this.amelia = npc('amelia', { dirt: 0.12 }, 'amelia', Math.PI + world.sites.caves.yaw); this.aide = npc('man4', { dirt: 0.25, tint: '#b7b09f' }, cv(70, 139), Math.PI + 0.5); this.amparo = npc('woman2', { dirt: 0.35, tint: '#a59a90' }, 'amparo', 1.2); this.npcs = [this.amelia, this.aide, this.amparo];
+    this.amelia = npc('amelia', { dirt: 0.12 }, 'amelia', Math.PI + world.sites.caves.yaw); this.aide = npc('man4', { dirt: 0.25, tint: '#b7b09f' }, cv(70, 139), Math.PI + 0.5); this.amparo = npc('amparo', { dirt: 0.3, tint: '#8f8a86' }, 'amparo', 1.2); this.npcs = [this.amelia, this.aide, this.amparo];
 
     this.props = {}; this.interactables = [];
     const take = (id, prompt, onTake, when) => this.interactables.push(this.pickup(id, prompt, onTake, when)), use = (id, p, radius, prompt, when, action) => this.interactables.push({ id, pos: at(p), radius, prompt, when, action });
@@ -250,6 +250,15 @@ export class Story {
 
   // ------------------------------------------------------------ turning pages
   say(lines, opts = {}) { this.ui.startDialogue(lines, opts); }
+  // Whoever is talking moves their mouth to it, and everybody else keeps theirs shut.
+  mouths(dt) {
+    const v = this.audio.voices, who = v.now?.src ? v.now.who : null, flap = 0.12 + 0.13 * Math.sin(v.audio.ctx?.currentTime * 23) * Math.sin(v.audio.ctx?.currentTime * 7.7);
+    const set = (f, open) => { if (!f) return; const was = f.s.jaw || 0, to = open ?? 0; f.s.jaw = was + (to - was) * Math.min(1, dt * 22); if (f.s.jaw < 0.002) f.s.jaw = 0; };
+    const B = this.follower.figure; set(B, who === 'Beatriz' ? v.level * 0.24 : v.live.has(v.herSaid) ? flap : 0); set(this.amelia.figure, who === 'Dr. Amélia' ? v.level * 0.24 : 0); set(this.amparo.figure, who === 'Dona Amparo' ? v.level * 0.2 : 0);
+    // these three lie or sit still, and nobody else is moving them
+    for (const [name, f] of [['Rui', this.ruiBody], ['Corvo', this.woundedBody], ['Falcão', this.falcao?.figure]]) { if (!f) continue; const on = who === name; set(f, on ? v.level * 0.22 : name === 'Falcão' && v.live.has(this.falcao.said) ? flap : 0); if (on || f.s.jaw > 0) f.pose(on && name !== 'Falcão' ? dt * 0.6 : 0); }
+    for (const e of this.enemies) if (e.said && e !== this.falcao && e.type === 'corvo') { set(e.figure, v.live.has(e.said) ? flap : 0); if (!e.figure.s.jaw) e.said = null; }
+  }
   sound(name, p) { this.audio.play(name, Array.isArray(p) || typeof p === 'string' || p.site ? this.at(p, 1.5) : p); }
   play(b) {
     this.flags[b.id] = true; if (b.card) this.ui.areaCard(...b.card); b.act?.(this); if (b.step) this.step(b.step[0], this.at(b.step[1]));
@@ -280,6 +289,7 @@ export class Story {
   // down the quay wall on a string, round once, and away with the current
   launch() {
     this.say(S.LAUNCH, { onEnd: () => {
+      this.audio.music.moment('river', 2);
       this.s.sailed = true; const b = toyBoat(this.world, true), q = this.at([-30, 304.6]), top = this.at([-30, 308.4]).y + 0.1; b.scale.setScalar(1.75); this.scene.add(b); const lit = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.world.glowTex, color: 0xffb060, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, opacity: 0 })), pool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.world.glowTex, color: 0xffa65a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 })), wick = flame(0.022, 0.05, 5); wick.position.set(-0.03, 0.03, 0); lit.position.set(-0.03, 0.055, 0); b.add(wick, lit); this.scene.add(pool); let t = 0, wet = false;
       const drift = { update: (_, dt) => { t += dt; const fall = Math.min(1, t / 3.4), w = Math.max(0, t - 3.4), go = w * w / (w + 5) * 0.55; b.position.set(q.x - go, top + (RIVER + 0.01 - top) * fall + (w > 0 ? Math.sin(t * 1.9) * 0.014 : 0), q.z - 5.6 * (1 - Math.exp(-w / 3.2)) - go * 0.12); { const on = Math.min(1, w / 1.5), f = 1 + Math.sin(t * 11) * 0.06 + Math.sin(t * 17.3) * 0.04; lit.material.opacity = 0.5 * on * f; lit.scale.setScalar(0.2 + Math.min(0.5, w * 0.012)); pool.material.opacity = 0.3 * on * f; pool.position.set(b.position.x, RIVER + 0.045, b.position.z); pool.scale.set(2.3, 1, 3.1); } b.rotation.set(Math.sin(t * 1.7) * 0.05, 0.4 + Math.PI + Math.min(1, w / 6) * 5.9, Math.sin(t * 1.3 + 1) * 0.045);
         if (!wet && w > 0) { wet = true; this.audio.play('plop', b.position); this.queue.push({ t: 2.6, fn: () => this.say(S.SAILED, { onEnd: () => { this.step(S.OBJECTIVES[11], this.at('cavesDoor')); this.setCheckpoint(this.at([-30, 310]), 3.1, 11); } }) }); }
@@ -326,14 +336,14 @@ export class Story {
   }
   shutGate() { this.setGate(this.gateS, true); this.s.crossed = true; this.audio.play('gateSlam', this.at('deckSouth')); delete this.s.waves.surge; delete this.s.waves.surgeMore; for (const e of this.enemies) if (/^surge/.test(e.wave || '')) e.setActive(false); this.setStage(10); this.setCheckpoint(this.at({ xz: onDeck(236), y: DECK }), DECK_YAW + Math.PI, 10); this.ui.toast(tx('You drag the iron shut. They hit it like the sea.', 'Arrastas o portão. Batem nele como o mar.')); }
   // ---- the hill
-  hill() { this.player.frozen = true; this.say(S.HILL, { onEnd: () => { this.player.frozen = false; this.setStage(11); this.setCheckpoint(this.at('morro'), 0.6, 11); } }); }
+  hill() { this.player.frozen = true; this.audio.music.moment('hill', 3); this.say(S.HILL, { onEnd: () => { this.player.frozen = false; this.setStage(11); this.setCheckpoint(this.at('morro'), 0.6, 11); } }); }
   // ---- the caves
   finale() { this.player.frozen = true; this.say(S.FINALE(this.s), { choices: [{ label: tx('She stays. Make the cure. (I\'ll stay with her.)', 'Ela fica. Façam a cura. (Eu fico com ela.)'), onPick: () => { this.endingChoice = 'stay'; this.epilogue(); } }, { label: tx('The notebook stays. Beatriz comes with me.', 'O caderno fica. A Beatriz vem comigo.'), onPick: () => { this.endingChoice = 'leave'; this.epilogue(); } }] }); }
   epilogue() {
     this.stage = 13;
     this.player.frozen = true;
     this.audio.setDrone(false);
-    this.audio.play('success');
+    this.audio.music.moment('ending', 0.8);
     this.ui.fade(true);
     const cleanLine = this.infectedKilled === 0
       ? tr(tx('You crossed a dead city without adding one body to its count. Rui would have called that art.',

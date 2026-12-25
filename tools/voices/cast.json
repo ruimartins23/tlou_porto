@@ -1,0 +1,38 @@
+{
+  "default": { "accent": "b", "speed": 1, "pitch": 0, "gap": 0.26 },
+  "any": {},
+  "en": {
+    "Inês": { "voice": "bf_emma", "pitch": -0.7, "speed": 0.97 },
+    "read": { "voice": "bf_emma", "pitch": -0.7, "speed": 0.93, "gap": 0.42, "level": 0.075 },
+    "Beatriz": { "voice": "af_heart", "pitch": 2.6, "speed": 0.98 },
+    "Rui": { "voice": "bm_george", "pitch": -0.8, "speed": 0.86, "gap": 0.5, "breath": 0.24, "level": 0.085 },
+    "Dr. Amélia": { "voice": "bf_isabella", "speed": 0.98 },
+    "Dr. Amélia, on the radio": { "voice": "bf_isabella", "speed": 0.95, "fx": "radio" },
+    "Falcão": { "voice": "am_michael:0.6 bm_lewis:0.4", "pitch": -2.2, "speed": 0.93, "gap": 0.4 },
+    "Dona Amparo": { "voice": "bf_alice:0.6 af_kore:0.4", "pitch": -1.6, "speed": 0.85, "gap": 0.42, "breath": 0.16 },
+    "Mariana, in her own hand": { "voice": "af_bella", "speed": 0.9, "gap": 0.5, "breath": 0.14, "level": 0.08 },
+    "Corvo": { "voice": "bm_fable", "pitch": 0.6, "speed": 0.92, "gap": 0.42, "breath": 0.3 },
+    "A voice, by the town hall": { "voice": "am_fenrir", "pitch": -1, "fx": "far", "level": 0.07 },
+    "A shout, further up": { "voice": "am_puck", "fx": "far", "level": 0.08 },
+    "Voice, from the camp": { "voice": "bm_george", "pitch": -1, "fx": "far", "level": 0.09 },
+    "corvo0": { "voice": "am_fenrir", "pitch": -1.2 }, "corvo1": { "voice": "am_puck", "pitch": -0.4 }, "corvo2": { "voice": "bm_george:0.5 am_michael:0.5", "pitch": -1.8 }
+  },
+  "pt": {
+    "Inês": { "voice": "af_sky:0.7 tuga:0.3", "pitch": -1, "speed": 1 },
+    "read": { "voice": "af_sky:0.7 tuga:0.3", "pitch": -1, "speed": 0.95, "gap": 0.42, "level": 0.075 },
+    "Beatriz": { "voice": "tuga", "pitch": 1.6, "speed": 1.04 },
+    "Rui": { "voice": "am_echo:0.7 tuga:0.3", "pitch": -2.6, "speed": 0.9, "gap": 0.5, "breath": 0.24, "level": 0.085 },
+    "Dra. Amélia": { "voice": "af_sarah:0.7 tuga:0.3", "speed": 1 },
+    "Dr. Amélia": { "voice": "af_sarah:0.7 tuga:0.3", "speed": 1 },
+    "Dr. Amélia, on the radio": { "voice": "af_sarah:0.7 tuga:0.3", "speed": 0.96, "fx": "radio" },
+    "Falcão": { "voice": "am_onyx:0.72 tuga:0.28", "pitch": -3, "speed": 0.92, "gap": 0.4 },
+    "Dona Amparo": { "voice": "af_kore:0.45 tuga:0.55", "pitch": -2, "speed": 0.86, "gap": 0.42, "breath": 0.16 },
+    "Mariana, in her own hand": { "voice": "af_bella:0.5 tuga:0.5", "speed": 0.93, "gap": 0.5, "breath": 0.14, "level": 0.08 },
+    "Corvo": { "voice": "am_michael:0.6 tuga:0.4", "pitch": -1.6, "speed": 0.95, "gap": 0.42, "breath": 0.3 },
+    "A voice, by the town hall": { "voice": "am_michael:0.7 tuga:0.3", "pitch": -2.4, "fx": "far", "level": 0.07 },
+    "A shout, further up": { "voice": "am_echo:0.7 tuga:0.3", "pitch": -1.6, "fx": "far", "level": 0.08 },
+    "Voice, from the camp": { "voice": "am_onyx:0.7 tuga:0.3", "pitch": -2, "fx": "far", "level": 0.09 },
+    "corvo0": { "voice": "am_onyx:0.7 tuga:0.3", "pitch": -2 }, "corvo1": { "voice": "am_echo:0.7 tuga:0.3", "pitch": -2.2 }, "corvo2": { "voice": "am_michael:0.7 tuga:0.3", "pitch": -2.8 },
+    "errante0": { "voice": "am_onyx:0.7 tuga:0.3", "pitch": -4.5, "speed": 0.7, "gap": 0.6 }, "errante1": { "voice": "tuga", "pitch": -2.5, "speed": 0.68, "gap": 0.6 }, "errante2": { "voice": "af_kore:0.6 tuga:0.4", "pitch": -4, "speed": 0.7, "gap": 0.6 }
+  }
+}
