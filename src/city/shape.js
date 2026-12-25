@@ -19,9 +19,9 @@ const STONE = /church|chapel|cathedral|public|civic|government|monastery|train_s
 const HOLY = (k, n, a) => (/church|chapel/.test(k) || /^(Igreja|Capela)/.test(n)) && !/Serra do Pilar|Hospital/.test(n) && a > 28 && a < 1900;
 const GRAND = (k, n, a, x, z, h) => a > 90 && (STONE.test(k) || /Pal[aá]ci|Palacete|Teatro|Coliseu|Bolsa|Hospital|Estação|Banco|Museu|Convento|Mosteiro|Paço|Tribunal|Cadeia|Serra do Pilar/.test(n) || (x > 85 && x < 215 && z > -1060 && z < -610 && h > 9));
 
-// [points x20, height x10, edges, ruin, kind, name] -> something to build
+// [points x20, height x10, edges, ruin, kind, name, open runs of shared walls x10] -> something to build
 export function building(raw, i, land) {
-  const [q, h10, edges, ruin, kind, name] = raw, n = q.length / 2, p = [];
+  const [q, h10, edges, ruin, kind, name, bare] = raw, n = q.length / 2, p = [];
   for (let k = 0; k < n; k++) p.push([q[k * 2] / 20, q[k * 2 + 1] / 20]);
   let cx = 0, cz = 0, lo = Infinity, hi = -Infinity, fs = 0, fn = 0, area = 0;
   for (let k = 0; k < n; k++) {
@@ -31,7 +31,9 @@ export function building(raw, i, land) {
   area = Math.abs(area / 2);
   const mean = fn ? fs / fn : (lo + hi) / 2, y = lo - 0.05, top = Math.max(mean + h10 / 10, Math.min(hi + 3, mean + h10 / 10 + 3.5));
   const k = kind || '', nm = name || '', style = ruin ? '' : HOLY(k, nm, area) ? 'church' : GRAND(k, nm, area, cx / n, cz / n, h10 / 10) ? 'grand' : '';
-  return { i, p, edges, style, ruin: !!ruin, kind: k, name: nm, stone: STONE.test(kind || ''), cx: cx / n, cz: cz / n, y, H: (top - y) * (ruin ? 0.52 : 1), area };
+  // a wall is measured from its first corner and drawn from its second
+  const open = []; if (bare) for (let j = 0; j < bare.length; j += 3) { const k = bare[j], a = p[k], c = p[(k + 1) % n], L = Math.hypot(c[0] - a[0], c[1] - a[1]); (open[k] ||= []).unshift([Math.max(0, L - bare[j + 2] / 10), Math.min(L, L - bare[j + 1] / 10)]); }
+  return { i, p, edges, open, style, ruin: !!ruin, kind: k, name: nm, stone: STONE.test(kind || ''), cx: cx / n, cz: cz / n, y, H: (top - y) * (ruin ? 0.52 : 1), area };
 }
 
 // A wall as straight runs with a height for each.

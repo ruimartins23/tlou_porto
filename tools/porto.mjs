@@ -284,9 +284,21 @@ function cutWalls() {
   console.log('walls', walls.length, 'kept in', out.length, 'pieces'); return out;
 }
 const q = (v) => Math.round(v * 20), pts = (p) => p.flatMap((v) => [q(v.x), q(v.z)]);          // five centimetres
+// A wall is called shared if a neighbour leans on some of it. The rest of it is still out in
+// the open, and wants windows: [wall, from, to, ...] in tenths of a metre.
+function openRuns(b) {
+  const me = B.indexOf(b), out = [];
+  b.p.forEach((a, k) => {
+    if (b.e[k] !== 0 && b.e[k] !== '0') return; const c = b.p[(k + 1) % b.p.length], dx = c.x - a.x, dz = c.z - a.z, L = Math.hypot(dx, dz); if (L < 4) return; let from = null;
+    const free = (u) => [0.5, 1.4, 2.6].every((d) => buildingAt(a.x + (dx * u + dz * d) / L, a.z + (dz * u - dx * d) / L, me) < 0);
+    for (let u = 0.25; u < L + 0.5; u += 0.5) { const on = u < L && free(u); if (on && from === null) from = u - 0.25; else if (!on && from !== null) { const to = Math.min(L, u - 0.25); if (to - from >= 4) out.push(k, Math.round(from * 10), Math.round(to * 10)); from = null; } }
+  });
+  return out.length ? [out] : [];
+}
+
 const out = {
   credit: '© OpenStreetMap contributors · Copernicus DEM', box: BOX, grid: [W, D, G], kinds: [FW, FD, F], light: [Math.ceil(Math.round(BOX.x2 - BOX.x1) / 4), 10, Math.ceil(Math.round(BOX.z2 - BOX.z1) / 4), 4, 3],
-  buildings: B.filter((b) => !b.gone).map((b) => [pts(b.p), Math.round(b.h * 10), b.e.join(''), b.ruin ? 1 : 0, b.kind === 'yes' ? 0 : b.kind, b.name || 0]),
+  buildings: B.filter((b) => !b.gone).map((b) => [pts(b.p), Math.round(b.h * 10), b.e.join(''), b.ruin ? 1 : 0, b.kind === 'yes' ? 0 : b.kind, b.name || 0, ...openRuns(b)]),
   streets: S.filter((s) => !s.ring).map((s) => [pts(s.p), s.kind, Math.round(s.w * 10), s.name || 0, s.up ? 1 : 0, s.steps || 0, s.v ? s.p.map((_, i) => Math.round(V[byId.get(s.ids[i])].h * 20)) : 0]),
   walls: cutWalls().map((w) => [pts(w.p), w.kind, w.h ? Math.round(w.h * 10) : 0]), trees: pts(trees.filter((t) => !inSite(t.x, t.z, 2) && buildingAt(t.x, t.z) < 0)), lamps: pts(lamps.filter((t) => !inSite(t.x, t.z, 1))),
   outer: (() => { const n = 132, step = 47, x0 = BOX.x1 - 47 * 50, z0 = BOX.z1 - 47 * 45, h = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = x0 + i * step, z = z0 + j * step, e = dem.at(LAT0 - z / MZ, LON0 + x / MX); h.push(e < 3.5 || water.some((p) => inside(p, x, z)) ? -40 : Math.round((e - (inBox({ x, z }, 60) ? 9 : 2)) * 10)); } return { n, step, x0, z0, h }; })(),

@@ -56,7 +56,11 @@ function house(q, b, near) {
     const a = b.p[k], c = b.p[(k + 1) % n], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.05) continue;
     const N = [(c[1] - a[1]) / L, 0, -(c[0] - a[0]) / L], U = [-(c[0] - a[0]) / L, 0, -(c[1] - a[1]) / L], e = b.edges[k];
     const F = new Face(q, [c[0], y, c[1]], U, N);
-    if (e === '0') { if (near) F.rect(m.wall, 0, -0.6, L, H, 0, { color: pale }); else far(q, F, 0, -0.6, L, H, 0, 0, 1, 0, 1, pale); continue; }
+    // a wall shared with next door is blank, but only as far as next door goes
+    if (e === '0') {
+      const blank = (u, v) => { if (v - u < 0.02) return; if (near) F.rect(m.wall, u, -0.6, v, H, 0, { color: pale }); else far(q, F, u, -0.6, v, H, 0, 0, 1, 0, 1, pale); };
+      let u = 0; for (const [from, to] of b.open[k] || []) { blank(u, from); side(q, b, k, F, U, N, from, to, near, pale, wood, stoneGround); u = to; } blank(u, L); continue;
+    }
     // the street climbs along the wall: each stretch has its own doorstep
     const g = (u, d) => { const p = F.at(u, 0, d); return land.at(p[0], p[2]); };
     let rise = 0; for (let u = 0; u < L; u += 2) rise = Math.max(rise, Math.abs(g(u, 0.7) - g(Math.min(L, u + 2), 0.7)) * L / 2);
@@ -76,10 +80,23 @@ function house(q, b, near) {
   roof(q, b, near, r);
 }
 
+// the part of a shared wall that nobody ever built against: fewer windows than a front has,
+// and now and then a skin of corrugated iron against the rain
+function side(q, b, k, F, U, N, from, to, near, color, wood, stoneGround) {
+  const r = rng(b.i * 3.17 + k * 1.9 + 5), { H, y } = b, parts = Math.max(1, Math.round((to - from) / 9)), w = (to - from) / parts, iron = !b.stone && !b.ruin && r() < 0.28;
+  for (let i = 0; i < parts; i++) {
+    const u0 = from + i * w, P = new Face(q, F.at(u0, 0, 0), U, N); let top = -1e9; for (let s = 0; s <= 4; s++) { const p = F.at(u0 + (w * s) / 4, 0, 0.7); top = Math.max(top, land.at(p[0], p[2])); }
+    const base = Math.max(0, Math.min(H, top - y)), street = H - base > 2.4, bays = Math.max(1, Math.round(w / 3.1)), clad = iron && H - base > 7.4, up = clad ? base + 3.5 + 3 * Math.floor((H - base - 3.5) / 6) : H;
+    if (near) facade(M, P, w, up, { r, color, wood, tiles: -1, gutted: b.ruin, stone: M.stone, stoneGround: b.stone || stoneGround, base, street, plain: true, bays });
+    else windows(q, P, w, up, base, color, false, 0.4, bays);
+    if (!clad) continue; if (near) { P.rect(M.zinc, 0, up - 0.12, w, H, 0.06, {}); P.block(M.planks, 0, up - 0.2, w, up - 0.08, 0, 0.09); } else far(q, P, 0, up, w, H, 0, 0, 1, 0, 1, [0.36, 0.30, 0.26]);
+  }
+}
+
 // the same wall from a long way off: rows and bays for a shader to cut windows into
-function windows(q, F, W, H, base, color, front, seed) {
+function windows(q, F, W, H, base, color, front, seed, bays = Math.max(1, Math.min(6, Math.round(W / 1.85)))) {
   if (base > 0.02) far(q, F, 0, -0.6, W, base, 0, 0, 1, 0, 1, [0.42, 0.40, 0.36]);
-  const ground = H - base > 2.4 ? Math.min(3.5, H - base) : 0, bays = Math.max(1, Math.min(6, Math.round(W / 1.85))), floors = Math.max(0, Math.round((H - base - ground) / 3));
+  const ground = H - base > 2.4 ? Math.min(3.5, H - base) : 0, floors = Math.max(0, Math.round((H - base - ground) / 3));
   if (ground) far(q, F, 0, base, W, base + ground, front ? 2 : 1, 0, bays, 0, 1, color, seed);
   if (floors) far(q, F, 0, base + ground, W, H, 1, 0, bays, 0, floors, color, seed); else if (H - base - ground > 0.05) far(q, F, 0, base + ground, W, H, 0, 0, 1, 0, 1, color);
 }
