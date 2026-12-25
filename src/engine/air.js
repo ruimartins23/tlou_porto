@@ -6,7 +6,7 @@ import {
   Fn, If, Loop, float, vec2, vec3, vec4, uv, uniform, texture, passTexture, getViewPosition, dot, pow, max, min, exp, abs, int, smoothstep,
   interleavedGradientNoise, screenCoordinate, normalize, fract,
 } from 'three/tsl';
-import { NOISE, sky } from './materials.js';
+import { NOISE, openAt, sunAt } from './materials.js';
 
 const quad = new THREE.QuadMesh(), size = new THREE.Vector2();
 let saved;
@@ -45,8 +45,8 @@ export class SunAir extends THREE.TempNode {
     THREE.RendererUtils.restoreRendererState(renderer, saved);
   }
 
-  march([, mid, wide]) {
-    const u = this.engine.u, N = this.steps, REACH = 95;
+  march([, mid]) {
+    const u = this.engine.u, N = this.steps, REACH = 150;
     const lit = (r, P) => {
       const q = uniform(r.lw.shadow.matrix).mul(vec4(P, 1)).xyz;
       return { q, v: () => texture(r.lw.shadow.map.depthTexture, vec2(q.x, q.y.oneMinus())).compare(q.z).r };
@@ -62,12 +62,12 @@ export class SunAir extends THREE.TempNode {
       const jitter = interleavedGradientNoise(screenCoordinate).toVar(), sum = float(0).toVar(), was = float(0).toVar();
       Loop({ start: int(0), end: int(N), type: 'int', condition: '<' }, ({ i }) => {
         const k = float(i).add(jitter).div(N), t = far.mul(k.mul(k).mul(0.55).add(k.mul(0.45))).toVar();      // closer together near the eye
-        const P = this.eye.add(ray.mul(t)).toVar(), s = float(1).toVar(), a = lit(mid, P), b = lit(wide, P);
+        const P = this.eye.add(ray.mul(t)).toVar(), s = float(1).toVar(), a = lit(mid, P);
         If(max(abs(a.q.x.sub(0.5)), abs(a.q.y.sub(0.5))).lessThan(0.49), () => { s.assign(a.v()); })
-          .Else(() => { If(max(abs(b.q.x.sub(0.5)), abs(b.q.y.sub(0.5))).lessThan(0.49), () => { s.assign(b.v()); }); });
+          .Else(() => { s.assign(sunAt(P, vec3(0))); });
         const smoke = texture(NOISE, P.xz.div(19).add(vec2(P.y.mul(0.045), u.time.mul(0.011)))).r.mul(1.1).add(0.45);
-        const inside = float(1).sub(sky.tex.sample(P.sub(sky.min).div(sky.size)).a).mul(0.011);              // rooms are dusty
-        const thick = exp(max(P.y, 0).div(-30)).mul(0.0068).add(inside).mul(smoke);
+        const inside = float(1).sub(openAt(P).a).mul(0.011);              // rooms are dusty
+        const thick = exp(max(P.y.sub(u.floor), 0).div(-34)).mul(0.0068).add(inside).mul(smoke);
         sum.addAssign(s.mul(thick).mul(t.sub(was)).mul(exp(t.mul(-0.012)))); was.assign(t);
       });
       return vec4(sum.mul(phase), full, 0, 1);

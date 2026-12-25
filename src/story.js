@@ -1,463 +1,128 @@
-// CINZA — the narrative.
-//
-// Stage flow:
-//  0 prologue: Rui's shelter — take the notebook and the plank
-//  1 Cais da Ribeira → foot of Rua de São João
-//  2 the climb: São João → Largo de São Domingos (errantes)
-//  3 Rua das Flores → Praça de Almeida Garrett
-//  4 São Bento station hall (ecos — sound stealth)
-//  5 Terreiro da Sé (the Corvos)
-//  6 Escadas do Codeçal → the bridge herd crossing
-//  7 Cais de Gaia → the caves
-//  8 Dr. Amélia — the choice, and the epilogue
+// CINZA — the story, running. The words are in script.js, the found writings in notes.js, the
+// places in city/places.js; this is what turns the pages.
 import * as THREE from 'three';
 import { NPC } from './characters.js';
 import { person } from './bodies.js';
 import { L as tx, tr } from './lang.js';
+import * as S from './script.js';
+import { NOTES } from './notes.js';
+import { PLACES, place, onDeck, DECK, DECK_YAW } from './city/places.js';
+import { prop, partSize } from './engine/props.js';
+import { Guide } from './guide.js';
+import { rules } from './settings.js';
+
+// what is lying about: [kind, how many, first chapter it matters, where]
+const st = (x, z, y = 22) => ({ site: 'station', at: [x, y, z] }), mk = (x, z, y = 22) => ({ site: 'market', at: [x, y, z] }), se = (x, z) => ({ site: 'se', at: [x, 28, z] }), cv = (x, z) => ({ site: 'caves', at: [x, 0, z] }), dk = (z, x) => ({ xz: onDeck(z, x), y: DECK });
+const FINDS = [
+  ['rag', 1, 1, [-41, 45]], ['alcohol', 1, 1, [-8, 33]], ['blade', 1, 1, [9, 12]], ['bricks', 3, 1, [-20, -30]],
+  ['bandage', 2, 2, [-116, -240]], ['ammo', 6, 2, [-146, -230]], ['bricks', 3, 2, [-108, -222]], ['scrap', 1, 2, [-74, -166]], ['molotov', 1, 2, [-157, -240]], ['rag', 1, 2, [-86, -192]],
+  ['alcohol', 1, 3, [-122, -306]], ['rag', 1, 3, [-72, -345]], ['blade', 1, 3, [-8, -390]], ['ammo', 6, 3, [40, -420]], ['scrap', 1, 3, [96, -458]], ['bricks', 2, 3, [146, -494]], ['alcohol', 1, 3, [166, -528]],
+  ['bandage', 1, 4, st(82, -138)], ['bricks', 3, 4, st(55, -119)], ['ammo', 6, 4, st(57, -144)], ['molotov', 1, 4, st(86, -139)], ['rag', 1, 4, st(56, -142)], ['scrap', 1, 4, st(84, -121)],
+  ['bandage', 2, 5, [135, -758]], ['ammo', 6, 5, [145, -771]], ['shotgun', 4, 5, [133, -737]], ['shells', 4, 5, [147, -795]], ['alcohol', 2, 5, [140, -800]], ['molotov', 2, 5, [128, -858]], ['blade', 1, 5, [146, -866]], ['rag', 2, 5, [139, -778]], ['bandage', 1, 5, [174, -936]], ['ammo', 6, 5, [226, -941]], ['bricks', 3, 5, [300, -934]], ['scrap', 2, 5, [390, -906]],
+  ['rag', 1, 6, mk(6, -172)], ['alcohol', 1, 6, mk(20, -179)], ['blade', 1, 6, mk(12, -186)], ['scrap', 1, 6, mk(26, -193)], ['ammo', 8, 6, mk(34, -185, 25.6)], ['molotov', 1, 6, mk(2, -193)], ['shells', 3, 6, mk(8, -196)],
+  ['ammo', 6, 7, [398, -822]], ['bandage', 1, 7, [366, -756]], ['rag', 1, 7, [330, -678]], ['shells', 4, 7, [250, -636]], ['alcohol', 1, 7, [100, -589]], ['molotov', 2, 7, [-60, -562]], ['ammo', 6, 7, [-98, -549]], ['bandage', 2, 7, [-118, -541]], ['shells', 4, 7, [-122, -546]],
+  ['bricks', 2, 8, [148, -418]], ['bandage', 1, 8, [135, -350]], ['ammo', 6, 8, [131, -286]], ['shells', 4, 8, se(62, -60)], ['molotov', 2, 8, se(66, -77)], ['alcohol', 1, 8, se(66, -46)], ['blade', 1, 8, se(79.2, -53.5)], ['bandage', 1, 8, se(88, -42)], ['scrap', 1, 8, [150, -256]],
+  ['ammo', 6, 9, [236, -196]], ['shells', 4, 9, dk(-112, 2.6)], ['bandage', 2, 9, dk(-60, -2.8)], ['ammo', 6, 9, dk(-24, 2.6)], ['molotov', 2, 9, dk(-10, -2.8)],
+  ['rag', 1, 11, [240, 372]], ['shells', 4, 11, [200, 432]], ['alcohol', 1, 11, [150, 467]], ['bandage', 1, 11, [112, 474]], ['ammo', 6, 11, [48, 470]], ['blade', 1, 11, [-14, 500]],
+];
+const FIND = {   // prompt, toast
+  rag: [tx('Grab the rag', 'Apanhar o pano'), (n) => tx(`Rag +${n}.`, `Pano +${n}.`)], alcohol: [tx('Take the alcohol', 'Levar o álcool'), (n) => tx(`Alcohol +${n}.`, `Álcool +${n}.`)], blade: [tx('Take the blade', 'Pegar na lâmina'), (n) => tx(`Blade +${n}.`, `Lâmina +${n}.`)], scrap: [tx('Gather the scrap', 'Juntar a sucata'), (n) => tx(`Scrap +${n}.`, `Sucata +${n}.`)],
+  bandage: [tx('Take the bandages', 'Pegar nas ligaduras'), (n) => tx(`Bandages +${n} — [H] binds a wound.`, `Ligaduras +${n} — [H] trata uma ferida.`)], bricks: [tx('Gather bricks', 'Juntar tijolos'), (n) => tx(`Bricks +${n} — throw [Q] to pull the infected somewhere you are not.`, `Tijolos +${n} — atira [Q] para atrair os infetados para longe de ti.`)],
+  ammo: [tx('Take the revolver rounds', 'Pegar nas munições do revólver'), (n) => tx(`Revolver rounds +${n}.`, `Munições de revólver +${n}.`)], shells: [tx('Take the shotgun shells', 'Pegar nos cartuchos da caçadeira'), (n) => tx(`Shotgun shells +${n}.`, `Cartuchos de caçadeira +${n}.`)],
+  molotov: [tx('Take the molotov', 'Pegar no cocktail molotov'), (n) => tx(`Molotov +${n} — [G]. Fire clears a pack, and everything nearby sees it.`, `Cocktail molotov +${n} — [G]. O fogo limpa um grupo, e tudo à volta o vê.`)],
+  shotgun: [tx('Take the sawn-off', 'Pegar na caçadeira'), (n) => tx(`Sawn-off +${n} shells. [3] to draw. Devastating at close range.`, `Caçadeira +${n} cartuchos. [3] para sacar. Devastadora a curta distância.`)],
+};
+const TURNS = 3, TURN = 2.6;
+let seed = 77; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
 export class Story {
   constructor(scene, world, ui, audio, player, follower, weapons) {
-    this.scene = scene;
-    this.world = world;
-    this.ui = ui;
-    this.audio = audio;
-    this.player = player;
-    this.follower = follower;
-    this.weapons = weapons;
+    Object.assign(this, { scene, world, ui, audio, player, follower, weapons });
+    this.stage = -1; this.hasNotebook = false; this.timesDied = 0; this.infectedKilled = 0; this.corvosKilled = 0; this.endingChoice = null; this.notesFound = 0; this.mercy = null; this.flags = {};
+    // everything the run has decided, saved as it is
+    this.s = { waves: {}, rings: false, letter: false, crank: false, wound: 0, amparo: null, bells: false, falcao: null, page: null, crossed: false, leg: 0 };
+    this.onStageChange = null; this.onCheckpoint = null; this.onGameEnd = null; this.enemies = [];
+    this.goal = null; this.route = []; this.cpDeaths = 0; this.pendingBeat = null; this.turning = 0; this.queue = [];
+    const at = (p, dy) => this.at(p, dy); this.guide = new Guide(world);
+    this.checkpoint = { pos: at('shelterIn'), yaw: 2.6, stage: 0 };
 
-    this.stage = -1;
-    this.hasNotebook = false;
-    this.timesDied = 0;
-    this.infectedKilled = 0;
-    this.corvosKilled = 0;
-    this.endingChoice = null;
-    this.checkpoint = { pos: new THREE.Vector3(-52, 0, 10), yaw: 2.6, stage: 0 };
-    this.onStageChange = null;
-    this.onCheckpoint = null;
-    this.onGameEnd = null;
-    this.flags = {};
-    this.subMarker = null;   // mid-stage objective waypoint (overrides markerTarget)
+    // --- Rui, on the mattress in the cellar: on their back, head towards the wall
+    const sy = world.sites.shelter.yaw; this.ruiBody = person('man6', { dirt: 0.55, blood: 0.55, rot: 0.25, seed: 4 }); Object.assign(this.ruiBody.s, { nod: 0.12, look: 0.35, t: 2 }); this.ruiBody.pose(0); this.rui = this.ruiBody.group; this.rui.position.copy(at('mattress'));
+    this.rui.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeRotationY(sy).multiply(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0)))); scene.add(this.rui);
+    // --- the living
+    const npc = (cast, look, p, yaw) => { const v = at(p); return new NPC(scene, cast, look, v.x, v.y, v.z, yaw); };
+    this.amelia = npc('amelia', { dirt: 0.12 }, 'amelia', Math.PI + world.sites.caves.yaw); this.aide = npc('man4', { dirt: 0.25, tint: '#b7b09f' }, cv(70, 139), Math.PI + 0.5); this.amparo = npc('woman2', { dirt: 0.35, tint: '#a59a90' }, 'amparo', 1.2); this.npcs = [this.amelia, this.aide, this.amparo];
 
-    const L = world.locations;
+    this.props = {}; this.interactables = [];
+    const take = (id, prompt, onTake, when) => this.interactables.push(this.pickup(id, prompt, onTake, when)), use = (id, p, radius, prompt, when, action) => this.interactables.push({ id, pos: at(p), radius, prompt, when, action });
+    // --- the cellar
+    use('rui', { site: 'shelter', at: [-55.5, 0, 6.2] }, 2.6, tx('Kneel beside Rui', 'Ajoelhar-te ao lado do Rui'), () => this.stage === -1, () => this.prologue());
+    this.makeProp('notebook', at('crateTop'), this.scan('binder_notebook', 1.1)); take('notebook', tx('Take the notebook', 'Pegar no caderno'), () => { this.hasNotebook = true; ui.addJournal(tx("Mariana's notebook", 'O caderno da Mariana'), tx('Beatriz\'s mother filled every page: blood counts, spore cultures, lists of names, one word underlined three times — "imune". The Corvos burned her hospital for this. Now it goes to Gaia.', 'A mãe da Beatriz encheu todas as páginas: análises, culturas de esporos, listas de nomes, uma palavra sublinhada três vezes — "imune". Os Corvos queimaram-lhe o hospital por isto. Agora vai para Gaia.')); this.checkPrologueDone(); }, () => this.stage === 0);
+    this.makeProp('plank', at({ site: 'shelter', at: [-52.5, 0.62, 10.5] }), new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, 1.1), world.mats.wood)); take('plank', tx('Take the nailed plank', 'Pegar na tábua com pregos'), () => { weapons.give('plank'); ui.toast(tx('A plank with old nails. [1] to hold it, click to swing. It is not much — swing like it is.', 'Uma tábua com pregos velhos. [1] para a empunhar, clique para bater. Não é grande coisa — mas bate como se fosse.')); this.checkPrologueDone(); }, () => this.stage === 0);
+    this.makeProp('revolver', at({ site: 'shelter', at: [-49.5, 0.72, 10.4] }), this.revolverMesh()); take('revolver', tx("Take Rui's revolver", 'Pegar no revólver do Rui'), () => { weapons.give('revolver', 6); ui.addJournal(tx("Rui's revolver", 'O revólver do Rui'), tx('An old service revolver and a half-box of rounds. "Six shots and a bad temper," Rui used to say. Loud enough to bring the whole street — save it for when the plank is not enough.', 'Um velho revólver de serviço e meia caixa de munições. "Seis tiros e mau feitio", dizia o Rui. Barulhento o suficiente para trazer a rua inteira — guarda-o para quando a tábua não chegar.')); ui.toast(tx('Revolver +6 rounds. [2] to draw, [R] to reload. A gunshot wakes every infected in earshot.', 'Revólver +6 munições. [2] para sacar, [R] para recarregar. Um tiro acorda todos os infetados por perto.')); }, () => this.stage >= 0);
+    this.makeProp('shelfBandage', at({ site: 'shelter', at: [-47.5, 1.5, 6] }), this.scan('medical_box', 0.7)); take('shelfBandage', FIND.bandage[0], () => { this.give('bandage', 1); }, () => this.stage >= 0);
+    // --- the rest of the city
+    FINDS.forEach(([kind, n, ch, p], i) => { const id = `f${i}_${kind}`; this.makeProp(id, at(p, 0.02), this.findMesh(kind)); take(id, FIND[kind][0], () => this.give(kind, n, i === 0), () => this.stage >= ch); });
+    this.makeProp('rings', at([25, -410], 0.02), this.ringsMesh()); take('rings', tx('Take the rings', 'Pegar nos anéis'), () => { this.s.rings = true; ui.addJournal(tx('Two gold rings', 'Dois anéis de ouro'), tx('From an open safe on Rua das Flores. The note asked only that somebody take them. They weigh nothing. They are the heaviest thing in the bag.', 'De um cofre aberto na Rua das Flores. O recado só pedia que alguém ficasse com eles. Não pesam nada. São a coisa mais pesada do saco.')); }, () => this.stage >= 3);
+    for (const n of NOTES) { this.makeProp(n.id, at(n.at.deck ? dk(...n.at.deck) : n.at, 0.02), this.noteMesh()); this.interactables.push({ id: n.id, pos: this.props[n.id].anchor, radius: 2.2, prompt: tx('Read the writing', 'Ler o escrito'), when: () => this.stage >= Math.min(n.ch, 1) && !this.props[n.id].taken, action: () => { this.takeProp(n.id); this.notesFound++; this.say(n.lines.map((t) => ({ speaker: n.src, text: t })), { onEnd: () => ui.addJournal(n.title, n.journal) }); } }); }
+    // --- the people and machines the story turns on
+    use('radio', 'radio', 2.6, tx('Switch on Rui\'s radio', 'Ligar o rádio do Rui'), () => this.stage === 4, () => this.radio());
+    use('desk', [139, -840], 2.8, tx('Open Mariana\'s drawer', 'Abrir a gaveta da Mariana'), () => this.stage === 5 && !this.s.letter, () => this.desk());
+    use('amparo', 'amparo', 3, tx('Speak to Dona Amparo', 'Falar com a Dona Amparo'), () => this.stage === 6 && !this.s.crank, () => this.barter());
+    use('crank', 'tower', 2.8, tx('Turn the handle', 'Dar à manivela'), () => this.stage === 7 && this.flags.towerFoot && this.turning <= 0 && this.s.wound < TURNS, () => this.wind());
+    use('bench', 'morro', 3.2, tx('Sit down with Beatriz', 'Sentar-te com a Beatriz'), () => this.stage === 10, () => this.hill());
+    use('amelia', 'amelia', 3, tx('Speak to Dr. Amélia', 'Falar com a Dra. Amélia'), () => this.stage === 12, () => this.finale());
+    this.sets();
 
-    // --- Rui, dying on the mattress in the shelter
-    // on their back along the mattress: feet at the origin, head towards -x, face to the roof
-    this.ruiBody = person('man6', { dirt: 0.55, blood: 0.55, rot: 0.25, seed: 4 });
-    Object.assign(this.ruiBody.s, { nod: 0.12, look: 0.35, t: 2 }); this.ruiBody.pose(0);
-    this.rui = this.ruiBody.group;
-    this.rui.position.set(-54.62, 0.74, 6.2);
-    this.rui.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0)));
-    scene.add(this.rui);
+    // --- a Corvo you left alive at the Sé
+    this.woundedBody = person('man5', { dirt: 0.6, blood: 0.95, seed: 9, tint: '#6f6a62' }); Object.assign(this.woundedBody.s, { sit: 1, nod: 0.45, look: 0.2 }); this.woundedBody.pose(0); this.wounded = this.woundedBody.group; this.wounded.position.copy(at('wounded')); this.wounded.rotation.y = 0.6; this.wounded.visible = false; scene.add(this.wounded);
+    use('wounded', 'wounded', 2.6, tx('The wounded Corvo', 'O Corvo ferido'), () => this.stage === 8 && this.flags.woundedReveal && this.mercy === null && this.wounded.visible, () => this.woundedChoice());
 
-    // --- Dr. Amélia + aide in the caves
-    this.amelia = new NPC(scene, 'amelia', { dirt: 0.12 }, 63, 0, 141, Math.PI);
-    this.aide = new NPC(scene, 'man4', { dirt: 0.25, tint: '#b7b09f' }, 70, 0, 139, Math.PI + 0.5);
-    this.npcs = [this.amelia, this.aide];
-
-    // --- pickup props
-    this.props = {};
-    this.makeProp('notebook', new THREE.Vector3(-50, 1.05, 5.2),
-      new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.4), new THREE.MeshStandardMaterial({ color: 0x5a3a24, roughness: 0.7 })));
-    this.makeProp('plank', new THREE.Vector3(-52.5, 0.62, 10.5),
-      new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, 1.1), new THREE.MeshStandardMaterial({ color: 0x6b5233, roughness: 0.9 })));
-    this.makeProp('shelfBandage', new THREE.Vector3(-47.5, 1.5, 6),
-      new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.22), new THREE.MeshStandardMaterial({ color: 0xb8b0a0, roughness: 0.9 })));
-    this.makeProp('pharmacyBandages', new THREE.Vector3(-12, 12.5, -67.2),
-      new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.4), new THREE.MeshStandardMaterial({ color: 0xa8a098, roughness: 0.9 })));
-    this.makeProp('largoBricks', new THREE.Vector3(27.4, 12.15, -69),
-      this.brickPileMesh());
-    this.makeProp('stationBandage', new THREE.Vector3(83, 22.8, -140.5),
-      new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.22), new THREE.MeshStandardMaterial({ color: 0xb8b0a0, roughness: 0.9 })));
-    this.makeProp('stationBricks', new THREE.Vector3(55, 22.15, -119),
-      this.brickPileMesh());
-    this.makeProp('bridgeBricks', new THREE.Vector3(110, 6.15, 17),
-      this.brickPileMesh());
-    // weapons + ammo
-    this.makeProp('revolver', new THREE.Vector3(-49.5, 0.72, 10.4), this.revolverMesh());
-    this.makeProp('largoAmmo', new THREE.Vector3(-6, 12.15, -70), this.ammoBoxMesh(0x3a4a2a));
-    this.makeProp('shotgun', new THREE.Vector3(70, 28.2, -56.5), this.shotgunMesh());   // dropped by a Corvo at the Sé camp
-    this.makeProp('seShells', new THREE.Vector3(62, 28.15, -60), this.ammoBoxMesh(0x5a3020));
-    this.makeProp('stationAmmo', new THREE.Vector3(57, 22.15, -145), this.ammoBoxMesh(0x3a4a2a));
-    this.makeProp('gaiaShells', new THREE.Vector3(76, 0.15, 116), this.ammoBoxMesh(0x5a3020));
-    // molotovs — a scarce, powerful throwable for packs and the herd
-    this.makeProp('molotovLargo', new THREE.Vector3(35, 12.15, -69), this.molotovMesh());
-    this.makeProp('molotovStation', new THREE.Vector3(87, 22.15, -140), this.molotovMesh());
-    this.makeProp('molotovSe', new THREE.Vector3(61, 28.15, -78), this.molotovMesh());
-    this.makeProp('molotovBridge', new THREE.Vector3(109, 6.15, 20), this.molotovMesh());
-    // crafting components — scattered scraps across the whole route
-    this.makeProp('cRag1', new THREE.Vector3(-40, 0.13, 14), this.componentMesh('rag'));
-    this.makeProp('cAlc1', new THREE.Vector3(-27, 0.13, 20), this.componentMesh('alcohol'));
-    this.makeProp('cScrap1', new THREE.Vector3(28, 12.13, -66), this.componentMesh('scrap'));
-    this.makeProp('cBlade1', new THREE.Vector3(-8, 12.13, -66), this.componentMesh('blade'));
-    this.makeProp('cAlc2', new THREE.Vector3(26, 22.13, -118), this.componentMesh('alcohol'));
-    this.makeProp('cRag2', new THREE.Vector3(21, 22.13, -124), this.componentMesh('rag'));
-    this.makeProp('cScrap2', new THREE.Vector3(84, 22.13, -121), this.componentMesh('scrap'));
-    this.makeProp('cRag3', new THREE.Vector3(56, 22.13, -143), this.componentMesh('rag'));
-    this.makeProp('cAlc3', new THREE.Vector3(66, 28.13, -46), this.componentMesh('alcohol'));
-    this.makeProp('cBlade2', new THREE.Vector3(79.2, 28.13, -53.5), this.componentMesh('blade'));
-    this.makeProp('cScrap3', new THREE.Vector3(112, 6.13, 44), this.componentMesh('scrap'));
-    this.makeProp('cAlc4', new THREE.Vector3(88, 0.13, 118), this.componentMesh('alcohol'));
-    this.makeProp('cBlade3', new THREE.Vector3(72, 0.13, 121), this.componentMesh('blade'));
-    // --- Mercado do Bolhão: the richest scavenging in the city (courtyard stalls + galleries)
-    this.makeProp('cRagB', new THREE.Vector3(6, 23.2, -172), this.componentMesh('rag'));
-    this.makeProp('cAlcB', new THREE.Vector3(20, 23.2, -179), this.componentMesh('alcohol'));
-    this.makeProp('cBladeB', new THREE.Vector3(12, 22.13, -186), this.componentMesh('blade'));
-    this.makeProp('cScrapB', new THREE.Vector3(26, 23.2, -193), this.componentMesh('scrap'));
-    this.makeProp('bolhaoBandages', new THREE.Vector3(-8, 25.75, -186),
-      new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.24), new THREE.MeshStandardMaterial({ color: 0xb8b0a0, roughness: 0.9 })));
-    this.makeProp('bolhaoAmmo', new THREE.Vector3(34, 25.75, -185), this.ammoBoxMesh(0x3a4a2a));
-    this.makeProp('bolhaoMolotov', new THREE.Vector3(2, 22.15, -193), this.molotovMesh());
-
-    // --- interactables
-    this.interactables = [
-      {
-        id: 'rui', pos: new THREE.Vector3(-55.5, 0, 6.2), radius: 2.6,
-        prompt: tx('Kneel beside Rui', 'Ajoelhar-te ao lado do Rui'),
-        when: () => this.stage === -1,
-        action: () => this.prologue(),
-      },
-      this.pickup('notebook', tx('Take the notebook', 'Pegar no caderno'), () => {
-        this.hasNotebook = true;
-        this.ui.addJournal(tx("Mariana's notebook", 'O caderno da Mariana'), tx('Beatriz\'s mother filled every page: blood counts, spore cultures, one word underlined three times — "imune". The Corvos burned her lab for this. Now it goes to Gaia.', 'A mãe da Beatriz encheu cada página: contagens de sangue, culturas de esporos, uma palavra sublinhada três vezes — "imune". Os Corvos queimaram o laboratório dela por causa disto. Agora vai para Gaia.'));
-        this.checkPrologueDone();
-      }, () => this.stage === 0),
-      this.pickup('plank', tx('Take the nailed plank', 'Pegar na tábua com pregos'), () => {
-        this.weapons.give('plank');
-        this.ui.toast(tx('A plank with old nails. [1] to hold it, click to swing. It is not much — swing like it is.', 'Uma tábua com pregos velhos. [1] para a empunhar, clique para bater. Não é grande coisa — mas bate como se fosse.'));
-        this.checkPrologueDone();
-      }, () => this.stage === 0),
-      this.pickup('revolver', tx("Take Rui's revolver", 'Pegar no revólver do Rui'), () => {
-        this.weapons.give('revolver', 6);
-        this.ui.addJournal(tx("Rui's revolver", 'O revólver do Rui'), tx('His old service revolver and a half-box of rounds. "Six shots and a bad temper," he used to say. Loud enough to bring the whole street — save it for when the plank is not enough.', 'O velho revólver de serviço dele e meia caixa de munições. "Seis tiros e mau feitio", costumava dizer. Barulhento o suficiente para trazer a rua inteira — guarda-o para quando a tábua não chegar.'));
-        this.ui.toast(tx('Revolver +6 rounds. [2] to draw, [R] to reload. A gunshot wakes every infected in earshot.', 'Revólver +6 munições. [2] para sacar, [R] para recarregar. Um tiro acorda todos os infetados por perto.'));
-      }, () => this.stage >= 0),
-      this.pickup('largoAmmo', tx('Take the revolver rounds', 'Pegar nas munições do revólver'), () => {
-        this.weapons.addAmmo('revolver', 6);
-        this.ui.toast(tx('Revolver rounds +6.', 'Munições de revólver +6.'));
-      }, () => this.stage >= 1),
-      this.pickup('shotgun', tx('Take the fallen sawn-off', 'Pegar na caçadeira caída'), () => {
-        this.weapons.give('shotgun', 4);
-        this.ui.addJournal(tx('Sawn-off shotgun', 'Caçadeira de canos serrados'), tx('Torn from a Corvo\'s dead hands. Two barrels, brutal up close, near-useless past a room\'s length. Deafening — but sometimes deafening is the point.', 'Arrancada das mãos mortas de um Corvo. Dois canos, brutal de perto, quase inútil além do comprimento de uma sala. Ensurdecedora — mas às vezes ensurdecer é a intenção.'));
-        this.ui.toast(tx('Sawn-off +4 shells. [3] to draw. Devastating at close range.', 'Caçadeira +4 cartuchos. [3] para sacar. Devastadora a curta distância.'));
-      }, () => this.stage >= 5),
-      this.pickup('seShells', tx('Take the shotgun shells', 'Pegar nos cartuchos da caçadeira'), () => {
-        this.weapons.addAmmo('shotgun', 4);
-        this.ui.toast(tx('Shotgun shells +4.', 'Cartuchos de caçadeira +4.'));
-      }, () => this.stage >= 5),
-      this.pickup('stationAmmo', tx('Take the revolver rounds', 'Pegar nas munições do revólver'), () => {
-        this.weapons.addAmmo('revolver', 6);
-        this.ui.toast(tx('Revolver rounds +6.', 'Munições de revólver +6.'));
-      }, () => this.stage >= 4),
-      this.pickup('gaiaShells', tx('Take the shotgun shells', 'Pegar nos cartuchos da caçadeira'), () => {
-        this.weapons.addAmmo('shotgun', 4);
-        this.ui.toast(tx('Shotgun shells +4.', 'Cartuchos de caçadeira +4.'));
-      }, () => this.stage >= 6),
-      this.pickup('shelfBandage', tx('Take the bandages', 'Pegar nas ligaduras'), () => {
-        this.player.bandages += 1;
-        this.ui.toast(tx('Bandages +1 — press [H] to bind wounds when hurt.', 'Ligaduras +1 — carrega em [H] para tratar feridas quando estiveres magoada.'));
-      }, () => this.stage >= 0),
-      this.pickup('pharmacyBandages', tx('Search the pharmacy shelf', 'Revistar a prateleira da farmácia'), () => {
-        this.player.bandages += 2;
-        this.ui.toast(tx('Bandages +2. The pharmacy was picked clean years ago — almost.', 'Ligaduras +2. A farmácia foi saqueada há anos — quase toda.'));
-      }, () => this.stage >= 1),
-      this.pickup('largoBricks', tx('Gather bricks', 'Juntar tijolos'), () => {
-        this.player.bricks += 3;
-        this.ui.toast(tx('Bricks +3 — throw [Q] to pull the infected somewhere you are not.', 'Tijolos +3 — atira [Q] para atrair os infetados para longe de ti.'));
-      }, () => this.stage >= 1),
-      this.pickup('stationBandage', tx('Search the ticket booth', 'Revistar a bilheteira'), () => {
-        this.player.bandages += 1;
-        this.ui.toast(tx('Bandages +1, tucked behind the ticket grille.', 'Ligaduras +1, escondidas atrás da grade da bilheteira.'));
-      }, () => this.stage >= 1),
-      this.pickup('stationBricks', tx('Gather rubble bricks', 'Juntar tijolos dos escombros'), () => {
-        this.player.bricks += 2;
-        this.ui.toast(tx('Bricks +2.', 'Tijolos +2.'));
-      }, () => this.stage >= 1),
-      this.pickup('bridgeBricks', tx('Gather bricks', 'Juntar tijolos'), () => {
-        this.player.bricks += 2;
-        this.ui.toast(tx('Bricks +2. You will want these on the deck.', 'Tijolos +2. Vais precisar deles no tabuleiro.'));
-      }, () => this.stage >= 1),
-      this.pickup('molotovLargo', tx('Take the molotov', 'Pegar no cocktail molotov'), () => {
-        this.player.molotovs += 1;
-        this.ui.setSupplies(this.player.bandages, this.player.bricks, this.player.molotovs);
-        this.ui.toast(tx('Molotov +1 — throw with [G]. Fire clears a whole pack, but the light and noise draw everything nearby.', 'Cocktail molotov +1 — atira com [G]. O fogo limpa um grupo inteiro, mas a luz e o barulho atraem tudo o que está perto.'));
-      }, () => this.stage >= 1),
-      this.pickup('molotovStation', tx('Take the molotov', 'Pegar no cocktail molotov'), () => {
-        this.player.molotovs += 1;
-        this.ui.setSupplies(this.player.bandages, this.player.bricks, this.player.molotovs);
-        this.ui.toast(tx('Molotov +1. Save it — the ecos cluster tight, and fire is one of the few things that clears them.', 'Cocktail molotov +1. Guarda-o — os ecos andam em grupos apertados, e o fogo é das poucas coisas que os limpa.'));
-      }, () => this.stage >= 4),
-      this.pickup('molotovSe', tx('Take the molotovs', 'Pegar nos cocktails molotov'), () => {
-        this.player.molotovs += 2;
-        this.ui.setSupplies(this.player.bandages, this.player.bricks, this.player.molotovs);
-        this.ui.toast(tx('Molotov +2. The Corvos fight from cover — a bottle in the right corner flushes them out.', 'Cocktail molotov +2. Os Corvos lutam abrigados — uma garrafa no canto certo obriga-os a sair.'));
-      }, () => this.stage >= 5),
-      this.pickup('molotovBridge', tx('Take the molotovs', 'Pegar nos cocktails molotov'), () => {
-        this.player.molotovs += 2;
-        this.ui.setSupplies(this.player.bandages, this.player.bricks, this.player.molotovs);
-        this.ui.toast(tx('Molotov +2. If the deck turns and the herd surges, fire buys you the seconds to run.', 'Cocktail molotov +2. Se o tabuleiro se virar e a horda avançar, o fogo dá-te os segundos para fugir.'));
-      }, () => this.stage >= 6),
-      // crafting components
-      this.compPickup('cRag1', 'rag', 1, true),
-      this.compPickup('cAlc1', 'alcohol', 1),
-      this.compPickup('cScrap1', 'scrap', 1),
-      this.compPickup('cBlade1', 'blade', 1),
-      this.compPickup('cAlc2', 'alcohol', 3),
-      this.compPickup('cRag2', 'rag', 3),
-      this.compPickup('cScrap2', 'scrap', 4),
-      this.compPickup('cRag3', 'rag', 4),
-      this.compPickup('cAlc3', 'alcohol', 5),
-      this.compPickup('cBlade2', 'blade', 5),
-      this.compPickup('cScrap3', 'scrap', 6),
-      this.compPickup('cAlc4', 'alcohol', 7),
-      this.compPickup('cBlade3', 'blade', 7),
-      // --- Mercado do Bolhão
-      this.compPickup('cRagB', 'rag', 3),
-      this.compPickup('cAlcB', 'alcohol', 3),
-      this.compPickup('cBladeB', 'blade', 3),
-      this.compPickup('cScrapB', 'scrap', 3),
-      this.pickup('bolhaoBandages', tx('Take the bandages', 'Pegar nas ligaduras'), () => {
-        this.player.bandages += 2;
-        this.ui.setSupplies(this.player.bandages, this.player.bricks, this.player.molotovs);
-        this.ui.toast(tx('Bandages +2. Someone kept a clean stock up here, above the floor.',
-          'Ligaduras +2. Alguém guardou aqui em cima um stock limpo, longe do chão.'));
-      }, () => this.stage >= 3),
-      this.pickup('bolhaoAmmo', tx('Take the revolver rounds', 'Pegar nas munições do revólver'), () => {
-        this.weapons.addAmmo('revolver', 8);
-        this.ui.setWeapon(this.weapons);
-        this.ui.toast(tx('Revolver rounds +8. The traders were armed, right up to the end.',
-          'Munições de revólver +8. Os feirantes estavam armados, até ao fim.'));
-      }, () => this.stage >= 3),
-      this.pickup('bolhaoMolotov', tx('Take the molotov', 'Pegar no cocktail molotov'), () => {
-        this.player.molotovs += 1;
-        this.ui.setSupplies(this.player.bandages, this.player.bricks, this.player.molotovs);
-        this.ui.toast(tx('Molotov +1. Bottled in the market, never thrown.',
-          'Cocktail molotov +1. Engarrafado no mercado, nunca atirado.'));
-      }, () => this.stage >= 3),
-      {
-        id: 'amelia', pos: L.amelia, radius: 3,
-        prompt: tx('Speak to Dr. Amélia', 'Falar com a Dra. Amélia'),
-        when: () => this.stage === 7,
-        action: () => this.finale(),
-      },
-    ];
-
-    // --- collectible lore + a mid-game mercy choice deepen the world & the ending
-    this.notesFound = 0;
-    this.mercy = null;
-    this.interactables.push(...this.makeNotes());
-    this.interactables.push(this.makeWoundedCorvo());
-
-    // --- auto triggers (one-shot, horizontal distance)
-    this.triggers = [
-      this.trig('cardPraca', L.praca, 8, () => this.stage >= 1, () => {
-        this.ui.areaCard('Praça da Ribeira', tx('the old square', 'a praça velha'));
-        this.say([
-          { speaker: 'Beatriz', text: tx('The cube fountain. Dad used to lift me onto it and call me "a estátua mais feia do Porto".', 'A fonte do cubo. O pai punha-me em cima dela e chamava-me "a estátua mais feia do Porto".') },
-          { speaker: 'Inês', text: tx('He wasn\'t wrong. Keep close, Bia. The street up is ahead.', 'Não estava errado. Fica perto, Bia. A rua para cima é já ali à frente.') },
-        ]);
-      }),
-      this.trig('cardSaoJoao', new THREE.Vector3(11, 3, -30), 6, () => this.stage >= 1, () => {
-        this.ui.areaCard('Rua de São João', tx('the climb', 'a subida'));
-        if (this.stage === 1) this.setStage(2);
-      }),
-      this.trig('cardLargo', new THREE.Vector3(5, 12, -62), 8, () => this.stage >= 2, () => {
-        this.ui.areaCard('Largo de São Domingos', tx('merchants\' quarter', 'o bairro dos mercadores'));
-        this.say([
-          { speaker: 'Inês', text: tx('Errantes. See them swaying? They hear before they see. Walk — never run — and they\'ll mistake you for wind.', 'Errantes. Vês como oscilam? Ouvem antes de ver. Anda — nunca corras — e vão confundir-te com o vento.') },
-          { speaker: 'Beatriz', text: tx('And if they don\'t?', 'E se não confundirem?') },
-          { speaker: 'Inês', text: tx('Then I introduce them to the plank. Stay behind me.', 'Então apresento-lhes a tábua. Fica atrás de mim.') },
-        ]);
-      }),
-      this.trig('cardFlores', new THREE.Vector3(27, 13, -92), 6, () => this.stage >= 2, () => {
-        this.ui.areaCard('Rua das Flores', tx('street of flowers', 'a rua das flores'));
-        if (this.stage === 2) this.setStage(3);
-      }),
-      // This is the only beat that ends stage 3, and at radius 8 it was a small island in
-      // a very large square: walking straight from the Rua das Flores mouth to the
-      // station door passes it by, and the stage can then never advance. Cover the
-      // approach instead of one spot on it.
-      this.trig('cardPlaza', new THREE.Vector3(30, 22, -124), 16, () => this.stage >= 3, () => {
-        this.ui.areaCard('Praça de Almeida Garrett', tx('before the station', 'diante da estação'));
-        if (this.stage === 3) this.setStage(4);
-      }),
-      this.trig('stationEntry', new THREE.Vector3(52, 22, -130), 4, () => this.stage >= 4, () => {
-        this.ui.areaCard('Estação de São Bento', tx('the tiled hall', 'o átrio dos azulejos'));
-        this.setCheckpoint(new THREE.Vector3(48, 22, -130), -Math.PI / 2, 4);
-        this.say([
-          { speaker: 'Beatriz', text: tx('(whisper) Dad called these ones ecos. No eyes left. They see with their ears.', '(sussurro) O pai chamava a estes ecos. Já não têm olhos. Veem com os ouvidos.') },
-          { speaker: 'Inês', text: tx('(whisper) Then we are invisible if we are silent. Slow steps. If one starts clicking — freeze, and pray to the tiles.', '(sussurro) Então somos invisíveis se ficarmos caladas. Passos lentos. Se um começar a estalar — fica quieta, e reza aos azulejos.') },
-        ]);
-      }),
-      this.trig('cardSe', new THREE.Vector3(65, 28, -80), 6, () => this.stage >= 4, () => {
-        this.ui.areaCard('Terreiro da Sé', tx('the cathedral terrace', 'o terreiro da catedral'));
-        if (this.stage === 4) this.setStage(5);
-        this.setCheckpoint(new THREE.Vector3(65, 28, -82), Math.PI, 5);
-        this.audio.play('corvo');
-        this.say([
-          { speaker: tx('Voice, from the camp', 'Voz, do acampamento'), text: tx('QUEM VEM LÁ?! ... That\'s Barbosa\'s smuggler friend — and the girl! Falcão wants that notebook — TAKE THEM!', 'QUEM VEM LÁ?! ... É a amiga contrabandista do Barbosa — e a miúda! O Falcão quer esse caderno — APANHEM-NAS!') },
-          { speaker: 'Inês', text: tx('Corvos. Run for the far corner, Bia — the stairs behind the wall. GO!', 'Corvos. Corre para o canto ao fundo, Bia — as escadas atrás do muro. VAI!') },
-        ]);
-      }),
-      // fighting toward the far corner, you pass a Corvo you already downed — alive, just.
-      this.trig('woundedReveal', new THREE.Vector3(76, 28, -66), 9, () => this.stage === 5, () => {
-        this.flags.corvoBeaten = true;
-        this.wounded.visible = true;
-        this.say([
-          { speaker: 'Beatriz', text: tx('(pulling your sleeve) Inês — that one. He\'s still moving. He\'s not getting up.', '(a puxar-te a manga) Inês — aquele. Ainda se mexe. Não se consegue levantar.') },
-          { speaker: 'Inês', text: tx('Stay back, Bia. Let me see him.', 'Fica para trás, Bia. Deixa-me vê-lo.') },
-        ]);
-      }),
-      this.trig('cardCodecal', new THREE.Vector3(102, 22, -17), 8, () => this.stage >= 5, () => {
-        this.ui.areaCard('Escadas do Codeçal', tx('down the old wall', 'pela muralha velha'));
-        if (this.stage === 5) this.setStage(6);
-        this.setCheckpoint(new THREE.Vector3(102, 16, -3), Math.PI * 0.75, 6);
-        this.say([
-          { speaker: 'Beatriz', text: tx('It\'s coming down so hard I can\'t hear my own feet.', 'Chove tanto que nem oiço os meus próprios passos.') },
-          { speaker: 'Inês', text: tx('Then neither can they. And under thunder they\'d miss a gunshot. Watch for the flash, wait for the sound — then move.', 'Então eles também não. E debaixo de um trovão nem um tiro ouviam. Vês o clarão, esperas pelo som — e só depois avanças.') },
-        ]);
-      }),
-      this.trig('bridgeTalk', L.bridgeNorth, 7, () => this.stage >= 6, () => {
-        this.ui.areaCard('Ponte de D. Luís I', tx('the lower deck', 'o tabuleiro inferior'));
-        this.setCheckpoint(new THREE.Vector3(112, 6, 15), Math.PI, 6);
-        this.say([
-          { speaker: 'Beatriz', text: tx('The herd. There are so many of them just... walking. Where are they going?', 'A horda. São tantos, só a... andar. Para onde vão?') },
-          { speaker: 'Inês', text: tx('Nowhere. Eight years, nowhere. We cross between them — girder to girder. Walk when they drift away, hold when they turn. And Bia — whatever happens on this bridge, you keep walking south.', 'Para lado nenhum. Oito anos, lado nenhum. Passamos por entre eles — viga a viga. Anda quando se afastam, pára quando se viram. E, Bia — aconteça o que acontecer nesta ponte, tu continuas a andar para sul.') },
-        ]);
-      }),
-      this.trig('cardGaia', new THREE.Vector3(116, 0, 118), 13, () => this.stage >= 6, () => {
-        this.ui.areaCard('Cais de Gaia', tx('the far bank', 'a outra margem'));
-        if (this.stage === 6) this.setStage(7);
-        this.setCheckpoint(new THREE.Vector3(116, 0, 118), Math.PI, 7);
-        this.say([
-          { speaker: 'Beatriz', text: tx('We crossed. Inês — we actually crossed. Nobody crosses.', 'Atravessámos. Inês — atravessámos mesmo. Ninguém atravessa.') },
-          { speaker: 'Inês', text: tx('Your father said the same thing. The caves are along the bank — look for the old wine sign. Almost home, miúda.', 'O teu pai disse a mesma coisa. As caves são ao longo do cais — procura a placa velha do vinho. Estamos quase em casa, miúda.') },
-        ]);
-      }),
-      this.trig('cavesEntry', new THREE.Vector3(60, 0, 124), 5, () => this.stage >= 6, () => {
-        if (this.stage === 6) this.setStage(7); // fallback if the bank card was skirted
-        this.ui.areaCard('Caves do Douro', tx('the resistance cellars', 'as caves da resistência'));
-      }),
-
-      // ===================== added story beats — the long way down =====================
-      // Ribeira: grief, right outside the shelter
-      this.trig('ruiGrief', new THREE.Vector3(-45, 0, 15), 4.5, () => this.stage >= 1, () => {
-        this.say([
-          { speaker: 'Beatriz', text: tx('You didn\'t close his eyes. My father\'s.', 'Não lhe fechaste os olhos. Ao meu pai.') },
-          { speaker: 'Inês', text: tx('I don\'t close the eyes of the living. While you walk, he walks.', 'Não fecho os olhos aos vivos. Enquanto tu andas, ele anda.') },
-          { speaker: 'Beatriz', text: tx('That doesn\'t make sense.', 'Isso não faz sentido.') },
-          { speaker: 'Inês', text: tx('Nothing kind ever does. Stay close, and step where I step.', 'Nada de bom faz. Fica perto, e pisa onde eu piso.') },
-        ]);
-      }),
-      // Ribeira: the way up, and the first errante — a step objective
-      this.trig('ribeiraClimb', new THREE.Vector3(-6, 0, -6), 5, () => this.stage === 1, () => {
-        this.step(tx('Find the gap in the wreckage and climb toward Rua de São João',
-          'Encontra a abertura nos escombros e sobe até à Rua de São João'), this.world.locations.saoJoaoFoot);
-        this.say([
-          { speaker: 'Inês', text: tx('First one\'s ahead, by the tram wreck. An errante — watch how it sways toward sound.', 'O primeiro está à frente, junto ao elétrico destruído. Um errante — repara como oscila para o som.') },
-          { speaker: 'Beatriz', text: tx('Do we go around it?', 'Damos a volta?') },
-          { speaker: 'Inês', text: tx('We go quiet. Crouch when I crouch. If it turns — the plank, fast, before it screams.', 'Vamos caladas. Agacha-te quando eu me agacho. Se se virar — a tábua, depressa, antes que grite.') },
-        ]);
-      }),
-      // the climb: who Inês was, and how she knew Rui
-      this.trig('saoJoaoBeat', new THREE.Vector3(12, 8, -48), 5, () => this.stage >= 2, () => {
-        this.say([
-          { speaker: 'Inês', text: tx('Rua de São João. I ran cigarettes and penicillin up this hill for six years. Knew every doorway to duck into.', 'Rua de São João. Seis anos a subir este monte com tabaco e penicilina. Conhecia cada portal onde me enfiar.') },
-          { speaker: 'Beatriz', text: tx('Is that how you knew my dad?', 'Foi assim que conheceste o meu pai?') },
-          { speaker: 'Inês', text: tx('He was the man who bought the penicillin. For your mother. Then, later, for you.', 'Ele era o homem que comprava a penicilina. Para a tua mãe. Depois, mais tarde, para ti.') },
-        ]);
-      }),
-      // Largo: a step objective through the swaying dead
-      this.trig('largoMid', new THREE.Vector3(12, 12, -70), 6, () => this.stage === 2, () => {
-        this.step(tx('Slip through the merchants\' arcade — the errantes hunt by sound',
-          'Passa pela arcada dos mercadores — os errantes caçam pelo som'), new THREE.Vector3(27, 13, -92));
-        this.say([
-          { speaker: 'Beatriz', text: tx('There are more of them than you said.', 'Há mais deles do que disseste.') },
-          { speaker: 'Inês', text: tx('There always are. Sound is a door, Bia — keep it shut. Listen for their breathing; go when it fades.', 'Há sempre. O som é uma porta, Bia — mantém-na fechada. Ouve a respiração deles; avança quando se esvai.') },
-        ]);
-      }),
-      // Flores: teaches crafting in the fiction
-      this.trig('floresScavenge', new THREE.Vector3(26, 15, -100), 6, () => this.stage === 3, () => {
-        this.step(tx('Climb Rua das Flores to the station — scavenge the shops for parts on the way',
-          'Sobe a Rua das Flores até à estação — vasculha as lojas por peças pelo caminho'), this.world.locations.stationDoor);
-        this.say([
-          { speaker: 'Inês', text: tx('The jewellers\' street. Gold\'s worthless now — but people left the useful things. Rags, bottles, blades.', 'A rua dos ourives. O ouro não vale nada agora — mas deixaram as coisas úteis. Panos, garrafas, lâminas.') },
-          { speaker: 'Inês', text: tx('Pick up what you find and press X. Two scraps become a bandage, a molotov, a shiv. Out here, junk is the difference between us and them.', 'Apanha o que encontrares e carrega em X. Duas peças viram uma ligadura, um molotov, uma navalha. Aqui fora, o lixo é a diferença entre nós e eles.') },
-        ]);
-      }),
-      // São Bento: a scare in the tiled dark
-      this.trig('stationScare', new THREE.Vector3(70, 22, -134), 6, () => this.stage === 4, () => {
-        this.audio.play('eco', new THREE.Vector3(76, 22, -132));
-        this.say([
-          { speaker: 'Beatriz', text: tx('(whisper) One\'s right there. It\'s just... standing. Listening.', '(sussurro) Está ali um. Está só... parado. A ouvir.') },
-          { speaker: 'Inês', text: tx('(whisper) Don\'t. Move. Let it pass. Breathe through your nose and count the tiles.', '(sussurro) Não. Te. Mexas. Deixa-o passar. Respira pelo nariz e conta os azulejos.') },
-        ]);
-      }),
-      // Sé: Falcão names the stakes, mid-fight
-      this.trig('falcaoTaunt', new THREE.Vector3(74, 28, -62), 6, () => this.stage === 5, () => {
-        this.audio.play('corvoAlert', new THREE.Vector3(90, 28, -50));
-        this.say([
-          { speaker: tx('Falcão, across the terrace', 'Falcão, do outro lado do terreiro'), text: tx('The smuggler bleeds like anyone, irmãos! Barbosa sent his ghost and a child! The notebook BURNS tonight!', 'A contrabandista sangra como qualquer um, irmãos! O Barbosa mandou o fantasma dele e uma criança! O caderno ARDE esta noite!') },
-          { speaker: 'Inês', text: tx('Keep moving for the corner, Bia. Let him preach. Preachers run out of breath.', 'Continua para o canto, Bia. Deixa-o pregar. Os pregadores ficam sem fôlego.') },
-        ]);
-      }),
-      // Codeçal: the descent
-      this.trig('codecalDescent', new THREE.Vector3(105, 15, -6), 6, () => this.stage === 6, () => {
-        this.say([
-          { speaker: 'Inês', text: tx('Down the old wall. Careful — these steps are wet and eight hundred years old. They don\'t forgive a hurry.', 'Pela muralha velha abaixo. Cuidado — estes degraus estão molhados e têm oitocentos anos. Não perdoam a pressa.') },
-          { speaker: 'Beatriz', text: tx('I can hear the river. And... something else.', 'Ouço o rio. E... mais qualquer coisa.') },
-          { speaker: 'Inês', text: tx('That\'s the herd. That\'s the bridge. Don\'t look at all of them at once — you\'ll freeze. One girder at a time.', 'É a horda. É a ponte. Não olhes para todos de uma vez — vais gelar. Uma viga de cada vez.') },
-        ]);
-      }),
-      // the bridge: the tensest step
-      this.trig('bridgeMid', new THREE.Vector3(114, 6, 52), 7, () => this.stage === 6, () => {
-        this.step(tx('Halfway across — move only when the herd drifts, freeze when they turn',
-          'A meio da travessia — anda só quando a horda deriva, pára quando se viram'), this.world.locations.bridgeSouth);
-        this.say([
-          { speaker: 'Beatriz', text: tx('(barely breathing) One turned. Inês — one turned—', '(mal respira) Um virou-se. Inês — um virou-se—') },
-          { speaker: 'Inês', text: tx('Stone. Be stone. Eyes down. ...Good girl. ...Now. Walk.', 'Pedra. Sê pedra. Olhos no chão. ...Boa menina. ...Agora. Anda.') },
-        ]);
-      }),
-      // Bolhão: a signpost on the praça — the market is an optional detour worth taking
-      this.trig('bolhaoHint', new THREE.Vector3(11, 22, -148), 7, () => this.stage >= 3, () => {
-        this.say([
-          { speaker: 'Inês', text: tx('That street north goes up to the Bolhão — the old market. Survivors ran a trading post in there for years.', 'Aquela rua para norte sobe até ao Bolhão — o mercado velho. Os sobreviventes tiveram lá um posto de troca durante anos.') },
-          { speaker: 'Beatriz', text: tx('Is anyone still trading?', 'Ainda há alguém a trocar?') },
-          { speaker: 'Inês', text: tx('No. But a market that died in a hurry leaves its shelves full. If you want parts for the kit, that is where they are. It is a detour, not the road — your call.', 'Não. Mas um mercado que morre com pressa deixa as prateleiras cheias. Se queres peças para o kit, é ali que estão. É um desvio, não é o caminho — decides tu.') },
-        ]);
-      }),
-      this.trig('cardBolhao', new THREE.Vector3(11, 22, -167), 6, () => this.stage >= 3, () => {
-        this.ui.areaCard('Mercado do Bolhão', tx('the market quarter', 'o bairro do mercado'));
-        this.say([
-          { speaker: 'Inês', text: tx('Weapons were left at that gate once. Keep yours. Stalls make good cover — and good cover works for them too.', 'Antigamente deixavam-se as armas naquele portão. Guarda a tua. As bancas são bom abrigo — e o bom abrigo também lhes serve a eles.') },
-          { speaker: 'Beatriz', text: tx('There are stairs up to the galleries.', 'Há escadas para as galerias.') },
-          { speaker: 'Inês', text: tx('Then we go high. Up there we see them before they hear us — and the good stock is always where the water never reached.', 'Então vamos por cima. Lá em cima vemo-los antes de nos ouvirem — e o bom material está sempre onde a água nunca chegou.') },
-        ]);
-      }),
-      // Gaia bank: the quiet interlude — the heart of it
-      this.trig('gaiaRest', new THREE.Vector3(99, 0, 120), 6, () => this.stage === 7, () => {
-        this.player.frozen = true;
-        this.say([
-          { speaker: 'Inês', text: tx('Sit. One minute. We earned one minute.', 'Senta-te. Um minuto. Merecemos um minuto.') },
-          { speaker: 'Beatriz', text: tx('I\'ve never been on this side of the river. Eight years I looked at it from the wall.', 'Nunca estive deste lado do rio. Oito anos a olhar para ele da muralha.') },
-          { speaker: 'Inês', text: tx('Your mother used to say the far bank was where the city kept its second chances.', 'A tua mãe dizia que a outra margem era onde a cidade guardava as segundas oportunidades.') },
-          { speaker: 'Beatriz', text: tx('You knew her too? My mother?', 'Também a conhecias? À minha mãe?') },
-          { speaker: 'Inês', text: tx('Everyone who moved medicine knew Mariana. She was the reason half of us kept a conscience. She\'d be unbearably proud of you right now.', 'Toda a gente que mexia em remédios conhecia a Mariana. Era a razão de metade de nós manter a consciência. Estaria insuportavelmente orgulhosa de ti agora.') },
-          { speaker: 'Beatriz', text: tx('What if the doctors can\'t do anything with me? What if I came all this way and I\'m just... a girl?', 'E se os médicos não conseguirem fazer nada comigo? E se andei este caminho todo e sou só... uma miúda?') },
-          { speaker: 'Inês', text: tx('Then you\'re a girl who crossed the bridge nobody crosses. That\'s not nothing, Bia. That\'s the opposite of nothing.', 'Então és uma miúda que atravessou a ponte que ninguém atravessa. Isso não é nada, Bia. É o contrário de nada.') },
-          { speaker: 'Beatriz', text: tx('...Okay. Okay. Let\'s go meet your doctors.', '...Está bem. Está bem. Vamos conhecer os teus médicos.') },
-        ], { onEnd: () => { this.player.frozen = false; } });
-      }),
-    ];
+    this.triggers = S.BEATS.map((b) => { const [lo, hi] = Array.isArray(b.ch) ? b.ch : [b.ch, b.ch]; return { id: b.id, pos: at(b.at), radius: b.r, when: () => this.stage >= lo && this.stage <= hi && !this.flags[b.id], action: () => this.play(b) }; });
+    this.triggers.push({ id: 'shut', pos: at('deckSouth'), radius: 6, when: () => this.stage === 9 && this.s.falcao && !this.flags.shut, action: () => { this.flags.shut = true; this.shutGate(); } });
   }
 
-  // ------------------------------------------------------------ helpers
+  at(p, dy = 0) { return place(this.world, p, dy); }
+
+  // ------------------------------------------------------------ set pieces
+  sets() {
+    const w = this.world, M = w.mats, box = (sx, sy, sz, m, x, y, z, g) => { const o = new THREE.Mesh(w.unitBox(), m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+    // the radio, on a crate behind the ticket windows
+    { const v = this.at('radio'), g = new THREE.Group(), c = this.scan('old_military_crate', 1); g.add(c); const r = this.scan('vintage_radio_transceiver', 1.5); r.position.y = 0.29; g.add(r); g.position.copy(v); g.rotation.y = w.sites.station.yaw + 0.4; this.scene.add(g); this.lampAt(v, 1.1, 0xffb060, 3.2, 6); }
+    // Mariana's desk, in the last tent, scorched
+    { const v = this.at([139, -841]), d = this.scan('metal_office_desk', 1), k = this.scan('chemistry_set', 0.8), n = new THREE.Group(); k.position.set(-0.35, 0.79, 0); n.add(d, k); n.position.copy(v); n.rotation.y = 0.12; this.scene.add(n); w.physics.addBox(v.x, v.z, 1.0, 0.48, v.y, v.y + 0.8, 0.12); }
+    // Amparo's corner of the gallery
+    { const v = this.at('amparo'), c = Math.cos(w.sites.market.yaw), s = Math.sin(w.sites.market.yaw), put = (id, dx, dz, y, k, r) => { const o = this.scan(id, k); o.position.set(v.x + dx * c + dz * s, v.y + y, v.z - dx * s + dz * c); o.rotation.y = r; this.scene.add(o); }; put('painted_wooden_bench', -1.6, -1.3, 0, 1, 0.3); put('vintage_oil_lamp', -0.9, 0.9, 0.45, 1, 0); put('wooden_crate_02', -0.9, 0.9, 0, 1, 0.2); put('wicker_basket_01', -1.5, 0.6, 0, 1.4, 1); put('wicker_basket_01', -1.1, 1.8, 0, 1.4, 0.2); this.lampAt(new THREE.Vector3(v.x - 0.9 * c + 0.9 * s, v.y, v.z + 0.9 * s + 0.9 * c), 0.72, 0xffa850, 5, 9); }
+    // the clockwork at the foot of the tower: drum, weight, handle
+    { const v = this.at('tower'), T = this.at('clerigosTower'), yaw = Math.atan2(v.x - T.x, v.z - T.z), g = new THREE.Group(); box(1.5, 0.16, 0.9, M.graniteBig, 0, 0.08, 0, g); for (const x of [-0.62, 0.62]) { box(0.09, 1.35, 0.09, M.iron, x, 0.75, -0.25, g); box(0.09, 1.35, 0.09, M.iron, x, 0.75, 0.25, g); box(0.09, 0.09, 0.6, M.iron, x, 1.42, 0, g); } const wheel = (r, t, x, y, m) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, t, 28), m); o.rotation.z = Math.PI / 2; o.position.set(x, y, 0); o.castShadow = true; return o; }; this.drum = new THREE.Group(); this.drum.position.y = 0.92; this.drum.add(wheel(0.21, 0.9, 0, 0, M.wood), wheel(0.36, 0.05, -0.5, 0, M.rust), wheel(0.36, 0.05, 0.5, 0, M.rust)); g.add(this.drum);
+      this.handle = new THREE.Group(); this.handle.position.set(0.72, 0.92, 0); box(0.04, 0.42, 0.05, M.iron, 0.05, 0.19, 0, this.handle); box(0.26, 0.05, 0.05, M.woodDark, 0.17, 0.38, 0, this.handle); this.handle.visible = false; g.add(this.handle); const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 9, 6), M.wood); rope.position.set(0, 5.4, -0.16); g.add(rope); g.position.copy(v); g.rotation.y = yaw; this.scene.add(g); w.physics.addBox(v.x, v.z, 0.8, 0.4, v.y, v.y + 1.45, yaw); this.lampAt(v, 1.9, 0xffb060, 2.6, 7); this.towerYaw = yaw; }
+    // a bench with a view
+    { const v = this.at('morro'), o = this.scan('painted_wooden_bench', 1.15); o.position.copy(v); o.rotation.y = Math.PI; this.scene.add(o); w.physics.addBox(v.x, v.z, 0.68, 0.3, v.y, v.y + 0.5); }
+    // the two gates on the deck
+    const gate = (z) => { const [x, zz] = onDeck(z), g = new THREE.Group(); for (let i = 0; i < 3; i++) box(0.86, 3.0, 0.06, M.metal, (i - 1) * 0.84, 1.5, 0, g); box(2.6, 0.12, 0.1, M.woodDark, 0, 0.7, 0.07, g); box(2.6, 0.12, 0.1, M.woodDark, 0, 2.3, 0.07, g); g.position.set(x, DECK, zz); g.rotation.y = DECK_YAW; this.scene.add(g); const b = w.physics.addBox(x, zz, 1.3, 0.12, DECK - 0.5, DECK + 3, DECK_YAW); return { g, b, x, z: zz, mask: b.mask }; };
+    this.gateN = gate(-120); this.gateS = gate(228); this.setGate(this.gateS, false);
+  }
+  setGate(q, shut) { q.g.position.x = q.x + (shut ? 0 : Math.cos(DECK_YAW) * 2.5); q.g.position.z = q.z - (shut ? 0 : Math.sin(DECK_YAW) * 2.5); q.b.mask = shut ? q.mask : 0; this.world.nav?.refresh?.(); }
+  lampAt(v, dy, color, power, reach) { const l = new THREE.PointLight(color, power, reach, 2); l.position.set(v.x, v.y + dy, v.z); this.scene.add(l); this.world.addCullableLight(l); return l; }
+  scan(id, k = 1) { const s = partSize(id, 'all'), o = prop(id, 'all', { dust: 0.25 }), g = new THREE.Group(); o.scale.setScalar(k); o.position.set(-((s.min[0] + s.max[0]) / 2) * k, -s.min[1] * k, -((s.min[2] + s.max[2]) / 2) * k); g.add(o); return g; }
+  findMesh(kind) { switch (kind) { case 'bandage': return this.scan('medical_box', 0.75); case 'ammo': return this.scan('ammo_box', 1.25); case 'shells': return this.scan('ammo_box', 1.1); case 'bricks': return this.brickPileMesh(); case 'molotov': return this.molotovMesh(); case 'shotgun': return this.shotgunMesh(); default: return this.componentMesh(kind); } }
+  ringsMesh() { const g = new THREE.Group(), c = this.scan('cardboard_box_01', 0.6), m = new THREE.MeshStandardMaterial({ color: 0xd8a83c, metalness: 1, roughness: 0.25 }); g.add(c); for (const [x, z] of [[-0.03, 0], [0.035, 0.02]]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.006, 8, 20), m); r.rotation.x = Math.PI / 2; r.position.set(x, 0.215, z); g.add(r); } return g; }
+
+  give(kind, n, first = false) {
+    const p = this.player, w = this.weapons;
+    if (kind === 'ammo' || kind === 'shells') n = Math.max(1, Math.round(n * rules().finds)); else if (kind === 'bandage' && rules().finds > 1.3) n++;
+    if (kind === 'bandage') p.bandages += n; else if (kind === 'bricks') p.bricks += n; else if (kind === 'molotov') p.molotovs += n; else if (kind === 'ammo') w.addAmmo('revolver', n); else if (kind === 'shells') w.addAmmo('shotgun', n); else if (kind === 'shotgun') { w.give('shotgun', n); this.ui.addJournal(tx('Sawn-off shotgun', 'Caçadeira de canos serrados'), tx('Leaning against the guard post at Hospital Three. Two barrels, brutal up close, near-useless past a room\'s length. Deafening — but sometimes deafening is the point.', 'Encostada ao posto da guarda do Hospital 3. Dois canos, brutal de perto, quase inútil além do comprimento de uma sala. Ensurdecedora — mas às vezes ensurdecer é a intenção.')); } else p.addComponent(kind, n);
+    this.ui.setSupplies(p.bandages, p.bricks, p.molotovs); this.ui.setWeapon(w); this.ui.toast(first ? tx('Rag +1. Scavenged parts craft into bandages, molotovs and shivs — open the kit with [X].', 'Pano +1. As peças recolhidas fabricam ligaduras, molotovs e navalhas — abre o kit com [X].') : FIND[kind][1](n));
+  }
+
+  // ------------------------------------------------------------ props
   brickPileMesh() {
     const g = new THREE.Group();
     const mat = new THREE.MeshStandardMaterial({ color: 0x7a4a38, roughness: 1 });
     for (let i = 0; i < 5; i++) {
       const b = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.34), mat);
-      b.position.set((Math.random() - 0.5) * 0.5, 0.06 + (i > 2 ? 0.13 : 0), (Math.random() - 0.5) * 0.4);
-      b.rotation.y = Math.random();
+      b.position.set((rnd() - 0.5) * 0.5, 0.06 + (i > 2 ? 0.13 : 0), (rnd() - 0.5) * 0.4);
+      b.rotation.y = rnd();
       b.castShadow = true;
       g.add(b);
     }
@@ -469,7 +134,7 @@ export class Story {
     const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.44),
       new THREE.MeshStandardMaterial({ color: 0xcabfa0, roughness: 0.95, side: THREE.DoubleSide }));
     paper.rotation.x = -Math.PI / 2 + 0.15;
-    paper.rotation.z = (Math.random() - 0.5) * 0.5;
+    paper.rotation.z = (rnd() - 0.5) * 0.5;
     paper.castShadow = true;
     g.add(paper);
     // scrawled lines
@@ -480,197 +145,6 @@ export class Story {
       ln.rotation.z = paper.rotation.z;
       ln.position.set(0, 0.012, -0.12 + i * 0.07);
       g.add(ln);
-    }
-    return g;
-  }
-
-  // the world's memory — seven writings left behind, TLOU-style
-  makeNotes() {
-    const notes = [
-      { id: 'note1', pos: new THREE.Vector3(-32, 0.16, 17), stage: 1,
-        title: tx('Chalk on a quay wall', 'Giz numa parede do cais'), src: tx('scrawled in chalk', 'rabiscado a giz'),
-        journal: tx('Day 40 of the outbreak: the army sealed the bridges with the sick still inside. Whoever wrote it knew they were being walled in to die.', 'Dia 40 do surto: o exército selou as pontes com os doentes ainda lá dentro. Quem escreveu isto sabia que estava a ser emparedado para morrer.'),
-        lines: [
-          tx('DAY 40. They closed the bridges. Sealed the city with the sick still inside.', 'DIA 40. Eles fecharam as pontes. Selaram a cidade com os doentes lá dentro.'),
-          tx('"Containment", they call it. What do we call it? We were left behind like all the rest.', '"Contenção", chamam-lhe. Nós chamamos-lhe o quê? Fomos deixados para trás como os outros.'),
-          tx('If you are reading this and still breathing — Porto did not fall. Porto was locked. Remember the difference.', 'Se lês isto e ainda respiras — o Porto não caiu. O Porto foi trancado. Lembra-te da diferença.'),
-        ] },
-      { id: 'note2', pos: new THREE.Vector3(-13, 12.16, -69), stage: 2,
-        title: tx('Pharmacy ledger, last page', 'Livro da farmácia, última página'), src: tx('a pharmacist\'s hand', 'a letra de um farmacêutico'),
-        journal: tx('The Largo pharmacy rationed its last antibiotics to children first. The final entry is a list of names, then nothing.', 'A farmácia do Largo racionou os últimos antibióticos, primeiro às crianças. O último registo é uma lista de nomes, e depois nada.'),
-        lines: [
-          tx('We rationed to the very end. Children first, always. Then the old. Then us.', 'Racionámos até ao fim. As crianças primeiro, sempre. Depois os velhos. Depois nós.'),
-          tx('There is no penicillin left in all of Porto. Only what Dr. Rocha is trying to make, across the river.', 'Já não há penicilina em todo o Porto. Só o que a Dra. Rocha tenta fazer, do outro lado do rio.'),
-          tx('If you can get across — take the ones coughing blood. Do not leave them the way they left me.', 'Se conseguires atravessar — leva os que tossem sangue. Não os deixes como me deixaram a mim.'),
-        ] },
-      { id: 'note3', pos: new THREE.Vector3(80, 22.16, -126), stage: 4,
-        title: tx('Message pinned in the station', 'Recado pregado na estação'), src: tx('many different hands', 'muitas letras diferentes'),
-        journal: tx('Hundreds sheltered in São Bento when the bridges closed. The spores came up through the tunnels. The notes on the wall stop, all at once, on the same night.', 'Centenas abrigaram-se em São Bento quando as pontes fecharam. Os esporos subiram pelos túneis. Os recados na parede param, todos ao mesmo tempo, na mesma noite.'),
-        lines: [
-          tx('There are 200 of us in here. Food for ten days. The tiled walls keep us warm.', 'Estamos 200 aqui dentro. Comida para dez dias. As paredes de azulejo mantêm-nos quentes.'),
-          tx('(another hand) 60 now. They came up through the tunnels. Make no noise. Do not run. They hear.', '(outra letra) 60 agora. Vieram pelos túneis. Não façam barulho. Não corram. Eles ouvem.'),
-          tx('(another hand, shaking) if you read this do not stay. they are still in the trains. god, the noise they make—', '(outra letra, tremida) se lês isto não fiques. eles ainda estão nos comboios. deus, o barulho que fazem—'),
-        ] },
-      { id: 'note4', pos: new THREE.Vector3(73, 28.16, -58), stage: 5,
-        title: tx('The Corvos\' creed', 'O credo dos Corvos'), src: tx('Falcão, their leader', 'Falcão, o líder deles'),
-        journal: tx('Falcão\'s gang, the Corvos, hold the Sé. He preaches that the cure is a lie the dead tell — and that Mariana\'s notebook must burn so no one leaves the walls "soft with hope".', 'O bando do Falcão, os Corvos, dominam a Sé. Ele prega que a cura é uma mentira que os mortos contam — e que o caderno da Mariana tem de arder para que ninguém saia das muralhas "amolecido pela esperança".'),
-        lines: [
-          tx('The cure is the lie the dead tell the living to make them cross the bridge and die.', 'A cura é a mentira que os mortos contam aos vivos para os fazer atravessar a ponte e morrer.'),
-          tx('The woman Mariana filled a notebook with that lie. We burned her laboratory. We will burn the notebook.', 'A mulher Mariana encheu um caderno com essa mentira. Queimámos o laboratório dela. Queimaremos o caderno.'),
-          tx('Porto belongs to those who accept Porto. — Falcão', 'O Porto pertence aos que aceitam o Porto. — Falcão'),
-        ] },
-      { id: 'note5', pos: new THREE.Vector3(90, 28.16, -46), stage: 5,
-        title: tx('A letter, never sent', 'Uma carta, nunca enviada'), src: tx('Mariana, to her daughter', 'Mariana, para a filha'),
-        journal: tx('Mariana\'s last letter to Beatriz, taken as a trophy by the Corvos. She knew the Corvos were coming for her, and sent Beatriz to Rui before they did. Beatriz should read this. Someday.', 'A última carta da Mariana para a Beatriz, levada como troféu pelos Corvos. Ela sabia que os Corvos a vinham buscar, e mandou a Beatriz para o Rui antes disso. A Beatriz devia ler isto. Um dia.'),
-        lines: [
-          tx('My Bia. If you are reading this, I did not get out in time, and Rui kept his promise.', 'Minha Bia. Se estás a ler isto, eu não consegui sair a tempo, e o Rui cumpriu a promessa.'),
-          tx('You are not an experiment. You are the proof that this ends. Your blood remembers how to live.', 'Tu não és uma experiência. És a prova de que isto acaba. O teu sangue lembra-se de como se vive.'),
-          tx('Go with Inês. Trust her as you would trust me. And do not cry for long — we have no time for that. I love you.', 'Vai com a Inês. Confia nela como confiarias em mim. E não chores muito tempo — não temos tempo para isso. Amo-te.'),
-        ] },
-      { id: 'note6', pos: new THREE.Vector3(114, 6.16, 56), stage: 6,
-        title: tx('Carved into a bridge girder', 'Gravado numa viga da ponte'), src: tx('knife on iron', 'faca sobre ferro'),
-        journal: tx('Someone tried to cross the herd before you. They carved a tally of thirteen names into the girder. The last name is unfinished.', 'Alguém tentou atravessar a horda antes de ti. Gravaram uma conta de treze nomes na viga. O último nome está por acabar.'),
-        lines: [
-          tx('Thirteen of us tried the bridge at dawn. We counted the names out loud to keep ourselves from running.', 'Treze de nós tentámos a ponte ao amanhecer. Contámos os nomes para não corrermos.'),
-          tx('Slowly. Iron to iron. When they turn, you are stone. When they drift, you walk.', 'Devagar. Ferro a ferro. Quando eles se viram, ficas pedra. Quando derivam, andas.'),
-          tx('Ana. Tó. Rui P. Céu. Manel. Sofia. On the other side, on the other si—', 'Ana. Tó. Rui P. Céu. Manel. Sofia. Do outro lado, do outro la—'),
-        ] },
-      { id: 'note7', pos: new THREE.Vector3(66, 0.16, 137), stage: 7,
-        title: tx('The doctors\' board', 'O quadro dos médicos'), src: tx('Dr. Amélia Rocha', 'Dra. Amélia Rocha'),
-        journal: tx('The caves have kept working for eight years on faith alone — Mariana\'s early data, and the hope that one immune child might one day walk in from the far bank.', 'As caves continuaram a trabalhar oito anos só com fé — os primeiros dados da Mariana, e a esperança de que uma criança imune pudesse, um dia, chegar da outra margem.'),
-        lines: [
-          tx('Eight years. Without Mariana\'s notebook we work blind, on the little she left us.', 'Oito anos. Sem o caderno da Mariana, trabalhamos às cegas com o pouco que ela nos deixou.'),
-          tx('We do not stop. A city that stops treating its sick is already dead — it just does not know yet.', 'Não paramos. Uma cidade que pára de tratar já está morta, apenas ainda não sabe.'),
-          tx('If someone, someday, crosses that bridge with her daughter and her pages — we will have a beginning.', 'Se alguém, algum dia, atravessar aquela ponte com a filha dela e as suas páginas — teremos começo.'),
-        ] },
-      // --- Ribeira: the river was the first way out, and the first to close
-      { id: 'note8', pos: new THREE.Vector3(-44, 0.16, 12), stage: 1,
-        title: tx('A boatman\'s last log', 'O último registo de um barqueiro'), src: tx('pencil in a rabelo\'s ledger', 'a lápis, no livro de um rabelo'),
-        journal: tx('A rabelo skipper ran people downriver toward the sea in the first weeks. The river mouth was netted and gunned. His last entry counts the boats that never came back.', 'Um mestre de rabelo levou pessoas rio abaixo, para o mar, nas primeiras semanas. A foz foi fechada com redes e armas. O último registo conta os barcos que nunca voltaram.'),
-        lines: [
-          tx('Week three. I took forty downriver at night, engines dead, running on the current alone.', 'Semana três. Levei quarenta rio abaixo, à noite, com os motores mortos, só a corrente.'),
-          tx('The river mouth is closed with nets and armed men. Turn back, they told us, or we sink you.', 'A foz está fechada com redes e homens armados. Mandaram-nos voltar ou afundam-nos.'),
-          tx('I counted the boats that never came back: seven. The river carries nobody out any more. Only down.', 'Contei os barcos que não voltaram: sete. O rio já não leva ninguém para fora. Só para baixo.'),
-        ] },
-      // --- the Largo: a family had to choose which of them went into the shelter
-      { id: 'note9', pos: new THREE.Vector3(24, 12.16, -70), stage: 2,
-        title: tx('A child\'s drawing, pinned to a door', 'Um desenho de criança, pregado a uma porta'), src: tx('crayon, then pencil', 'lápis de cor, depois grafite'),
-        journal: tx('A child drew their whole family under a yellow sun. Later, in pencil, three of the figures were crossed out — and an adult\'s hand added a line below.', 'Uma criança desenhou a família inteira sob um sol amarelo. Mais tarde, a lápis, três figuras foram riscadas — e uma letra de adulto acrescentou uma linha por baixo.'),
-        lines: [
-          tx('My family: mum, dad, grandad, my sister and me. And the yellow sun on top.', 'A minha família: a mãe, o pai, o avô, a mana e eu. E o sol amarelo por cima.'),
-          tx('(below, in pencil) just my sister and me now. but i drew us all anyway.', '(por baixo, a lápis) já só a mana e eu. mas desenhei-nos a todos à mesma.'),
-          tx('(an adult\'s hand) we took the two children to São Bento. God forgive us the choice.', '(letra de adulto) levámos as duas crianças para São Bento. que Deus nos perdoe a escolha.'),
-        ] },
-      // --- Almeida Garrett plaza: what wealth was worth, at the end
-      { id: 'note10', pos: new THREE.Vector3(24, 22.16, -122), stage: 3,
-        title: tx('Note taped to a jeweller\'s till', 'Recado colado numa caixa registadora'), src: tx('the shopkeeper', 'o dono da loja'),
-        journal: tx('A jeweller left the safe open and the gold untouched, offering the whole shop for a car battery that turns over and a week of insulin.', 'Um joalheiro deixou o cofre aberto e o ouro intacto, oferecendo a loja inteira por uma bateria de carro que pegue e uma semana de insulina.'),
-        lines: [
-          tx('The safe is open. The gold is yours. It is not worth a single day of food.', 'O cofre está aberto. O ouro é vosso. Não vale um dia de comida.'),
-          tx('I will trade the whole shop — everything — for a car battery that turns over and a week of insulin.', 'Troco a loja inteira — tudo — por uma bateria de carro que pegue e insulina para uma semana.'),
-          tx('If nobody comes, let someone at least take the rings. They were my wife\'s.', 'Se ninguém vier, ao menos alguém que fique com os anéis. Eram da minha mulher.'),
-        ] },
-      // --- São Bento: the last train, and the man who chained the gates
-      { id: 'note11', pos: new THREE.Vector3(58, 22.16, -118), stage: 4,
-        title: tx('Dispatcher\'s board, last shift', 'Quadro do chefe de estação, último turno'), src: tx('the last dispatcher', 'o último chefe de estação'),
-        journal: tx('The last train never left platform one. The dispatcher held it for evacuees — then heard the clicking come up the line from the tunnels, and chained the gates from the outside.', 'O último comboio nunca saiu da linha 1. O chefe de estação segurou-o pelos evacuados — depois ouviu os estalidos subir a linha desde os túneis, e trancou os portões pelo lado de fora.'),
-        lines: [
-          tx('The 23:40 train held on platform one. Waiting for the last of them. I promised I would wait.', 'Comboio das 23h40 retido na linha 1. Espero pelos últimos. Prometi que esperava.'),
-          tx('Something is coming up the tunnel. Clicking. A great deal of it. They are not people — not any more.', 'Vem qualquer coisa pelo túnel. Estalidos. Muitos. Não são pessoas — já não.'),
-          tx('I chained the gates from the outside. May those left inside forgive me. There was no other way.', 'Tranquei os portões pelo lado de fora. Que me perdoem os que ficaram dentro. Não havia outra.'),
-        ] },
-      // --- the Sé: not every Corvo believes Falcão
-      { id: 'note12', pos: new THREE.Vector3(60, 28.16, -68), stage: 5,
-        title: tx('A Corvo\'s confession, hidden in a helmet', 'Confissão de um Corvo, escondida num capacete'), src: tx('a young Corvo', 'um Corvo jovem'),
-        journal: tx('One of Falcão\'s men no longer believes the creed. He keeps a spare knife, he writes — not for outsiders, but for the night he finally runs.', 'Um dos homens do Falcão já não acredita no credo. Guarda uma faca a mais, escreve — não para os de fora, mas para a noite em que finalmente fugir.'),
-        lines: [
-          tx('Falcão says the cure is a lie. But if it is a lie, why is he so afraid of the notebook?', 'O Falcão diz que a cura é mentira. Mas se é mentira, porque é que ele tem tanto medo do caderno?'),
-          tx('I saw the girl they are hunting. She did not look like a lie. She looked like somebody\'s daughter.', 'Vi a miúda que eles procuram. Não parecia uma mentira. Parecia uma filha.'),
-          tx('I keep one knife more than I need. It is not for outsiders. It is for the night I run from here.', 'Guardo uma faca a mais. Não é para os de fora. É para a noite em que eu fugir daqui.'),
-        ] },
-      // --- the bridge: a smuggler's route, answered years later by R.B.
-      { id: 'note13', pos: new THREE.Vector3(111, 6.16, 34), stage: 6,
-        title: tx('A smuggler\'s mark on a girder', 'A marca de um contrabandista, numa viga'), src: tx('two hands, years apart', 'duas letras, com anos de intervalo'),
-        journal: tx('A smuggling route marked in code on the bridge iron. A second, newer hand answers it — and signs off "R.B." The same initials as Rui Barbosa.', 'Uma rota de contrabando marcada em código no ferro da ponte. Uma segunda letra, mais recente, responde-lhe — e assina "R.B." As mesmas iniciais de Rui Barbosa.'),
-        lines: [
-          tx('Smuggler\'s mark: chalk on the third girder = clear passage until first light.', 'Marca do contrabandista: giz na terceira viga = passagem livre até de madrugada.'),
-          tx('(another hand, more recent) the route still holds. I have crossed here thirty times. — R.B.', '(outra letra, mais recente) a rota ainda serve. já passei aqui trinta vezes. — R.B.'),
-          tx('(below) if you read this and you have a child with you, move at night and do not look down.', '(por baixo) se lês isto e tens uma criança contigo, anda de noite e não olhes para baixo.'),
-        ] },
-      // --- the Bolhão: the market became a trading post, and the trading post killed it
-      { id: 'note15', pos: new THREE.Vector3(14, 25.75, -195), stage: 3,
-        title: tx('Market ledger, nailed to a post', 'Livro do mercado, pregado a um poste'), src: tx('the market keeper', 'a guarda do mercado'),
-        journal: tx('Survivors turned the Bolhão into the city\'s last market — barter only, no coin, weapons left at the gate. It worked for two years. It ended when they let a sick man trade indoors, out of pity.', 'Os sobreviventes transformaram o Bolhão no último mercado da cidade — só troca, sem dinheiro, armas à porta. Funcionou dois anos. Acabou quando, por pena, deixaram um homem doente negociar lá dentro.'),
-        lines: [
-          tx('Market rules: no coin, barter only. Weapons stay at the gate. If you cough, you trade from outside.', 'Regras do mercado: nada de dinheiro, só troca. Armas ficam no portão. Quem tossir, negocia de fora.'),
-          tx('Two years of trade. Potatoes for batteries. Bandages for salt. A winter coat for a live cockerel.', 'Dois anos a funcionar. Batatas por pilhas. Ligaduras por sal. Um casaco de inverno por um galo vivo.'),
-          tx('Today we let in a man who was coughing. He had a daughter in his arms and I could not say no.', 'Hoje deixámos entrar um homem que tossia. Tinha uma filha ao colo e eu não fui capaz de dizer não.'),
-          tx('(the writing stops mid-word) if you read this, take what you need. There is nobody left here to trade with—', '(a letra acaba a meio) se lês isto, leva o que precisares. Já não há aqui ninguém para trocar contigo—'),
-        ] },
-      // --- the caves: a wall of volunteers who bled for a cure that never came
-      { id: 'note14', pos: new THREE.Vector3(92, 0.16, 116), stage: 7,
-        title: tx('A volunteer\'s card on the cave wall', 'Um cartão de voluntário, na parede da cave'), src: tx('a resistance volunteer', 'um voluntário da resistência'),
-        journal: tx('The caves keep a wall of volunteers who gave blood to Amélia\'s failing cultures. Most names are crossed through. The last card is blank — waiting for a name.', 'As caves guardam uma parede de voluntários que deram sangue às culturas falhadas da Amélia. Quase todos os nomes estão riscados. O último cartão está em branco — à espera de um nome.'),
-        lines: [
-          tx('I have given blood eight times. The doctor says it is not enough without the original source. I give it anyway.', 'Dei sangue oito vezes. A Dra. diz que sem a fonte original não chega. Mas dou à mesma.'),
-          tx('If the immune girl ever crosses, my blood will not have been for nothing. Nor anyone else\'s.', 'Se a menina imune atravessar um dia, o meu sangue não terá sido em vão. Nem o dos outros.'),
-          tx('(the last card on the wall is blank, waiting for a name)', '(o último cartão da parede está em branco, à espera de um nome)'),
-        ] },
-    ];
-    return notes.map((n) => {
-      this.makeProp(n.id, n.pos, this.noteMesh());
-      return {
-        // makeProp may slide a buried note into the open — read the corrected anchor,
-        // not the authored one, or the mesh comes out of the wall and the prompt radius
-        // stays inside it.
-        id: n.id, pos: this.props[n.id].anchor, radius: 2.2,
-        prompt: tx('Read the writing', 'Ler o escrito'),
-        when: () => this.stage >= n.stage && !this.props[n.id].taken,
-        action: () => {
-          this.props[n.id].taken = true;
-          this.world.burst?.('pickup', this.props[n.id].anchor, null, 1);
-          this.scene.remove(this.props[n.id].mesh, this.props[n.id].glow);
-          this.notesFound++;
-          this.audio.play('pickup');
-          this.say(n.lines.map((t) => ({ speaker: n.src, text: t })),
-            { onEnd: () => this.ui.addJournal(n.title, n.journal) });
-        },
-      };
-    });
-  }
-
-  // A Corvo you left alive at the Sé, bleeding out — spare or finish. Sets the tone
-  // of your run and colours the ending.
-  makeWoundedCorvo() {
-    this.woundedBody = person('man5', { dirt: 0.6, blood: 0.95, seed: 9, tint: '#6f6a62' });
-    Object.assign(this.woundedBody.s, { sit: 1, nod: 0.45, look: 0.2 }); this.woundedBody.pose(0);
-    this.wounded = this.woundedBody.group;
-    this.wounded.position.set(79.6, 28, -70.6);
-    this.wounded.rotation.y = 0.6;                       // sat down against the wall and not got up
-    this.wounded.visible = false;
-    this.scene.add(this.wounded);
-    return {
-      id: 'wounded', pos: new THREE.Vector3(79.6, 28, -70.6), radius: 2.6,
-      prompt: tx('The wounded Corvo', 'O Corvo ferido'),
-      when: () => this.stage === 5 && this.flags.corvoBeaten && this.mercy === null && this.wounded.visible,
-      action: () => this.woundedChoice(),
-    };
-  }
-
-  ammoBoxMesh(color) {
-    const g = new THREE.Group();
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.2),
-      new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.15 }));
-    box.castShadow = true;
-    g.add(box);
-    // loose rounds on top
-    for (let i = 0; i < 4; i++) {
-      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.05, 8),
-        new THREE.MeshStandardMaterial({ color: 0xb8923c, roughness: 0.35, metalness: 0.9 }));
-      r.rotation.z = Math.PI / 2;
-      r.rotation.y = Math.random();
-      r.position.set((Math.random() - 0.5) * 0.16, 0.09, (Math.random() - 0.5) * 0.1);
-      g.add(r);
     }
     return g;
   }
@@ -716,31 +190,14 @@ export class Story {
     } else { // scrap — a little heap of rusted metal bits
       const rust = new THREE.MeshStandardMaterial({ color: 0x6a5540, roughness: 0.85, metalness: 0.5 });
       for (let i = 0; i < 4; i++) {
-        const bit = new THREE.Mesh(new THREE.BoxGeometry(0.08 + Math.random() * 0.08, 0.05, 0.1 + Math.random() * 0.08), rust);
-        bit.position.set((Math.random() - 0.5) * 0.2, 0.03 + Math.random() * 0.04, (Math.random() - 0.5) * 0.2);
-        bit.rotation.set(Math.random(), Math.random() * 3, Math.random());
+        const bit = new THREE.Mesh(new THREE.BoxGeometry(0.08 + rnd() * 0.08, 0.05, 0.1 + rnd() * 0.08), rust);
+        bit.position.set((rnd() - 0.5) * 0.2, 0.03 + rnd() * 0.04, (rnd() - 0.5) * 0.2);
+        bit.rotation.set(rnd(), rnd() * 3, rnd());
         bit.castShadow = true;
         g.add(bit);
       }
     }
     return g;
-  }
-
-  // build a component-pickup interactable (the first one also teaches the craft menu)
-  compPickup(id, kind, stage, first = false) {
-    const names = {
-      rag: tx('Grab the rag', 'Apanhar o pano'),
-      alcohol: tx('Take the alcohol', 'Levar o álcool'),
-      blade: tx('Take the blade', 'Pegar na lâmina'),
-      scrap: tx('Gather the scrap', 'Juntar a sucata'),
-    };
-    const label = { rag: ['Rag', 'Pano'], alcohol: ['Alcohol', 'Álcool'], blade: ['Blade', 'Lâmina'], scrap: ['Scrap', 'Sucata'] }[kind];
-    return this.pickup(id, names[kind], () => {
-      this.player.addComponent(kind, 1);
-      const en = `${label[0]} +1.` + (first ? ' Scavenged parts craft into bandages, molotovs and shivs — open the kit with [X].' : '');
-      const pt = `${label[1]} +1.` + (first ? ' As peças recolhidas fabricam ligaduras, molotovs e navalhas — abre o kit com [X].' : '');
-      this.ui.toast({ en, pt });
-    }, () => this.stage >= stage);
   }
 
   revolverMesh() {
@@ -774,255 +231,90 @@ export class Story {
   }
 
   makeProp(id, pos, mesh) {
-    // a pickup buried in a wall is invisible and unreachable — slide it into the open
-    if (this.world.insideSolid(pos.x, pos.y + 0.15, pos.z)) {
-      const out = this.world.pushOutOfSolids(pos.x, pos.y + 0.15, pos.z);
-      pos = pos.clone().set(out.x, pos.y, out.z);
-      const gh = this.world.groundAt(out.x, out.z, pos.y + 3);
-      if (gh !== null && Math.abs(gh + 0.15 - pos.y) < 3) pos.y = gh + 0.15;
-    }
-    // Clearing the prop's own height is not enough: the prompt needs the player to stand
-    // within its radius, and the player is 1.7m tall. Anchor to somewhere they fit.
-    const stand = this.world.nearestStandable(pos.x, pos.y - 0.15, pos.z);
-    if (stand && stand.moved > 0) {
-      pos = pos.clone().set(stand.x, stand.y + 0.15, stand.z);
-    }
-    mesh.position.copy(pos);
-    mesh.castShadow = true;
-    this.scene.add(mesh);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: this.world.glowTex, color: 0xb8a05c, transparent: true,
-      blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.7,
-    }));
-    glow.scale.set(0.9, 0.9, 1);
-    glow.position.copy(pos).add(new THREE.Vector3(0, 0.45, 0));
-    this.scene.add(glow);
+    // Buried in a wall, or where nobody can stand to reach it, a thing might as well not
+    // exist: it goes to the nearest place that works.
+    const w = this.world; if (w.insideSolid(pos.x, pos.y + 0.25, pos.z)) { const o = w.pushOutOfSolids(pos.x, pos.y + 0.25, pos.z), g = w.groundAt(o.x, o.z, pos.y + 2.5); pos = new THREE.Vector3(o.x, g ?? pos.y, o.z); }
+    const stand = w.nearestStandable(pos.x, pos.y, pos.z); if (stand && stand.moved > 1.8) pos = new THREE.Vector3(stand.x, stand.y + 0.02, stand.z);
+    mesh.position.copy(pos); mesh.traverse((o) => { if (o.isMesh) o.castShadow = true; }); this.scene.add(mesh);
+    const glow = new THREE.Sprite(this.glowMat ||= new THREE.SpriteMaterial({ map: w.glowTex, color: 0xb8a05c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 })); glow.scale.set(0.8, 0.8, 1); glow.position.set(pos.x, pos.y + 0.4, pos.z); this.scene.add(glow);
     this.props[id] = { mesh, glow, anchor: pos.clone(), taken: false, baseY: pos.y };
   }
+  takeProp(id) { const p = this.props[id]; p.taken = true; this.world.burst?.('pickup', p.anchor, null, 1); this.scene.remove(p.mesh, p.glow); this.audio.play('pickup'); }
+  pickup(id, prompt, onTake, when) { return { id, pos: this.props[id].anchor, radius: 2.3, prompt, when: () => !this.props[id].taken && when(), action: () => { this.takeProp(id); onTake(); } }; }
 
-  pickup(id, prompt, onTake, when) {
-    return {
-      id, pos: this.props[id].anchor, radius: 2.3, prompt,
-      when: () => when() && !this.props[id].taken,
-      action: () => {
-        const p = this.props[id];
-        p.taken = true;
-        // motes draw inward as the item is taken, so a pickup is felt and not only heard
-        this.world.burst?.('pickup', p.anchor, null, 1);
-        this.scene.remove(p.mesh, p.glow);
-        this.audio.play('pickup');
-        onTake();
-      },
-    };
+  // ------------------------------------------------------------ turning pages
+  say(lines, opts = {}) { this.ui.startDialogue(lines, opts); }
+  sound(name, p) { this.audio.play(name, Array.isArray(p) || typeof p === 'string' || p.site ? this.at(p, 1.5) : p); }
+  play(b) {
+    this.flags[b.id] = true; if (b.card) this.ui.areaCard(...b.card); b.act?.(this); if (b.step) this.step(b.step[0], this.at(b.step[1]));
+    if (b.cp) this.setCheckpoint(this.at(b.cp[0]), b.cp[1], this.stage);
+    if (b.lines) this.say(b.lines, { onEnd: () => b.end?.(this) }); else b.end?.(this);
   }
-
-  trig(id, pos, radius, when, action) {
-    return { id, pos, radius, when: () => when() && !this.flags[id], action: () => { this.flags[id] = true; action(); } };
+  setCheckpoint(pos, yaw, stage = this.stage) { this.checkpoint = { pos: pos.clone(), yaw, stage, leg: this.s.leg }; this.cpDeaths = 0; this.player.mercy = 1; this.onCheckpoint?.(); }
+  step(objective, goal = null) {
+    this.objective = objective; this.goal = goal; this.ui.setObjective(objective);
+    const i = goal ? this.route.findIndex((v) => v.distanceToSquared(goal) < 1) : -1; if (i >= 0) this.s.leg = i;
   }
-
-  say(lines, opts = {}) {
-    this.ui.startDialogue(lines, opts);
-  }
-
-  setCheckpoint(pos, yaw, stage) {
-    this.checkpoint = { pos: pos.clone(), yaw, stage };
-    this.onCheckpoint?.();      // main autosaves here
-  }
-
+  // reached one corner of the chapter, or cut ahead to a later one: on to the next
+  follow(p) { if (!this.goal) return; for (let i = this.route.length - 2; i >= this.s.leg; i--) { const v = this.route[i]; if (Math.hypot(p.x - v.x, p.z - v.z) < 13 && Math.abs(p.y - 1.68 - v.y) < 6) { this.s.leg = i + 1; this.goal = this.route[i + 1]; return; } } }
   setStage(n) {
-    this.stage = n;
-    const objectives = {
-      0: tx('Gather what Rui left you — the notebook, and something to swing',
-        'Reúne o que o Rui te deixou — o caderno, e algo para bater'),
-      1: tx('The quay east is collapsed — climb through the city. Reach Rua de São João',
-        'O cais a leste ruiu — sobe pela cidade. Chega à Rua de São João'),
-      2: tx('Cross the Largo de São Domingos and climb Rua das Flores',
-        'Atravessa o Largo de São Domingos e sobe a Rua das Flores'),
-      3: tx('Reach São Bento station on Praça de Almeida Garrett',
-        'Chega à estação de São Bento, na Praça de Almeida Garrett'),
-      4: tx('Cross the station hall — silently — and take the south alley to the Sé',
-        'Atravessa o átrio da estação — em silêncio — e sobe o beco sul até à Sé'),
-      5: tx('Get past the Corvos to the Escadas do Codeçal, south-east corner',
-        'Passa pelos Corvos até às Escadas do Codeçal, canto sudeste'),
-      6: tx('Cross the lower deck of Ponte Luís I — girder to girder, quiet and slow',
-        'Atravessa o tabuleiro inferior da Ponte Luís I — viga a viga, devagar e calado'),
-      7: tx('Find the doctors in the Caves do Douro, along the Gaia bank',
-        'Encontra os médicos nas Caves do Douro, ao longo do cais de Gaia'),
-    };
-    this.subMarker = null;   // fresh stage — clear any mid-stage waypoint
-    if (objectives[n]) this.ui.setObjective(objectives[n]);
-    if (this.onStageChange) this.onStageChange(n);
+    this.stage = n; this.route = (S.ROUTES[n] || []).map((q) => this.at(q)); this.s.leg = 0; this.goal = this.route[0] || null; if (S.OBJECTIVES[n]) { this.objective = S.OBJECTIVES[n]; this.ui.setObjective(this.objective); }
+    this.follower.setActive(n >= 0 && n < 13, n === 0 && !this.follower.active ? this.at({ site: 'shelter', at: [-54, 0, 9] }) : null); this.onStageChange?.(n);
   }
+  // where the arrow points: Rui first, then the goal by way of the streets
+  markerTarget(dt = 1 / 60) { const g = this.stage === -1 ? this.rui.position : this.goal; return this.guide.update(g, this.player.position, dt); }
 
-  // update the objective mid-stage and point the marker at an interim waypoint
-  step(objective, marker = null) {
-    this.ui.setObjective(objective);
-    this.subMarker = marker;
+  begin() { const v = this.at('shelterIn'); this.player.teleport(v.x, v.y, v.z, 2.6 + this.world.sites.shelter.yaw); this.ui.areaCard('Cais da Ribeira', tx('Porto — year 8 of the Cinza', 'Porto — ano 8 da Cinza')); this.ui.setObjective(tx('Turn around — Rui is behind you, on the mattress', 'Vira-te — o Rui está atrás de ti, no colchão')); this.say(S.OPENING); }
+  prologue() { this.player.frozen = true; this.say(S.PROLOGUE, { onEnd: () => { this.player.frozen = false; this.ui.addJournal('Rui', tx('Bitten, dying, and still giving orders. Take Beatriz and Mariana\'s notebook to Dr. Amélia in the Gaia caves. There is a radio in São Bento, behind the ticket windows. The last run, traded to me.', 'Mordido, a morrer, e ainda a dar ordens. Levar a Beatriz e o caderno da Mariana à Dra. Amélia, nas caves de Gaia. Há um rádio em São Bento, atrás das bilheteiras. A última entrega, passada a mim.')); this.setStage(0); } }); }
+  checkPrologueDone() { if (this.hasNotebook && this.weapons.owned.plank && this.stage === 0) this.say(S.LEAVING, { onEnd: () => { this.setStage(1); this.setCheckpoint(this.at('shelterIn'), -2.6, 1); } }); }
+
+  // ---- São Bento
+  radio() { this.audio.play('radio'); this.say(S.RADIO, { onEnd: () => { this.ui.addJournal(tx('The radio', 'O rádio'), tx('The low deck is in the river. The top deck is full of the dead, but they go to the bells of the Clérigos whenever they ring. Somebody stopped the bells. The crank is with a flower seller at the Bolhão: Amparo.', 'O tabuleiro de baixo está no rio. O de cima está cheio de mortos, mas vão aos sinos dos Clérigos sempre que tocam. Alguém os calou. A manivela está com uma vendedora de flores no Bolhão: a Amparo.')); this.setStage(5); this.setCheckpoint(this.at('stationHall'), 1.4, 5); } }); }
+  // ---- Aliados
+  desk() { this.s.letter = true; this.say(S.DESK, { onEnd: () => { this.ui.addJournal(tx('A letter in a drawer', 'Uma carta numa gaveta'), tx('Mariana\'s last letter to Beatriz, in the one drawer that didn\'t burn. "It is yours to give or to keep. Not even for all of Porto." Beatriz has it folded inside her jacket. She has checked twice that it is still there.', 'A última carta da Mariana para a Beatriz, na única gaveta que não ardeu. "É teu, para dar ou para guardar. Nem pelo Porto inteiro." A Beatriz tem-na dobrada dentro do casaco. Já viu duas vezes se ainda lá está.')); this.s.leg = 3; this.goal = this.route[3]; } }); }
+  // ---- the Bolhão
+  barter() {
+    this.player.frozen = true; const done = (kind, lines) => () => { this.s.amparo = kind; this.s.crank = true; if (kind === 'bandage') { this.player.bandages -= 2; } this.ui.setSupplies(this.player.bandages, this.player.bricks, this.player.molotovs); this.say(lines, { onEnd: () => { this.player.frozen = false; if (kind === 'rings') this.give('shells', 6); this.audio.play('pickup'); this.ui.addJournal(tx('The crank', 'A manivela'), tx('Iron, as long as a forearm, wrapped in a flowered tablecloth. A man in a black coat paid Dona Amparo to keep it hidden, and wept. It fits the works at the foot of the Torre dos Clérigos.', 'De ferro, do comprimento de um antebraço, embrulhada numa toalha às flores. Um homem de casaco preto pagou à Dona Amparo para a esconder, e chorou. Serve no mecanismo ao pé da Torre dos Clérigos.')); this.setStage(7); this.setCheckpoint(this.at('bolhaoGate'), 0, 7); } }); };
+    const c = []; if (this.s.rings) c.push({ label: tx('Give her the jeweller\'s rings.', 'Dar-lhe os anéis do joalheiro.'), onPick: done('rings', S.AMPARO_RINGS) }); if (this.player.bandages >= 2) c.push({ label: tx('Give her two clean bandages.', 'Dar-lhe duas ligaduras lavadas.'), onPick: done('bandage', S.AMPARO_BANDAGE) }); c.push({ label: tx('"We don\'t have anything."', '"Não temos nada."'), onPick: done('promise', S.AMPARO_PROMISE) });
+    this.say(S.AMPARO, { choices: c });
   }
-
-  markerTarget() {
-    if (this.subMarker) return this.subMarker;
-    const q = this.player.position;
-    const L = this.world.locations;
-    // Three stages route you through a waypoint — the station exit, the top of the
-    // Codeçal, the far end of the bridge — but the beat that actually ends the stage is
-    // somewhere past it. Pointing only at the waypoint leaves you standing on the marker
-    // with the objective still unmet and no idea where to go; hand over as you arrive.
-    const hand = this._handover || (this._handover = {
-      1: [L.saoJoaoFoot, new THREE.Vector3(11, 3, -30)],      // up the São João ramp
-      4: [L.stationExit, new THREE.Vector3(65, 28, -80)],     // the Sé terrace
-      5: [L.codecalTop, new THREE.Vector3(102, 22, -17)],     // foot of the Escadas
-      6: [L.bridgeSouth, new THREE.Vector3(116, 0, 118)],     // the Gaia bank
-      7: [L.cavesDoor, L.amelia],                             // the doctors, past the door
-    });
-    const h = hand[this.stage];
-    if (h) {
-      const [wp, goal] = h;
-      if (!wp || this._handedOver === this.stage) return goal;
-      const dWp = Math.hypot(q.x - wp.x, q.z - wp.z);
-      const dGoal = Math.hypot(q.x - goal.x, q.z - goal.z);
-      // latch the handover: sitting exactly on the threshold made the marker flicker
-      // between the two targets, which is worse guidance than either one alone
-      if (dWp < 8 || dGoal < dWp) { this._handedOver = this.stage; return goal; }
-      return wp;
-    }
-    switch (this.stage) {
-      case -1: return this.rui.position;   // the opening: guide the player to turn around
-      case 0: return null;
-      case 2: return new THREE.Vector3(27, 12, -90);
-      case 3: return L.stationDoor;
-      default: return null;
-    }
+  // ---- the tower
+  wind() { if (!this.s.wound && !this.flags.fitted) { this.flags.fitted = true; this.handle.visible = true; this.say(S.CRANK, { onEnd: () => this.startTurn() }); } else this.startTurn(); }
+  startTurn() { this.turning = TURN; this.audio.play('winch', this.at('tower')); this.wave(`wind${this.s.wound + 1}`); }
+  ring() {
+    this.s.bells = true; this.world.nav?.refresh?.(); this.wave('bells'); this.audio.bells(true); this.setGate(this.gateN, false);
+    this.queue.push({ t: 2.2, fn: () => this.say(S.BELLS, { onEnd: () => { this.wave('march'); this.setStage(8); this.setCheckpoint(this.at([-104, -547]), -1.8, 8); } }) });
   }
-
-  // ------------------------------------------------------------ beats
-  begin() {
-    this.ui.areaCard('Cais da Ribeira', tx('Porto — year 8 of the Cinza', 'Porto — ano 8 da Cinza'));
-    this.ui.setObjective(tx('Turn around — Rui is behind you, on the mattress',
-      'Vira-te — o Rui está atrás de ti, no colchão'));
-    this.say([
-      { speaker: 'Inês', text: tx('The river still smells the same. Salt, silt, and rust. Everything else this city was — the ash took.', 'O rio ainda cheira ao mesmo. Sal, lodo e ferrugem. Tudo o resto que esta cidade foi — a cinza levou.') },
-      { speaker: 'Inês', text: tx('Rui\'s message reached me at the west wall this morning: "Come before dark. Bring nothing. Tell no one." Eight years of smuggling taught me what that grammar means.', 'O recado do Rui chegou-me à muralha oeste esta manhã: "Vem antes de escurecer. Não tragas nada. Não digas a ninguém." Oito anos de contrabando ensinaram-me o que essa gramática quer dizer.') },
-      { speaker: 'Inês', text: tx('It means goodbye.', 'Quer dizer adeus.') },
-    ]);
-  }
-
-  prologue() {
-    this.player.frozen = true;
-    this.say([
-      { speaker: 'Rui', text: tx('Inês. You came. Don\'t — don\'t look at the arm. We both know the arithmetic of a bite.', 'Inês. Vieste. Não — não olhes para o braço. Ambos sabemos a aritmética de uma dentada.') },
-      { speaker: 'Inês', text: tx('I have bandages. Alcohol. Shut up and let me work.', 'Tenho ligaduras. Álcool. Cala-te e deixa-me trabalhar.') },
-      { speaker: 'Rui', text: tx('Fourteen hours, maybe less. So listen like it\'s the last thing I ask — because it is. Beatriz. The spores don\'t take her. They never have.', 'Catorze horas, se calhar menos. Por isso ouve como se fosse a última coisa que peço — porque é. A Beatriz. Os esporos não lhe pegam. Nunca pegaram.') },
-      { speaker: 'Inês', text: tx('...That\'s not possible. Nobody\'s immune.', '...Isso não é possível. Ninguém é imune.') },
-      { speaker: 'Rui', text: tx('Mariana proved it before the Corvos burned her lab. Her notebook survived — it\'s on that crate. Blood work, cultures, all of it. A cure starts with that book and my daughter\'s pulse.', 'A Mariana provou-o antes de os Corvos lhe queimarem o laboratório. O caderno dela sobreviveu — está naquele caixote. Análises de sangue, culturas, tudo. Uma cura começa com esse caderno e com o pulso da minha filha.') },
-      { speaker: 'Rui', text: tx('There are doctors in the old wine caves, Gaia side. Resistance. Dr. Amélia Rocha. Get them across the river, Inês.', 'Há médicos nas velhas caves do vinho, do lado de Gaia. Resistência. A Dra. Amélia Rocha. Leva-os para o outro lado do rio, Inês.') },
-      { speaker: 'Inês', text: tx('The bridge belongs to the herd, Rui. Nobody crosses.', 'A ponte é da horda, Rui. Ninguém atravessa.') },
-      { speaker: 'Rui', text: tx('You do. You\'re the best smuggler left on this side of the wall — and the only person alive I\'d trust with her. ...Bia. Come out, filha. It\'s time.', 'Tu atravessas. És a melhor contrabandista que resta deste lado da muralha — e a única pessoa viva a quem eu a confiaria. ...Bia. Sai, filha. Está na hora.') },
-      { speaker: 'Beatriz', text: tx('I\'m not leaving you.', 'Não te vou deixar.') },
-      { speaker: 'Rui', text: tx('You\'re not leaving me. You\'re carrying me — everything of me that matters walks out that door with you. Vai. E não olhes para trás.', 'Não me estás a deixar. Estás a levar-me — tudo o que de mim importa sai por aquela porta contigo. Vai. E não olhes para trás.') },
-    ], {
-      onEnd: () => {
-        this.player.frozen = false;
-        this.follower.setActive(true, new THREE.Vector3(-54, 0, 9));
-        this.ui.addJournal('Rui', tx('Bitten, dying, and still giving orders. Take Beatriz and Mariana\'s notebook to Dr. Amélia in the Gaia caves. His last run, traded to me.', 'Mordido, a morrer, e ainda a dar ordens. Levar a Beatriz e o caderno da Mariana à Dra. Amélia, nas caves de Gaia. A última entrega dele, passada a mim.'));
-        this.setStage(0);
-      },
-    });
-  }
-
-  checkPrologueDone() {
-    if (this.hasNotebook && this.weapons.owned.plank && this.stage === 0) {
-      this.say([
-        { speaker: 'Beatriz', text: tx('...The quay east of the square fell into the river two winters ago. We can\'t just walk to the bridge.', '...O cais a leste da praça caiu ao rio há dois invernos. Não podemos ir a pé até à ponte.') },
-        { speaker: 'Inês', text: tx('Then we go up — São João, the largo, through São Bento, past the Sé, and down the old wall to the deck. The long way. My way.', 'Então vamos por cima — São João, o largo, por São Bento, pela Sé, e descemos a muralha velha até ao tabuleiro. O caminho longo. O meu caminho.') },
-      ], {
-        onEnd: () => {
-          this.setStage(1);
-          this.setCheckpoint(new THREE.Vector3(-48, 0, 12), -1.6, 1);
-        },
-      });
-    }
-  }
-
-  // called by main when the player dies
-  onDeath() {
-    this.combatHot = false;
-    this.timesDied++;
-    this.audio.play('death');
-    this.audio.setHeartbeat(false);
-  }
-
-  respawn() {
-    const cp = this.checkpoint;
-    this.player.health = this.player.maxHealth;
-    this.player.teleport(cp.pos.x, cp.pos.y, cp.pos.z, cp.yaw);
-    this.follower.teleportTo(new THREE.Vector3(cp.pos.x + 1, cp.pos.y, cp.pos.z + 1));
-    if (this.stage < cp.stage) this.setStage(cp.stage);
-  }
-
+  // ---- the Sé
+  showWounded() { this.wounded.visible = true; }
   woundedChoice() {
-    this.player.frozen = true;
-    this.say([
-      { speaker: 'Corvo', text: tx('Wait— wait. I have nothing. Falcão took all of it. Please, don\'t.', 'Espera— espera. Não tenho nada. O Falcão levou tudo. Por favor, não.') },
-      { speaker: 'Beatriz', text: tx('(quiet) He\'s just bleeding there, Inês. He\'s younger than you said they\'d be.', '(baixinho) Ele está só ali a sangrar, Inês. É mais novo do que disseste que eram.') },
-      { speaker: 'Inês', text: tx('He\'s a Corvo, Bia. His people burned your mother\'s work. Burned people.', 'É um Corvo, Bia. A gente dele queimou o trabalho da tua mãe. Queimou pessoas.') },
-      { speaker: 'Corvo', text: tx('I burned nothing. I was fourteen when this started. Just... do not leave me here for the ecos to find. Either finish it, or help me.', 'Eu não queimei nada. Tinha catorze anos quando isto começou. Só... não me deixem aqui para os ecos me encontrarem. Ou acabem, ou ajudem.') },
-    ], {
-      choices: [
-        {
-          label: tx('Lower the weapon. He keeps his life.', 'Baixar a arma. Ele fica com a vida.'),
-          onPick: () => { this.mercy = 'spare'; this.afterWounded(); },
-        },
-        {
-          label: tx('Finish it — quick. He\'d have done the same to Beatriz.', 'Acabar — depressa. Ele teria feito o mesmo à Beatriz.'),
-          onPick: () => { this.mercy = 'kill'; this.afterWounded(); },
-        },
-      ],
-    });
+    this.player.frozen = true; const pick = (k) => () => { this.mercy = k; this.afterWounded(); };
+    this.say(S.WOUNDED, { choices: [{ label: tx('Leave him a bandage and his life.', 'Deixar-lhe uma ligadura e a vida.'), onPick: pick('spare') }, { label: tx('Finish it — quick. He\'d have done the same to Beatriz.', 'Acabar — depressa. Ele teria feito o mesmo à Beatriz.'), onPick: pick('kill') }] });
   }
-
   afterWounded() {
     this.player.frozen = false;
-    if (this.mercy === 'spare') {
-      this.woundedBody.s.nod = 0.05; this.woundedBody.pose(0);     // looks up at you
-      this.ui.addJournal(tx('The wounded Corvo', 'O Corvo ferido'), tx('I left him alive. Beatriz watched me choose it — watched me choose it in front of her. Whatever it costs later, she saw her mother\'s daughter make that call.', 'Deixei-o vivo. A Beatriz viu-me escolher isso — viu-me escolher à frente dela. Custe o que custar mais tarde, viu a filha da mãe dela fazer essa escolha.'));
-      this.ui.toast(tx('You lower the plank. At your side, Beatriz\'s fist slowly unclenches.', 'Baixas a tábua. Ao teu lado, o punho da Beatriz vai-se abrindo devagar.'));
-    } else {
-      this.wounded.visible = false;
-      this.audio.play('hitFlesh', this.wounded.position);
-      this.ui.addJournal(tx('The wounded Corvo', 'O Corvo ferido'), tx('I finished him. Quick, at least. Beatriz looked away — but she did not argue. The city teaches that lesson early, and cheap.', 'Acabei com ele. Depressa, ao menos. A Beatriz desviou o olhar — mas não discutiu. A cidade ensina essa lição cedo, e barata.'));
-      this.ui.toast(tx('It is done. Beatriz says nothing for a long while.', 'Está feito. A Beatriz fica muito tempo sem dizer nada.'));
-    }
+    if (this.mercy === 'spare') { this.player.bandages = Math.max(0, this.player.bandages - 1); this.ui.setSupplies(this.player.bandages, this.player.bricks, this.player.molotovs); this.woundedBody.s.nod = 0.05; this.woundedBody.pose(0); this.ui.addJournal(tx('The wounded Corvo', 'O Corvo ferido'), tx('I left him alive. Beatriz watched me choose it. Whatever it costs later, she saw that it was a choice.', 'Deixei-o vivo. A Beatriz viu-me escolher isso. Custe o que custar mais tarde, viu que era uma escolha.')); this.ui.toast(tx('He says the gate on the bridge isn\'t locked, only heavy. At your side, Beatriz\'s fist slowly unclenches.', 'Ele diz que o portão da ponte não está trancado, só é pesado. Ao teu lado, o punho da Beatriz vai-se abrindo devagar.')); }
+    else { this.wounded.visible = false; this.audio.play('hitFlesh', this.wounded.position); this.ui.addJournal(tx('The wounded Corvo', 'O Corvo ferido'), tx('I finished him. Quick, at least. Beatriz looked away — but she did not argue. The city teaches that lesson early, and cheap.', 'Acabei com ele. Depressa, ao menos. A Beatriz desviou o olhar — mas não discutiu. A cidade ensina essa lição cedo, e barata.')); this.ui.toast(tx('It is done. Beatriz says nothing for a long while.', 'Está feito. A Beatriz fica muito tempo sem dizer nada.')); }
   }
-
-  finale() {
-    this.player.frozen = true;
-    const kills = this.infectedKilled;
-    this.say([
-      { speaker: 'Dr. Amélia', text: tx('Stop there. ...A smuggler, armed with a fence post, and a child. Of everything the river has washed up this year—', 'Alto aí. ...Uma contrabandista, armada com uma estaca de cerca, e uma criança. De tudo o que o rio trouxe este ano—') },
-      { speaker: 'Inês', text: tx('Rui Barbosa sent us. This is Beatriz. And this—', 'Foi o Rui Barbosa que nos mandou. Esta é a Beatriz. E isto—') },
-      { speaker: 'Dr. Amélia', text: tx('...Mariana\'s notebook. Deus. We thought it burned with her. Child, your mother\'s work — do you know what this is?', '...O caderno da Mariana. Deus. Julgávamos que tinha ardido com ela. Menina, o trabalho da tua mãe — sabes o que é isto?') },
-      { speaker: 'Beatriz', text: tx('It\'s me. Page forty-one. I\'m what\'s left of her experiment.', 'Sou eu. Página quarenta e um. Sou o que resta da experiência dela.') },
-      { speaker: 'Dr. Amélia', text: tx('With the notebook we can begin. But the cultures need her — months of draws, spinal fluid, marrow. She would stay here, inside the caves, until it\'s done. Perhaps years.', 'Com o caderno podemos começar. Mas as culturas precisam dela — meses de colheitas, líquido da espinha, medula. Ela teria de ficar aqui, dentro das caves, até estar feito. Talvez anos.') },
-      { speaker: 'Dr. Amélia', text: tx('Or you take her, leave the book, and we work from paper alone — slower, blinder, maybe never. I won\'t force a child. So it falls to you, smuggler. What crosses back over that bridge?', 'Ou levas-la, deixas o caderno, e trabalhamos só a partir do papel — mais devagar, mais às cegas, talvez nunca. Não obrigo uma criança. Por isso cabe a ti, contrabandista. O que volta a atravessar aquela ponte?') },
-      { speaker: 'Beatriz', text: tx('Inês. You don\'t get to carry me and decide for me both.', 'Inês. Não podes carregar-me e decidir por mim ao mesmo tempo.') },
-      { speaker: 'Inês', text: tx('...No. I don\'t. But your father put you in my hands, Bia. I have to answer for what I do with them. Look at me — whatever I choose now, I choose it with you, not around you.', '...Não. Não posso. Mas o teu pai pôs-te nas minhas mãos, Bia. Tenho de responder pelo que faço com elas. Olha para mim — o que quer que eu escolha agora, escolho-o contigo, não à tua revelia.') },
-    ], {
-      choices: [
-        {
-          label: tx('She stays. Make the cure. (I\'ll stay with her.)', 'Ela fica. Façam a cura. (Eu fico com ela.)'),
-          onPick: () => { this.endingChoice = 'stay'; this.epilogue(); },
-        },
-        {
-          label: tx('The notebook stays. Beatriz comes with me.', 'O caderno fica. A Beatriz vem comigo.'),
-          onPick: () => { this.endingChoice = 'leave'; this.epilogue(); },
-        },
-      ],
-    });
+  // ---- the bridge
+  get falcao() { return this.enemies.find((e) => e.id === 'falcao'); }
+  meetFalcao() { this.audio.play('corvoAlert', this.falcao?.group.position); }
+  fightFalcao() { const f = this.falcao; if (!f || f.dead) return this.falcaoDown(); f.idle = false; f.state = 'chase'; f.suspicion = 1; f.lastSeenT = 0; f.noiseTarget = this.player.position.clone(); this.step(tx('Stop Falcão', 'Pára o Falcão'), null); this.setCheckpoint(this.at('deckFalcao'), DECK_YAW + Math.PI, 9); }
+  falcaoDown() {
+    if (this.s.falcao) return; this.s.falcao = 'down'; this.player.frozen = true; const f = this.falcao; if (f) { f.idle = true; Object.assign(f.figure.s, { sit: 0.8, aim: 0, crouch: 0, lunge: 0 }); }
+    this.queue.push({ t: 0.9, fn: () => this.say(S.FALCAO_DOWN, { choices: [{ label: tx('Let Beatriz give him the page.', 'Deixar a Beatriz dar-lhe a folha.'), onPick: () => this.silence('given', S.FALCAO_PAGE) }, { label: tx('Keep the notebook whole.', 'Manter o caderno inteiro.'), onPick: () => this.silence('kept', S.FALCAO_KEEP) }] }) });
   }
-
+  silence(page, lines) {
+    this.s.page = page; this.say(lines, { onEnd: () => { this.audio.bells(false); this.queue.push({ t: 2.4, fn: () => { this.audio.play('chaseRoar', this.at({ xz: onDeck(-50), y: DECK })); this.say([...S.SILENCE, ...(page === 'given' ? S.FALCAO_HOLDS : S.FALCAO_LEFT)], { onEnd: () => {
+      this.player.frozen = false; this.s.bells = false; this.setCheckpoint(this.at({ xz: onDeck(46, 1.4), y: DECK }), DECK_YAW + Math.PI, 9); this.wave('surge'); if (page !== 'given') this.wave('surgeMore'); this.step(tx('RUN — south, to the hill', 'CORRE — para sul, para o monte'), this.at('deckSouth')); } }); } }); } });
+  }
+  shutGate() { this.setGate(this.gateS, true); this.s.crossed = true; this.audio.play('gateSlam', this.at('deckSouth')); delete this.s.waves.surge; delete this.s.waves.surgeMore; for (const e of this.enemies) if (/^surge/.test(e.wave || '')) e.setActive(false); this.setStage(10); this.setCheckpoint(this.at({ xz: onDeck(236), y: DECK }), DECK_YAW + Math.PI, 10); this.ui.toast(tx('You drag the iron shut. They hit it like the sea.', 'Arrastas o portão. Batem nele como o mar.')); }
+  // ---- the hill
+  hill() { this.player.frozen = true; this.say(S.HILL, { onEnd: () => { this.player.frozen = false; this.setStage(11); this.setCheckpoint(this.at('morro'), 0.6, 11); } }); }
+  // ---- the caves
+  finale() { this.player.frozen = true; this.say(S.FINALE(this.s), { choices: [{ label: tx('She stays. Make the cure. (I\'ll stay with her.)', 'Ela fica. Façam a cura. (Eu fico com ela.)'), onPick: () => { this.endingChoice = 'stay'; this.epilogue(); } }, { label: tx('The notebook stays. Beatriz comes with me.', 'O caderno fica. A Beatriz vem comigo.'), onPick: () => { this.endingChoice = 'leave'; this.epilogue(); } }] }); }
   epilogue() {
-    this.stage = 8;
+    this.stage = 13;
     this.player.frozen = true;
     this.audio.setDrone(false);
     this.audio.play('success');
@@ -1043,11 +335,22 @@ export class Story {
         ? tr(tx('Beatriz never mentions the Corvo you finished on the terrace. But she has her mother\'s habit of writing everything down, and some pages she keeps turned face to the wall.',
           'A Beatriz nunca fala do Corvo que acabaste no terreiro. Mas tem o hábito da mãe de escrever tudo, e há páginas que mantém viradas para a parede.'))
         : '';
+    const pageLine = this.s.page === 'given'
+      ? tr(tx('Nobody found a body on the top deck. But on Sundays, at ten, when the wind is from the north, they can hear a bell from the caves — one bell, the small one, rung by someone who does not need to jump.',
+        'Ninguém encontrou um corpo no tabuleiro de cima. Mas aos domingos, às dez, quando o vento vem do norte, ouve-se um sino nas caves — um só, o pequenino, tocado por alguém que não precisa de saltar.'))
+      : tr(tx('Page twelve is still in the notebook. Amélia reads the seven names aloud before every trial, all of them, slowly. The first time she got to Tiago, Beatriz made her stop and say it again.',
+        'A página doze continua no caderno. A Amélia lê os sete nomes em voz alta antes de cada ensaio, todos, devagar. Da primeira vez que chegou ao Tiago, a Beatriz mandou-a parar e dizer outra vez.'));
+    const amparoLine = this.s.amparo === 'promise'
+      ? tr(tx('In March a packet of seeds went north in the lining of a coat. By June there were white carnations on the gallery of the Bolhão, and a cockerel who bit anyone that came too near them.',
+        'Em março seguiu para norte um pacote de sementes no forro de um casaco. Em junho havia cravos brancos na galeria do Bolhão, e um galo que bicava quem se chegasse perto.'))
+      : this.s.amparo === 'rings'
+        ? tr(tx('Dona Amparo wears Adelaide\'s ring on the wrong hand, "so God doesn\'t get confused". She has opened the stall again. There are three customers. She is rude to all of them.',
+          'A Dona Amparo usa o anel da Adelaide na mão errada, "para Deus não se baralhar". Voltou a abrir a banca. Tem três clientes. É malcriada com todos.')) : '';
     // reading the city's writings changes what Beatriz carries out of it
-    const loreLine = this.notesFound >= 10
-      ? tr(tx('Beatriz read every scrap the dead Porto left behind — the chalk, the ledgers, the letter her mother never sent. She is twelve and she knows exactly what was taken, and from whom. That knowledge will be its own kind of weapon.',
-        'A Beatriz leu cada pedaço que o Porto morto deixou para trás — o giz, os livros, a carta que a mãe nunca enviou. Tem doze anos e sabe exatamente o que foi tirado, e a quem. Esse conhecimento será a sua própria arma.'))
-      : this.notesFound >= 5
+    const loreLine = this.notesFound >= 14
+      ? tr(tx('Beatriz read every scrap the dead Porto left behind — the chalk, the ledgers, the letter her mother left in a drawer. She is twelve and she knows exactly what was taken, and from whom. That knowledge will be its own kind of weapon.',
+        'A Beatriz leu cada pedaço que o Porto morto deixou para trás — o giz, os livros, a carta que a mãe deixou numa gaveta. Tem doze anos e sabe exatamente o que foi tirado, e a quem. Esse conhecimento será a sua própria arma.'))
+      : this.notesFound >= 6
         ? tr(tx('Between you, you carried out a handful of the city\'s last writings — enough that Beatriz will not grow up believing the Porto beyond the walls was always a graveyard.',
           'Entre as duas, levaram convosco alguns dos últimos escritos da cidade — o suficiente para que a Beatriz não cresça a acreditar que o Porto para lá das muralhas foi sempre um cemitério.'))
         : tr(tx('You carried out almost nothing of what the city wrote in its final days. Beatriz will have to take the ruin\'s word for what it was — and the ruin lies.',
@@ -1058,14 +361,14 @@ export class Story {
           'A Beatriz ficou. Tu também — a Amélia descobriu que tinha dois usos para uma contrabandista: agora as agulhas sobem o rio, vidro e reagentes e geradores roubados, cada entrega tua.')),
         tr(tx('On the wall of the cellar, Beatriz keeps a tally in chalk: not of days, but of draws. "Every line is a street we get back," she says. She sounds like her mother, according to Amélia. She sounds like her father, according to you.',
           'Na parede da cave, a Beatriz mantém uma conta a giz: não de dias, mas de colheitas. "Cada risco é uma rua que recuperamos", diz ela. Parece a mãe, segundo a Amélia. Parece o pai, segundo tu.')),
-        tr(tx('In the spring of the ninth year, a rabelo crossed at dawn flying a white rag — the first vaccine lot, going north. The herd on the bridge parted around the bell of its wake like it heard something it remembered.',
-          'Na primavera do nono ano, um rabelo atravessou de madrugada com um trapo branco içado — o primeiro lote de vacina, a subir para norte. A horda na ponte abriu-se em torno do sino da sua esteira como se ouvisse algo de que se lembrava.')),
+        tr(tx('In the spring of the ninth year, a rabelo crossed at dawn flying a white rag — the first vaccine lot, going north. Up on the hill somebody rang it across, all the bells at once, and for an hour the river belonged to the living.',
+          'Na primavera do nono ano, um rabelo atravessou de madrugada com um trapo branco içado — o primeiro lote de vacina, a subir para norte. Lá em cima alguém o acompanhou com os sinos, todos ao mesmo tempo, e durante uma hora o rio foi dos vivos.')),
         cleanLine + deathLine,
         tr(tx('<br><i>O Porto ainda respira. — Porto still breathes.</i>', '<br><i>O Porto ainda respira.</i>')),
       ],
       leave: [
-        tr(tx('You left the notebook weighted under a lamp, and walked Beatriz back over the bridge before the tide — girder to girder, her hand in yours, the herd swaying past like drowned dancers.',
-          'Deixaste o caderno preso debaixo de um candeeiro, e levaste a Beatriz de volta pela ponte antes da maré — viga a viga, a mão dela na tua, a horda a oscilar ao lado como dançarinos afogados.')),
+        tr(tx('You left the notebook weighted under a lamp, and the two of you went back over the top deck on the next Sunday\'s bells — nobody running, her hand in yours, the whole city laid out underneath like something that could still be fixed.',
+          'Deixaste o caderno preso debaixo de um candeeiro, e voltaram as duas pelo tabuleiro de cima com os sinos do domingo seguinte — sem correr, a mão dela na tua, a cidade inteira lá em baixo como uma coisa que ainda se pode arranjar.')),
         tr(tx('The doctors work from Mariana\'s pages. Slower, blinder — but every month a runner brings a vial of Beatriz\'s blood down the wall at Matosinhos, drawn at her aunt\'s kitchen table, labelled in a twelve-year-old\'s handwriting: "para o Porto, com juros".',
           'Os médicos trabalham a partir das páginas da Mariana. Mais devagar, mais às cegas — mas todos os meses um mensageiro traz um frasco do sangue da Beatriz pela muralha de Matosinhos, colhido na mesa da cozinha da tia, rotulado pela letra de uma miúda de doze anos: "para o Porto, com juros".')),
         tr(tx('Amélia says paper and post may take ten years. Beatriz says her mother started with less. You say nothing; you\'re a smuggler, and you\'ve learned what always crosses in the end: everything, if someone carries it.',
@@ -1076,58 +379,55 @@ export class Story {
     };
     // stitch the moral/lore reflections into the chosen ending
     const chosen = endings[this.endingChoice].slice();
-    chosen.splice(chosen.length - 1, 0, [mercyLine, loreLine].filter(Boolean).join('<br><br>'));
+    chosen.splice(chosen.length - 1, 0, [mercyLine, pageLine, amparoLine, loreLine].filter(Boolean).join('<br><br>'));
     setTimeout(() => {
       if (this.onGameEnd) this.onGameEnd(chosen.filter(Boolean).join('<br><br>'));
     }, 1700);
   }
+  // Begin at chapter n with what somebody who had walked there would be carrying.
+  skipTo(n) {
+    const s = this.s, W = this.weapons, p = this.player; for (const b of S.BEATS) if ((Array.isArray(b.ch) ? b.ch[0] : b.ch) < n) this.flags[b.id] = true;
+    this.hasNotebook = true; for (const id of ['notebook', 'plank', 'revolver', 'shelfBandage']) if (!this.props[id].taken) { this.props[id].taken = true; this.scene.remove(this.props[id].mesh, this.props[id].glow); }
+    if (!W.owned.plank) W.give('plank'); if (!W.owned.revolver) W.give('revolver', 6 + Math.min(4, n) * 6); if (n > 5 && !W.owned.shotgun) W.give('shotgun', 8); p.bandages = Math.max(p.bandages, Math.min(4, n - 1)); p.bricks = Math.max(p.bricks, 3); p.molotovs = Math.max(p.molotovs, n > 2 ? 2 : 0);
+    if (n > 5) s.letter = true; if (n > 6) { s.crank = true; s.amparo ||= 'promise'; } if (n > 7) { Object.assign(s, { wound: 3, bells: n < 10 }); this.flags.fitted = true; Object.assign(s.waves, { wind1: true, wind2: true, wind3: true, bells: true, march: true }); } if (n > 8) this.mercy ||= 'spare'; if (n > 9) { this.flags.shut = true; Object.assign(s, { falcao: 'down', page: s.page || 'given', crossed: true }); }
+    this.ui.endDialogue(); this.player.frozen = false; this.setStage(n); const [at, yaw] = S.STARTS[n], v = this.at(at); p.teleport(v.x, v.y, v.z, yaw); this.follower.setActive(true, new THREE.Vector3(v.x + 0.8, v.y, v.z + 0.8)); this.resumeScene(); this.setCheckpoint(v, yaw, n); this.ui.setSupplies(p.bandages, p.bricks, p.molotovs); this.ui.setWeapon(W);
+  }
+
+  // a wave is a set of bodies whose moment has come
+  wave(name) { this.s.waves[name] = true; this.onWave?.(name); }
+
+  onDeath() { this.combatHot = false; this.timesDied++; this.turning = 0; this.audio.play('death'); this.audio.setHeartbeat(false); }
+  respawn() {
+    const cp = this.checkpoint; this.player.health = this.player.maxHealth;
+    // the same corner has killed you more than once: somebody has been saving things for you
+    const n = ++this.cpDeaths, W = this.weapons; this.player.mercy = n >= 5 ? 0.6 : n >= 3 ? 0.8 : 1; if (n >= 2 && this.stage > 0) { const want = n >= 4 ? 2 : 1, rounds = W.owned.revolver ? Math.max(0, 6 * want - W.ammoInMag.revolver - W.ammoReserve.revolver) : 0, b = Math.max(0, want - this.player.bandages); if (rounds || b) { this.player.bandages += b; if (rounds) W.addAmmo('revolver', rounds); this.ui.setSupplies(this.player.bandages, this.player.bricks, this.player.molotovs); this.ui.setWeapon(W); this.ui.toast(tx('Beatriz presses something into your hand. She had been saving it.', 'A Beatriz mete-te qualquer coisa na mão. Andava a guardá-la.')); } }
+    this.player.teleport(cp.pos.x, cp.pos.y, cp.pos.z, cp.yaw); this.follower.teleportTo(new THREE.Vector3(cp.pos.x + 1, cp.pos.y, cp.pos.z + 1)); if (this.stage < cp.stage) this.setStage(cp.stage); if (this.goal && cp.stage === this.stage && cp.leg < this.s.leg) { this.s.leg = cp.leg; this.goal = this.route[cp.leg]; } this.resumeScene();
+  }
+  // put the furniture back the way the run has it: after a death, and after loading
+  resumeScene() {
+    const s = this.s; this.queue.length = 0; this.player.frozen = false; this.handle.visible = !!this.flags.fitted; this.setGate(this.gateN, !s.waves.bells); this.setGate(this.gateS, s.crossed); this.audio.bells(s.bells); this.wounded.visible = !!this.flags.woundedReveal && this.mercy !== 'kill';
+    if (s.falcao && !s.page) s.falcao = null; const f = this.falcao; if (f && !f.dead) { f.idle = !this.flags.falcao || !!s.falcao; f.downed = false; f.hp = f.cfg.hp; f.figure.s.sit = s.falcao ? 0.8 : 0; if (this.stage === 9 && this.flags.falcao && !s.falcao) { f.state = 'chase'; f.noiseTarget = this.player.position.clone(); } }
+  }
 
   // ------------------------------------------------------------ frame
   update(t, dt, playerPos) {
-    for (const npc of this.npcs) npc.update(t, playerPos);
-    // prop glow pulse
-    for (const id in this.props) {
-      const p = this.props[id];
-      if (!p.taken) {
-        p.glow.position.y = p.baseY + 0.5 + Math.sin(t * 2 + p.baseY) * 0.08;
-        p.glow.material.opacity = 0.45 + Math.sin(t * 2.6 + p.baseY * 2) * 0.2;
-      }
+    for (const n of this.npcs) n.update(t, playerPos);
+    this.follow(playerPos);
+    if (this.glowMat) this.glowMat.opacity = 0.42 + Math.sin(t * 2.4) * 0.16;
+    for (let i = this.queue.length - 1; i >= 0; i--) if ((this.queue[i].t -= dt) <= 0) this.queue.splice(i, 1)[0].fn();
+    if (this.turning > 0) {
+      const v = this._tw ||= this.at('tower'); if (Math.hypot(playerPos.x - v.x, playerPos.z - v.z) > 3.6) this.turning = 0; else { this.turning -= dt; this.handle.rotation.x -= dt * 4.6; this.drum.rotation.x -= dt * 1.5; if (this.turning <= 0) { this.s.wound++; if (this.s.wound >= TURNS) this.winding = true; else this.ui.toast(tx(`${this.s.wound} of ${TURNS}. Something heard that.`, `${this.s.wound} de ${TURNS}. Alguma coisa ouviu isto.`)); } }
     }
-    // A story beat takes the controls away, so it must never open in the middle of a
-    // fight: crossing a trigger line while a runner was on you dropped you into a
-    // conversation you could not answer. The beat waits until the fight is settled —
-    // but only for a while. Waiting indefinitely means a fight that never ends is a
-    // game that never continues, which is a worse bug than the one this prevents.
-    // A mid-stage waypoint has done its job once you are standing on it. Left in place
-    // it hides the stage's real goal — the bridge crossing ended with the marker on the
-    // deck underfoot and the beat that ends the stage eighteen metres further on. Clear
-    // it once, rather than comparing distance every frame, or the marker flickers
-    // between the two and the guidance is worse than either.
-    if (this.subMarker &&
-        Math.hypot(playerPos.x - this.subMarker.x, playerPos.z - this.subMarker.z) < 6) {
-      this.subMarker = null;
-    }
-    if (this.combatHot) this.combatHoldSince = this.combatHoldSince ?? t;
-    else this.combatHoldSince = null;
-    const held = this.combatHot && (t - this.combatHoldSince) < 12;
-    if (!this.ui.dialogueActive && !this.player.frozen) {
-      // A beat the fight held back is postponed, never cancelled. Crossing a trigger
-      // during a chase used to lose it for the rest of the run — and if it was the beat
-      // that advances the stage, the game could not be finished at all.
-      if (!held && this.pendingBeat) {
-        const b = this.pendingBeat;
-        this.pendingBeat = null;
-        if (b.when()) { b.action(); return; }
-      }
-      for (const trig of this.triggers) {
-        const dx = playerPos.x - trig.pos.x, dz = playerPos.z - trig.pos.z;
-        if (trig.when() && Math.hypot(dx, dz) < trig.radius && Math.abs(playerPos.y - trig.pos.y) < 6) {
-          if (held) { this.pendingBeat = trig; break; }
-          trig.action();
-          break;
-        }
-      }
-    }
+    this.hold = this.combatHot ? (this.hold ?? 0) + dt : 0;
+    if (this.winding && !this.combatHot && !this.ui.dialogueActive) { this.winding = false; this.ring(); }
+    const p = this.falcao; if (p && this.stage === 9 && p.downed && !this.s.falcao) this.falcaoDown();
+    // A beat takes the controls away, so it never opens in the middle of a fight. It is
+    // put off, not cancelled, and never for more than a dozen seconds: a fight that does
+    // not end must not be a story that does not go on.
+    const held = this.combatHot && this.hold < 12;
+    if (this.ui.dialogueActive || this.player.frozen) return;
+    if (!held && this.pendingBeat) { const b = this.pendingBeat; this.pendingBeat = null; if (b.when()) { b.action(); return; } }
+    for (const b of this.triggers) { const dx = playerPos.x - b.pos.x, dz = playerPos.z - b.pos.z; if (dx * dx + dz * dz < b.radius * b.radius && Math.abs(playerPos.y - 1.68 - b.pos.y) < 6 && b.when()) { if (held && b.id !== 'shut') this.pendingBeat = b; else b.action(); break; } }
   }
 
   currentInteractable(playerPos, playerForward) {

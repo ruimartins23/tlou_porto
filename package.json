@@ -1,6 +1,7 @@
 {
   "name": "porto-game",
   "version": "1.0.0",
+  "type": "module",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -34,7 +35,6 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs",
   "dependencies": {
     "three": "^0.185.1",
     "vite": "^8.1.5"

@@ -49,7 +49,7 @@ export class Engine {
     parent.appendChild(r.domElement);
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.08, 900);
+    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.08, 7000);
     this.scene.add(this.camera);                    // the weapon in hand hangs off it
     this.handCamera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.02, 12);
     this.handCamera.layers.set(VIEW_LAYER);
@@ -57,7 +57,7 @@ export class Engine {
     this.u = {
       time: uniform(0), exposure: uniform(1), listen: uniform(0), grain: uniform(0.035), vignette: uniform(0.17),
       sunDir: uniform(new THREE.Vector3(0, 1, 0)), haze: uniform(1), hurt: uniform(0),
-      storm: uniform(0), flash: uniform(0), beams: uniform(1),
+      floor: uniform(0), storm: uniform(0), flash: uniform(0), beams: uniform(1),
     };
     this.quality = null;
     this._ahead = new THREE.Vector3();
@@ -80,7 +80,7 @@ export class Engine {
   // ------------------------------------------------------------------ sky, sun, air
   setSky({ sky, env }, toSun) {
     this.u.sunDir.value.copy(toSun);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(800, 48, 24), new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false }));
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(6400, 48, 24), new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false }));
     dome.material.colorNode = Fn(() => {
     const d = normalize(positionWorldDirection);
     const c = texture(sky, equirectUV(d)).rgb.toVar();
@@ -112,7 +112,7 @@ export class Engine {
     const dir = V.div(max(dist, 0.001));
     const midY = positionWorld.y.add(cameraPosition.y).mul(0.5);
     const drift = texture(NOISE, positionWorld.xz.div(150).add(vec2(this.u.time.mul(0.0016), 0))).r;
-    const density = exp(max(midY, 0).div(-26)).mul(0.0062).add(0.0021).mul(drift.mul(0.7).add(0.65)).mul(this.u.haze).mul(this.u.storm.mul(0.9).add(1));
+    const density = exp(max(midY.sub(this.u.floor), 0).div(-32)).mul(0.0040).add(0.0011).mul(drift.mul(0.7).add(0.65)).mul(this.u.haze).mul(this.u.storm.mul(0.9).add(1));
     const amount = float(1).sub(exp(density.mul(max(dist.sub(4), 0)).negate())).min(0.94);
     this.scene.fogNode = fog(this._air(max(dot(dir, this.u.sunDir), 0)), amount);
   }
@@ -222,7 +222,7 @@ export class Engine {
     const c = this.camera, h = this.handCamera;
     c.updateMatrixWorld();
     c.matrixWorld.decompose(h.position, h.quaternion, h.scale);
-    if (h.fov !== c.fov) { h.fov = c.fov; h.updateProjectionMatrix(); }
+    const hf = c.fov * (72 / (this.baseFov || 72)); if (h.fov !== hf) { h.fov = hf; h.updateProjectionMatrix(); }
     this.dome?.position.copy(h.position);
     this._ahead.set(0, 0, -1).applyQuaternion(h.quaternion).setY(0).normalize();
     this.shadows.update(h.position, this._ahead);

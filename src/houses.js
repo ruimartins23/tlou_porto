@@ -7,15 +7,8 @@
 import * as THREE from 'three';
 import { Face } from './engine/mesher.js';
 import { surface, tiled, glazing } from './engine/materials.js';
+import { facade, rng, WALLS, WOODS } from './city/front.js';
 
-const lin = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k).toArray();
-const WALLS = ['#c99b45', '#b3563a', '#5e7f98', '#d8c479', '#8c9a68', '#d9cfb6', '#c98263', '#b08a55', '#a08c9c', '#e0d8c6', '#9fb0ac'].map((c) => lin(c));
-const WOODS = ['#e6e0d2', '#2f4a3a', '#5a2620', '#e6e0d2', '#27384a', '#6b5334', '#d8d2c2'].map((c) => lin(c, 0.9));
-
-function rng(seed) {
-  let a = (Math.round(seed * 97.3) * 2654435761) >>> 0;
-  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
 
 function canvas(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -63,7 +56,7 @@ const PATTERNS = [
 }));
 
 let M = null;
-function mats(world) {
+export function mats(world) {
   if (M) return M;
   const rail = new THREE.MeshStandardMaterial({ color: 0x23272a, roughness: 0.55, metalness: 0.5, alphaMap: railing(), alphaTest: 0.35, side: THREE.DoubleSide });
   M = {
@@ -77,120 +70,6 @@ function mats(world) {
     dark: world.mats.dark, rail,
   };
   return M;
-}
-
-// One street front. `wallAt` says which material and colour the wall is.
-function facade(world, F, W, H, o) {
-  const m = mats(world), r = o.r, S = o.stone;
-  const wall = o.tiles >= 0 ? m.tiles[o.tiles] : m.wall, wc = { color: o.color };
-  const bays = o.bays ?? Math.max(1, Math.min(6, Math.round(W / 1.85)));
-  const pitch = W / bays;
-  let v = o.base;
-  if (v > 0.02) F.rect(m.plinth, 0, -0.6, W, v, 0);
-  const ground = o.street ? Math.min(3.5, H - v) : 0;
-  let floors = Math.max(0, Math.round((H - v - ground) / 3.0));
-  const fh = floors ? (H - v - ground) / floors : 0;
-  const rows = [];
-  if (ground > 2.4) rows.push({ v, h: ground, kind: 'ground' }); else if (ground > 0) rows.push({ v, h: ground, kind: 'blank' });
-  for (let f = 0; f < floors; f++) rows.push({ v: v + ground + f * fh, h: fh, kind: f === floors - 1 && floors > 2 ? 'top' : 'floor', f });
-  const doorBay = Math.floor(r() * bays);
-  for (const row of rows) {
-    const wm = row.kind === 'ground' && o.stoneGround ? m.slabs : wall;
-    const wo = wm === m.slabs ? {} : wc;
-    if (row.kind === 'blank') { F.rect(wm, 0, row.v, W, row.v + row.h, 0, wo); continue; }
-    const balconies = row.kind === 'floor' && row.v > 0.5 && r() < (row.f === 0 ? 0.75 : 0.5);
-    const long = balconies && bays > 1 && r() < 0.3;
-    for (let b = 0; b < bays; b++) {
-      const u0 = b * pitch, u1 = u0 + pitch, c = (u0 + u1) / 2;
-      let w = Math.min(1.08, pitch - 0.62), lo, hi, door = false;
-      if (row.kind === 'ground') {
-        door = b === doorBay; w = door ? Math.min(1.16, pitch - 0.5) : Math.min(1.5, pitch - 0.5);
-        lo = door ? 0.03 : (r() < 0.4 ? 0.03 : 0.85); hi = Math.min(2.75, row.h - 0.45);
-      } else if (balconies) { lo = 0.06; hi = Math.min(2.4, row.h - 0.42); }
-      else { lo = 0.78; hi = Math.min(row.kind === 'top' ? 2.1 : 2.4, row.h - 0.42); }
-      const a = c - w / 2, z = c + w / 2, V0 = row.v + lo, V1 = row.v + hi, top = row.v + row.h;
-      F.rect(wm, u0, row.v, a, top, 0, wo); F.rect(wm, z, row.v, u1, top, 0, wo);
-      F.rect(wm, a, V1, z, top, 0, wo); if (lo > 0) F.rect(wm, a, row.v, z, V0, 0, wo);
-      opening(world, F, a, V0, z, V1, { r, door, wood: o.wood, ground: row.kind === 'ground', S, gutted: o.gutted });
-      if (balconies && !long && !o.gutted) balcony(F, a - 0.3, z + 0.3, V0 - 0.06, r);
-    }
-    if (long && !o.gutted) balcony(F, 0.22, W - 0.22, row.v, r);
-    if (row.kind !== 'top' && row.v + row.h < H - 0.5 && r() < 0.7) F.block(S, 0, row.v + row.h - 0.16, W, row.v + row.h, 0, 0.07);
-  }
-  // corner stones and the pipe that drains the roof
-  F.block(S, 0, v, 0.24, H, 0, 0.035); F.block(S, W - 0.24, v, W, H, 0, 0.035);
-  if (!o.gutted && r() < 0.8) { const u = r() < 0.5 ? 0.33 : W - 0.42; F.block(m.iron, u, v + 0.15, u + 0.09, H, 0.03, 0.12); }
-}
-
-function opening(world, F, a, lo, z, hi, { r, door, wood, ground, S, gutted }) {
-  const m = mats(world), D = 0.26, t = 0.17;
-  // cut-stone frame, a hand's breadth proud of the wall
-  F.block(S, a - t, lo, a, hi + t, 0, 0.06); F.block(S, z, lo, z + t, hi + t, 0, 0.06);
-  F.block(S, a, hi, z, hi + t, 0, 0.06);
-  if (!door && lo > 0.2) F.block(S, a - t - 0.05, lo - 0.13, z + t + 0.05, lo, 0, 0.13);
-  F.reveal(S, a, lo, z, hi, D);
-  const c = { color: wood }, w = z - a, state = r(), h = hi - lo;
-  if (gutted || state < 0.13) {                               // nothing left but the hole
-    F.rect(m.dark, a, lo, z, hi, -D, { cast: false });
-    if (!gutted && r() < 0.6) F.block(m.paint, a, lo, a + 0.07, hi, -D, -D + 0.06, c);
-    return;
-  }
-  if (door || (ground && r() < 0.35)) {                       // panelled leaves under a fanlight
-    const f = hi - Math.min(0.55, h * 0.2);
-    F.rect(m.glass, a, f, z, hi, -D + 0.02, { cast: false });
-    F.block(m.paint, a, f - 0.05, z, f + 0.05, -D, -D + 0.09, c);
-    F.rect(m.paint, a, lo, z, f, -D + 0.04, { ...c, cast: false });
-    const n = w > 1 ? 2 : 1;
-    for (let i = 0; i < n; i++) {
-      const x1 = a + (w / n) * i + 0.09, x2 = a + (w / n) * (i + 1) - 0.09;
-      for (const [p, q] of [[0.08, 0.36], [0.42, 0.94]]) F.block(m.paint, x1, lo + (f - lo) * p, x2, lo + (f - lo) * q, -D + 0.04, -D + 0.075, c);
-    }
-    return;
-  }
-  if (state < 0.25) {                                          // boarded from outside
-    F.rect(m.dark, a, lo, z, hi, -D, { cast: false });
-    const n = 4 + Math.floor(r() * 3);
-    for (let i = 0; i < n; i++) {
-      if (r() < 0.18) continue;
-      const y = lo + (h * (i + 0.15)) / n, k = 0.17 + r() * 0.06, s = (r() - 0.5) * 0.09;
-      const A = F.at(a - 0.1, y - s, 0.09), B = F.at(z + 0.1, y + s, 0.09), C = F.at(z + 0.1, y + s + k, 0.09), E = F.at(a - 0.1, y - s + k, 0.09);
-      F.m.quad(m.planks, A, B, C, E); F.m.quad(m.planks, E, C, F.at(z + 0.1, y + s + k, 0.06), F.at(a - 0.1, y - s + k, 0.06));
-    }
-    return;
-  }
-  if (state < 0.38) {                                          // shutters pulled to
-    for (let i = 0; i < 2; i++) {
-      const x1 = a + (w / 2) * i + 0.012, x2 = a + (w / 2) * (i + 1) - 0.012;
-      F.rect(m.paint, x1, lo, x2, hi, -D + 0.05, { ...c, cast: false });
-      for (const [p, q] of [[0.05, 0.3], [0.35, 0.62], [0.67, 0.95]]) F.block(m.paint, x1 + 0.07, lo + h * p, x2 - 0.07, lo + h * q, -D + 0.05, -D + 0.075, c);
-    }
-    return;
-  }
-  // a pair of casements with small panes, some of them out
-  const e = 0.06, g = -D + 0.03, fr = -D + 0.075, light = hi - Math.min(0.5, h * 0.22);
-  F.rect(m.dark, a, lo, z, hi, -D - 0.05, { cast: false });
-  const cols = 2, rowsN = h > 1.9 ? 3 : 2;
-  for (let i = 0; i < cols; i++) {
-    const x1 = a + (w / 2) * i, x2 = a + (w / 2) * (i + 1);
-    if (r() < 0.93) F.rect(m.glass, x1, light, x2, hi, g, { cast: false });
-    for (let j = 0; j < rowsN; j++) if (r() < 0.86) F.rect(m.glass, x1, lo + ((light - lo) * j) / rowsN, x2, lo + ((light - lo) * (j + 1)) / rowsN, g, { cast: false });
-    for (let j = 1; j < rowsN; j++) { const y = lo + ((light - lo) * j) / rowsN; F.rect(m.paint, x1, y - 0.016, x2, y + 0.016, fr - 0.01, { ...c, cast: false }); }
-  }
-  const bar = (u1, v1, u2, v2) => F.block(m.paint, u1, v1, u2, v2, g, fr, { ...c, cast: false });
-  bar(a, lo, a + e, hi); bar(z - e, lo, z, hi); bar(a, lo, z, lo + e * 1.6); bar(a, hi - e, z, hi);
-  bar((a + z) / 2 - 0.05, lo, (a + z) / 2 + 0.05, hi); bar(a, light - 0.04, z, light + 0.04);
-}
-
-function balcony(F, a, z, v, r) {
-  const m = M, d = 0.52, h = 0.98;
-  F.block(m.stone, a, v - 0.14, z, v, 0, d);
-  for (let i = 0, n = Math.max(2, Math.round((z - a) / 0.9)); i <= n; i++) { const u = a + 0.1 + ((z - a - 0.36) * i) / n; F.block(m.stone, u, v - 0.36, u + 0.16, v - 0.14, 0, 0.3); }
-  const us = (z - a) / 0.6, A = (u, y, w) => F.at(u, y, w);
-  const p = r() < 0.12 ? 0.18 : 0;                              // some have come away from the wall
-  F.m.quad(m.rail, A(a, v, d - 0.03), A(z, v - p, d - 0.03), A(z, v + h - p, d + p - 0.03), A(a, v + h, d - 0.03), { us, vs: 1 });
-  F.m.quad(m.rail, A(a + 0.02, v, 0), A(a + 0.02, v, d - 0.03), A(a + 0.02, v + h, d - 0.03), A(a + 0.02, v + h, 0), { us: d / 0.6, vs: 1 });
-  F.m.quad(m.rail, A(z - 0.02, v - p, d - 0.03), A(z - 0.02, v - p, 0), A(z - 0.02, v + h - p, 0), A(z - 0.02, v + h - p, d - 0.03), { us: d / 0.6, vs: 1 });
-  F.block(m.iron, a, v + h - 0.02 - p * 0.5, z, v + h + 0.025 - p * 0.5, d - 0.06, d);
 }
 
 // A whole house on the rectangle x1..x2, z1..z2, standing at y. `faces` names the sides that
@@ -216,7 +95,7 @@ export function house(world, x1, x2, z1, z2, y, floors, { faces = 's', gutted = 
         const p = F.at((len * i) / 6 * 0.98 + 0.01, 0, 0.7), q = world.groundNear(p[0], p[2], y + 1.5, 2.5, 9);
         if (q === null || q > y + H - 2.2) all = false; else g = g === null ? q : Math.max(g, q);
       }
-      facade(world, F, len, H, { ...o, base: g === null ? 0 : Math.max(0, g - y), street: g !== null && all });
+      facade(m, F, len, H, { ...o, base: g === null ? 0 : Math.max(0, g - y), street: g !== null && all });
     } else if (r() < 0.3 && !gutted) F.rect(m.zinc, 0, -0.6, len, H, 0);
     else F.rect(m.wall, 0, -0.6, len, H, 0, { color: color.map((c) => c * 0.86 + 0.06) });
   }
@@ -279,25 +158,4 @@ function roof(world, x1, x2, z1, z2, y, r, alongX = true) {
     for (const [o, u, n, len] of F) { const f = new Face(world.mesher, o, u, n); f.rect(m.wall, 0, 0, len, t - b, 0, { color: [0.62, 0.57, 0.49] }); f.block(m.stone, -0.06, t - b, len + 0.06, t - b + 0.1, -0.3, 0.07); }
     q(m.dark, [cx - w, t + 0.02, cz + 0.3], [cx + w, t + 0.02, cz + 0.3], [cx + w, t + 0.02, cz - 0.3], [cx - w, t + 0.02, cz - 0.3]);
   }
-}
-
-// Across the river and up the hill: the same houses with only what carries that far.
-export function farHouse(world, x, z, w, d, y, h, seed, towards) {
-  const m = mats(world), r = rng(seed), c = WALLS[Math.floor(r() * WALLS.length)].map((v) => v * 0.8 + 0.07), q = world.mesher;
-  const x1 = x - w / 2, x2 = x + w / 2, z1 = z - d / 2, z2 = z + d / 2;
-  const front = new Face(q, towards > 0 ? [x1, y, z2] : [x2, y, z1], [towards, 0, 0], [0, 0, towards]);
-  front.rect(m.wall, 0, -6, w, h, 0, { color: c, cast: false });
-  new Face(q, [x2, y, z2], [0, 0, -1], [1, 0, 0]).rect(m.wall, 0, -6, d, h, 0, { color: c, cast: false });
-  new Face(q, [x1, y, z1], [0, 0, 1], [-1, 0, 0]).rect(m.wall, 0, -6, d, h, 0, { color: c, cast: false });
-  const nb = Math.max(2, Math.round(w / 1.9)), nf = Math.max(1, Math.round(h / 3));
-  for (let i = 0; i < nb; i++) for (let j = 0; j < nf; j++) {
-    const u = ((i + 0.5) * w) / nb, v = ((j + 0.28) * h) / nf;
-    front.rect(m.paint, u - 0.62, v - 0.14, u + 0.62, v + 1.72, 0.03, { color: [0.62, 0.6, 0.56], cast: false });
-    front.rect(r() < 0.2 ? m.dark : m.glass, u - 0.46, v, u + 0.46, v + 1.56, 0.06, { cast: false });
-  }
-  const zc = z, k = d * 0.24;
-  q.quad(m.roof, [x1 - 0.3, y + h - 0.1, z2 + 0.4], [x2 + 0.3, y + h - 0.1, z2 + 0.4], [x2 + 0.3, y + h + k, zc], [x1 - 0.3, y + h + k, zc], { cast: false });
-  q.quad(m.roof, [x2 + 0.3, y + h - 0.1, z1 - 0.4], [x1 - 0.3, y + h - 0.1, z1 - 0.4], [x1 - 0.3, y + h + k, zc], [x2 + 0.3, y + h + k, zc], { cast: false });
-  q.quad(m.wall, [x2, y + h, z2], [x2, y + h, z1], [x2, y + h + k, zc], [x2, y + h + k, zc], { color: c, cast: false });
-  q.quad(m.wall, [x1, y + h, z1], [x1, y + h, z2], [x1, y + h + k, zc], [x1, y + h + k, zc], { color: c, cast: false });
 }

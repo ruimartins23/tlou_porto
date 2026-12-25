@@ -21,7 +21,7 @@ export function stage(scene) {
   const v = new THREE.Vector3(), nm = new THREE.Matrix3();
   scene.traverse((o) => {
     if (o.isSprite || o.isPoints) { o.layers.mask = 1; return; }
-    if (!o.isMesh) return;
+    if (!o.isMesh || o.userData.own) return;                     // the streets look after themselves
     if (o.layers.mask & (1 << LAYER.HAND)) return;
     if (o.userData.bakedAway) { drop.push(o); return; }
     if (!o.visible && !moving(o)) return;

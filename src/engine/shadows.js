@@ -6,7 +6,8 @@
 // player has walked far enough to need it. All three slide in whole texels, so an edge
 // never crawls.
 import * as THREE from 'three';
-import { Fn, shadow, positionWorld, uniform, dot, abs, max, mix, smoothstep, float } from 'three/tsl';
+import { sunAt } from './materials.js';
+import { Fn, shadow, normalWorldGeometry, positionWorld, uniform, dot, abs, max, mix, smoothstep, float } from 'three/tsl';
 
 // what a camera can be asked to see
 export const LAYER = { DRAW: 0, HAND: 1, MOVING: 2, CITY: 3, FLAT: 4 };
@@ -17,7 +18,7 @@ class Caster extends THREE.Object3D {
 }
 
 export class ClipShadows extends THREE.ShadowBaseNode {
-  constructor(light, toSun, { res = 2048, sizes = [13, 48, 180] } = {}) {
+  constructor(light, toSun, { res = 2048, sizes = [14, 60] } = {}) {
     super(light);
     this.toSun = toSun;
     this.right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), toSun).normalize();
@@ -73,10 +74,10 @@ export class ClipShadows extends THREE.ShadowBaseNode {
         const d = positionWorld.sub(r.centre);
         return max(abs(dot(d, R)), abs(dot(d, U))).div(r.size);
       };
-      const [near, mid, wide] = this.rings;
-      const w = mix(float(wide.node), float(1), smoothstep(0.9, 0.99, out(wide)));
-      const m = mix(float(mid.node), w, smoothstep(0.82, 0.96, out(mid)));
-      return mix(float(near.node), m, smoothstep(0.78, 0.95, out(near)));
+      // past the last map, the city's own shadow, worked out once and for all
+      let s = float(sunAt(positionWorld, normalWorldGeometry));
+      for (const r of [...this.rings].reverse()) s = mix(float(r.node), s, smoothstep(0.80, 0.96, out(r)));
+      return s;
     })();
   }
 

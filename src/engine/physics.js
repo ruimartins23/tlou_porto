@@ -24,6 +24,7 @@ export class Physics {
     this.grid = new Map();
     this.tris = [];
     this.triGrid = new Map();
+    this.land = null;          // the hills, asked by formula instead of by triangle
     this._stamp = 0;
     this._hit = { x: 0, z: 0, nx: 0, nz: 0, depth: 0 };
     this._cand = [];
@@ -47,6 +48,13 @@ export class Physics {
       round: true, cx, cz, r, hx: r, hz: r, cos: 1, sin: 0, yaw: 0, y1, y2, mask,
       x1: cx - r, x2: cx + r, z1: cz - r, z2: cz + r, _s: 0,
     });
+  }
+
+  // An upright solid with any outline: `pts` is a flat x, z ring, inside on the left.
+  addPrism(pts, y1, y2, mask = ALL) {
+    let x1 = Infinity, x2 = -Infinity, z1 = Infinity, z2 = -Infinity;
+    for (let i = 0; i < pts.length; i += 2) { x1 = Math.min(x1, pts[i]); x2 = Math.max(x2, pts[i]); z1 = Math.min(z1, pts[i + 1]); z2 = Math.max(z2, pts[i + 1]); }
+    return this._insert({ round: false, ring: Float64Array.from(pts), cx: (x1 + x2) / 2, cz: (z1 + z2) / 2, hx: (x2 - x1) / 2, hz: (z2 - z1) / 2, cos: 1, sin: 0, yaw: 0, y1, y2, mask, x1, x2, z1, z2, _s: 0 });
   }
 
   _insert(c) {
@@ -106,8 +114,9 @@ export class Physics {
   // Highest floor at (x, z) that is at or below `maxY`, or null.
   floorAt(x, z, maxY) {
     const list = this.triGrid.get(KEY(Math.floor(x / this.cell), Math.floor(z / this.cell)));
-    if (!list) return null;
-    let best = null;
+    let best = this.land ? this.land.floor(x, z) : null;
+    if (best !== null && best > maxY) best = null;
+    if (!list) return best;
     for (let i = 0; i < list.length; i++) {
       const y = triY(list[i], x, z);
       if (y !== null && y <= maxY && (best === null || y > best)) best = y;
@@ -118,6 +127,8 @@ export class Physics {
   // Every floor in the column, highest first. For callers that care about storeys.
   floorsAt(x, z, out = []) {
     out.length = 0;
+    const g = this.land ? this.land.floor(x, z) : null;
+    if (g !== null) out.push(g);
     const list = this.triGrid.get(KEY(Math.floor(x / this.cell), Math.floor(z / this.cell)));
     if (!list) return out;
     for (let i = 0; i < list.length; i++) {
@@ -180,11 +191,26 @@ export class Physics {
     let touched = false;
     b.nx = 0; b.nz = 0;
     for (let i = 0; i < n; i++) {
+      const x = b.x, z = b.z;
       b.x += dx / n;
       b.z += dz / n;
       if (this.resolve(b)) touched = true;
+      if (this.land && this._bank(b, x, z)) touched = true;
     }
     return touched;
+  }
+
+  // The river and the cliffs stop a body like a wall does: it slides along them if it can.
+  _bank(b, x, z) {
+    const L = this.land, bad = (px, pz) => {
+      if (!L.within(px, pz)) return true;
+      if (b.y - L.at(px, pz) > 1.2 || this.floorAt(px, pz, b.y + b.step) > L.at(px, pz) + 0.3) return false;     // on a bridge or a stair, not on the ground
+      if (L.shore(px, pz) < b.r + 0.25) return true;
+      const dx = px - x, dz = pz - z, l = Math.hypot(dx, dz); return l > 1e-5 && L.grade(px, pz, dx / l, dz / l) > 0.95;
+    };
+    if (!bad(b.x, b.z)) return false;
+    if (!bad(b.x, z)) { b.z = z; b.nx = 0; b.nz = 1; } else if (!bad(x, b.z)) { b.x = x; b.nx = 1; b.nz = 0; } else if (!L.within(x, z) || L.shore(x, z) >= b.r + 0.25) { b.x = x; b.z = z; }
+    return true;
   }
 
   // Push a body out of everything it overlaps. Deepest contact first: in a corner,
@@ -281,6 +307,15 @@ export class Physics {
       if (tx < tz) { t = tx; tx += tdx; ix += sx; } else { t = tz; tz += tdz; iz += sz; }
       if (t === Infinity) break;
     }
+    if (this.land && dy < 0.6) {
+      // the hill: stride along the ray until it is underground, then close in
+      let a = 0, y0 = oy - this.land.at(ox, oz);
+      if (y0 > 0) for (let q = 0; a < best && q < 90; q++) {
+        const b = Math.min(best, a + Math.max(0.6, y0 * 0.7)), px = ox + dx * b, pz = oz + dz * b, y1 = this.land.shore(px, pz) > 0 ? oy + dy * b - this.land.at(px, pz) : 1;
+        if (y1 <= 0) { let lo = a, hi = b; for (let c = 0; c < 9; c++) { const m = (lo + hi) / 2; if (oy + dy * m > this.land.at(ox + dx * m, oz + dz * m)) lo = m; else hi = m; } best = hi; found = true; res.nx = 0; res.ny = 1; res.nz = 0; res.collider = null; break; }
+        a = b; y0 = y1;
+      }
+    }
     if (!found) return null;
     res.t = best;
     res.x = ox + dx * best; res.y = oy + dy * best; res.z = oz + dz * best;
@@ -314,6 +349,7 @@ function triY(t, x, z) {
 
 // Circle against a collider's footprint. Fills `out` with how deep and which way is out.
 function circleHit(c, x, z, r, out) {
+  if (c.ring) return ringHit(c, x, z, r, out);
   const dx = x - c.cx, dz = z - c.cz;
   if (c.round) {
     const R = c.r + r, d2 = dx * dx + dz * dz;
@@ -344,7 +380,38 @@ function circleHit(c, x, z, r, out) {
   return true;
 }
 
+// The same for a building's real outline.
+function ringHit(c, x, z, r, out) {
+  if (x < c.x1 - r || x > c.x2 + r || z < c.z1 - r || z > c.z2 + r) return false;
+  const p = c.ring, n = p.length; let ins = false, bd = Infinity, bx = 0, bz = 0;
+  for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
+    const ax = p[j], az = p[j + 1], ex = p[i] - ax, ez = p[i + 1] - az;
+    if ((p[i + 1] > z) !== (az > z) && x < (ex * (z - az)) / ez + ax) ins = !ins;
+    const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))), qx = ax + ex * t - x, qz = az + ez * t - z, d = qx * qx + qz * qz;
+    if (d < bd) { bd = d; bx = qx; bz = qz; }
+  }
+  if (!ins && bd >= r * r) return false;
+  const d = Math.sqrt(bd) || 1e-6;
+  out.depth = ins ? d + r : r - d; const s = ins ? 1 : -1; out.nx = (bx / d) * s; out.nz = (bz / d) * s;
+  return true;
+}
+
+function rayRing(c, ox, oy, oz, dx, dy, dz, far, out) {
+  const p = c.ring, n = p.length; let best = far, hit = false;
+  for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
+    const ex = p[i] - p[j], ez = p[i + 1] - p[j + 1], den = dx * ez - dz * ex; if (Math.abs(den) < 1e-9) continue;
+    const wx = p[j] - ox, wz = p[j + 1] - oz, t = (wx * ez - wz * ex) / den, u = (wx * dz - wz * dx) / den; if (t <= 1e-4 || t >= best || u < 0 || u > 1) continue;
+    const y = oy + dy * t; if (y < c.y1 || y > c.y2) continue;
+    const l = Math.hypot(ex, ez) || 1, s = den > 0 ? -1 : 1; best = t; hit = true; out.nx = (ez / l) * s; out.ny = 0; out.nz = (-ex / l) * s;
+  }
+  if (dy < -1e-6 && oy > c.y2) { const t = (c.y2 - oy) / dy; if (t > 1e-4 && t < best && ringHit(c, ox + dx * t, oz + dz * t, 0, RH)) { best = t; hit = true; out.nx = 0; out.ny = 1; out.nz = 0; } }
+  if (hit) out.t = best;
+  return hit;
+}
+const RH = { depth: 0, nx: 0, nz: 0 };
+
 function rayCollider(c, ox, oy, oz, dx, dy, dz, far, out) {
+  if (c.ring) return rayRing(c, ox, oy, oz, dx, dy, dz, far, out);
   const rx = ox - c.cx, rz = oz - c.cz;
   let t0 = 0, t1 = far, nx = 0, ny = 0, nz = 0;
   // the slab between bottom and top is shared by both shapes

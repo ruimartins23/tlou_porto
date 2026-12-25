@@ -7,8 +7,19 @@ export const Settings = {
   brightness: 1.0,    // multiplier on tone-mapping exposure
   volume: 1.0,        // multiplier on the audio master gain
   quality: 'high',    // high | medium | low
+  difficulty: 'normal', // story | normal | grim
+  fov: 72,            // vertical field of view, degrees
   reducedMotion: false, // no head bob, camera shake or film grain
 };
+
+// what each difficulty changes: how hard you are hit, how soon you can be hit again, and
+// how much is left lying about
+export const DIFFICULTY = {
+  story:  { hurt: 0.55, grace: 0.9,  finds: 1.6, sense: 0.8 },
+  normal: { hurt: 1,    grace: 0.5,  finds: 1,   sense: 1 },
+  grim:   { hurt: 1.45, grace: 0.25, finds: 0.6, sense: 1.15 },
+};
+export const rules = () => DIFFICULTY[Settings.difficulty] || DIFFICULTY.normal;
 
 const BASE_EXPOSURE = 1.18;
 const BASE_VOLUME = 0.68;
@@ -33,9 +44,9 @@ export function saveSettings() {
 // so the frame never exceeds the budget — a laptop keeps its full sharpness, a 5K
 // monitor renders at about 1.1x and still looks crisp under SMAA.
 const PRESETS = {
-  high:   { pixelCap: 2,   pixelBudget: 4.6e6, shadow: 2048, rings: [13, 48, 180], scale: 0.72, ao: true,  aoScale: 0.42, aoSamples: 16, taa: true,  bloom: true,  mirror: 0.5,  air: { scale: 0.34, steps: 18 } },
-  medium: { pixelCap: 1.5, pixelBudget: 2.6e6, shadow: 1536, rings: [13, 48, 180], scale: 0.66, ao: true,  aoScale: 0.4, aoSamples: 8,  taa: true,  bloom: true,  mirror: 0.25, air: { scale: 0.28, steps: 12 } },
-  low:    { pixelCap: 1,   pixelBudget: 1.5e6, shadow: 1024, rings: [16, 56, 180],  scale: 1,    ao: false, aoScale: 0.5, aoSamples: 8,  taa: false, bloom: false, mirror: 0,    air: null },
+  high:   { pixelCap: 2,   pixelBudget: 4.6e6, shadow: 2048, rings: [14, 60], scale: 0.72, ao: true,  aoScale: 0.42, aoSamples: 16, taa: true,  bloom: true,  mirror: 0.5,  air: { scale: 0.34, steps: 18 } },
+  medium: { pixelCap: 1.5, pixelBudget: 2.6e6, shadow: 1536, rings: [14, 60], scale: 0.66, ao: true,  aoScale: 0.4, aoSamples: 8,  taa: true,  bloom: true,  mirror: 0.25, air: { scale: 0.28, steps: 12 } },
+  low:    { pixelCap: 1,   pixelBudget: 1.5e6, shadow: 1024, rings: [16, 64],  scale: 1,    ao: false, aoScale: 0.5, aoSamples: 8,  taa: false, bloom: false, mirror: 0,    air: null },
 };
 
 export function pixelRatioFor(preset, width = window.innerWidth, height = window.innerHeight) {
@@ -46,6 +57,7 @@ export function pixelRatioFor(preset, width = window.innerWidth, height = window
 
 export function applySettings({ engine, audio }) {
   engine.u.exposure.value = BASE_EXPOSURE * Settings.brightness;
+  engine.baseFov = Settings.fov;
   if (audio && audio.master) audio.master.gain.value = BASE_VOLUME * Settings.volume;
   if (audio) audio.volumeScale = Settings.volume;
   const p = PRESETS[Settings.quality] || PRESETS.high;

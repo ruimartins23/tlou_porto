@@ -32,7 +32,11 @@ export class GameAudio {
     return buf;
   }
 
+  // brown noise is worth keeping: working it out afresh for every footstep cost a millisecond
   noiseBuffer(seconds = 2) {
+    const key = Math.ceil(seconds * 2) / 2; this._noise ||= new Map(); if (this._noise.has(key)) return this._noise.get(key); const b = this._brown(key); this._noise.set(key, b); return b;
+  }
+  _brown(seconds) {
     const len = Math.floor(this.ctx.sampleRate * seconds);
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const data = buf.getChannelData(0);
@@ -114,6 +118,20 @@ export class GameAudio {
     this.beds.rainIn.target = level * 0.085 * (1 - outdoors * 0.55);
   }
 
+  // One bell, struck: the partials of a real one, none of them quite in tune with the rest.
+  bell(f, when, gain, dest, long = 1) {
+    const t = this.ctx.currentTime + when; for (const [r, g, d] of [[0.5, 0.55, 5.2], [1, 0.8, 3.6], [1.19, 0.5, 2.6], [1.5, 0.32, 2.0], [2.0, 0.62, 2.4], [2.52, 0.2, 1.1], [3.01, 0.16, 0.9], [4.17, 0.1, 0.5]]) {
+      const o = this.ctx.createOscillator(), a = this.ctx.createGain(); o.frequency.value = f * r * (1 + (Math.random() - 0.5) * 0.0016); a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(gain * g, t + 0.006); a.gain.exponentialRampToValueAtTime(0.0001, t + d * long); o.connect(a).connect(dest); o.start(t); o.stop(t + d * long + 0.05); } }
+  // The carillon of the Clérigos, going on by itself: heard from everywhere, softer and
+  // duller the further away you are.
+  bells(on) {
+    this.bellsOn = on; if (!this.ctx) return; if (!this.bellBus) { this.bellBus = this.ctx.createGain(); this.bellLow = this.ctx.createBiquadFilter(); this.bellLow.type = 'lowpass'; this.bellBus.connect(this.bellLow).connect(this.master); const d = this.ctx.createDelay(1.2), fb = this.ctx.createGain(); d.delayTime.value = 0.43; fb.gain.value = 0.32; this.bellLow.connect(d); d.connect(fb).connect(d); fb.connect(this.master); this.bellBus.gain.value = 0; }
+    this.bellT = Math.min(this.bellT ?? 0, 0.3);
+  }
+  tickBells(dt) {
+    if (!this.bellsOn || !this.ctx) return; if (!this.bellBus) this.bells(true); const L = this.listener?.position, d = L ? Math.hypot(L.x + 138.6, L.z + 549) : 200, k = 1 / (1 + d / 190); this.bellBus.gain.value += (0.5 * k - this.bellBus.gain.value) * Math.min(1, dt * 2); this.bellLow.frequency.value = 900 + 5200 * k * k;
+    if ((this.bellT -= dt) > 0) return; const TUNE = [[523, 0], [494, 0.62], [440, 1.24], [392, 1.86], [330, 2.7], [392, 3.32], [440, 3.94], [262, 4.9], [523, 6.4], [440, 7.02], [494, 7.64], [392, 8.26], [330, 9.1], [294, 9.72], [262, 10.6]]; for (const [f, t] of TUNE) this.bell(f, t, 0.085, this.bellBus, f < 300 ? 1.4 : 1); this.bellT = 13.4;
+  }
   // A clap close by cracks first; all of them roll away over the river.
   thunder(near = 0.5, outdoors = 1) {
     if (!this.ctx) return;
@@ -208,6 +226,7 @@ export class GameAudio {
 
   tick(dt) {
     if (!this.ctx) return;
+    this.tickBells(dt);
     // ease each bed toward its zone target
     if (this.beds) {
       for (const k in this.beds) {
@@ -456,6 +475,16 @@ export class GameAudio {
       case 'death':
         this.blip(160, 1.6, 0.1, 'sawtooth', 0, 40);
         this.noiseBurst(1.2, 0.1, 300, 0.2);
+        break;
+      case 'winch':
+        // dry iron, six years without oil
+        for (let i = 0; i < 9; i++) { this.blip(880 + Math.random() * 420, 0.17, 0.05, 'sawtooth', i * 0.28, 1500 + Math.random() * 500); this.noiseBurst(0.06, 0.13, 2400, i * 0.28 + 0.12, 'bandpass'); this.blip(130, 0.07, 0.09, 'square', i * 0.28 + 0.13, 70); }
+        break;
+      case 'gateSlam':
+        this.noiseBurst(0.5, 0.2, 900, 0, 'bandpass'); this.blip(90, 0.5, 0.2, 'sawtooth', 0.42, 38); this.noiseBurst(0.35, 0.3, 700, 0.42); for (let i = 0; i < 5; i++) { this.blip(74 + Math.random() * 20, 0.16, 0.12, 'sine', 0.95 + i * 0.27 + Math.random() * 0.1, 40); this.noiseBurst(0.12, 0.1, 500, 0.95 + i * 0.27); }
+        break;
+      case 'radio':
+        for (let i = 0; i < 6; i++) this.noiseBurst(0.22 + Math.random() * 0.3, 0.035, 1500 + Math.random() * 1500, i * 0.24, 'bandpass'); this.blip(1240, 0.5, 0.012, 'sine', 0.3, 620); this.blip(660, 0.2, 0.02, 'sine', 1.4);
         break;
       case 'success':
         this.blip(392, 0.35, 0.05);

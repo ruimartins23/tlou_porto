@@ -1,6 +1,7 @@
 // CINZA — first-person survivor: movement, health, plank melee, bricks, flashlight.
 import * as THREE from 'three';
 import { BODY, SHOT } from './engine/physics.js';
+import { rules } from './settings.js';
 
 // crafting recipes — components are scavenged; two of them (alcohol, rag) are shared
 // across recipes, so every craft is a real choice (TLOU resource tension).
@@ -59,6 +60,7 @@ export class Player {
     this.shivs = 0;
     this.components = { rag: 0, alcohol: 0, blade: 0, scrap: 0 };
     this.hurtT = 0;
+    this.graceT = 0;          // untouchable for a moment after a blow
 
     this.thrownBricks = [];
     this.molotovs = 0;
@@ -157,12 +159,15 @@ export class Player {
   // could actually kill you was an enemy's melee callback — any other source (fire, a
   // fall, bleed-out) would have left you alive on zero health.
   takeDamage(dmg) {
-    if (this.health <= 0) return;
-    this.health -= dmg;
+    // after a blow there is a moment to do something about it: a crowd lands its hits one
+    // at a time, not all in the same frame
+    if (this.health <= 0 || this.graceT > 0) return false;
+    const R = rules(); this.graceT = R.grace; this.health -= dmg * R.hurt * (this.mercy ?? 1);
     this.hurtT = 0.5;
     this.shake(0.14);
     this.audio?.play('hurt');
     if (this.health <= 0) this.onDeath?.();
+    return true;
   }
 
   throwBrick(scene) {
@@ -410,6 +415,7 @@ export class Player {
     this.camera.rotation.x = this.pitch;
 
     this.hurtT = Math.max(0, this.hurtT - dt);
+    this.graceT = Math.max(0, this.graceT - dt);
     this.running = false;
     // Hold the crouch pose through anything that takes the controls away — a takedown
     // freezes you for a third of a second, and popping upright and dropping back down

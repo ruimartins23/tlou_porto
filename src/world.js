@@ -11,6 +11,7 @@
 //   —   Escadas do Codeçal: two flights + landing down to the bridge (y 6)
 //   Bridge deck y=6, x 108..124, z 12..104 over the Douro (water y=-2, z 30..100)
 //   Gaia bank y=0, z in [100, 148]
+import { RIVER as WATER_Y } from './city/land.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { azulejoMuralTexture, ivyTexture, azulejoTexture, grassBladeTexture, rand, resetSeed, withSeed } from './textures.js';
@@ -21,7 +22,7 @@ import { makeAsh, makeParticles } from './engine/motes.js';
 import { prop, brokenBlock, rubbleBed, dock, lightShaft, flame } from './engine/props.js';
 import { Physics, BODY, SHOT, SIGHT, ALL } from './engine/physics.js';
 
-export const WATER_Y = -2;
+export { RIVER as WATER_Y } from './city/land.js';
 
 function glowSpriteTexture(rCol = 255, gCol = 200, bCol = 120) {
   const c = document.createElement('canvas');
@@ -39,11 +40,15 @@ function glowSpriteTexture(rCol = 255, gCol = 200, bCol = 120) {
 }
 
 export class World {
-  constructor(scene, time) {
+  constructor(scene, time, land) {
+    this.land = land;                       // the hills, the river bank, the sky each place sees
     this.time = time;                       // seconds, on the graphics card
     resetSeed(20260717);
     this.scene = scene;
     this.physics = new Physics();
+    this.physics.land = land;
+    this.stabilisers = [];
+    this.sites = land.map.sites;
     this.solids = this.physics.colliders;   // bounds of everything solid, as plain x1..z2 boxes
     this.walkables = [];
     this.occluders = [];
@@ -96,12 +101,41 @@ export class World {
 
     this.buildLightRig();
     this.buildLights();
-    this.buildTerrain();
     this.buildWater();
-    this.buildBridge();
     this.buildAsh();
     this.buildParticles();
   }
+
+  // ------------------------------------------------------------- places
+  // A place modelled on its own drawing board, set down in the city: `fn` gets a world whose
+  // scene, solids and houses all pass through the move. Everything it adds ends up real.
+  frame({ a, o, yaw = 0, k = 1 }, fn) {
+    const base = this, g = new THREE.Group(), M = new THREE.Matrix4().makeTranslation(...o).multiply(new THREE.Matrix4().makeRotationY(yaw)).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(new THREE.Matrix4().makeTranslation(-a[0], -a[1], -a[2]));
+    g.matrixAutoUpdate = false; g.matrix.copy(M); this.scene.add(g); g.updateMatrixWorld(true);
+    const c = Math.cos(yaw), s = Math.sin(yaw), X = (x, z) => o[0] + ((x - a[0]) * c + (z - a[2]) * s) * k, Z = (x, z) => o[2] + ((z - a[2]) * c - (x - a[0]) * s) * k, Y = (y) => o[1] + (y - a[1]) * k, iY = (y) => (y - o[1]) / k + a[1], P = base.physics;
+    const w = Object.create(base);
+    w.scene = g; w.to = (x, y, z) => new THREE.Vector3(X(x, z), Y(y), Z(x, z));
+    w.physics = Object.assign(Object.create(P), {
+      addBox: (cx, cz, hx, hz, y1, y2, t = 0, mask) => P.addBox(X(cx, cz), Z(cx, cz), hx * k, hz * k, Y(y1), Y(y2), t + yaw, mask),
+      addCylinder: (cx, cz, r, y1, y2, mask) => P.addCylinder(X(cx, cz), Z(cx, cz), r * k, Y(y1), Y(y2), mask),
+      floorAt: (x, z, y) => { const f = P.floorAt(X(x, z), Z(x, z), Y(y)); return f === null ? null : iY(f); },
+      floorsAt: (x, z, out = []) => { P.floorsAt(X(x, z), Z(x, z), out); for (let i = 0; i < out.length; i++) out[i] = iY(out[i]); return out; },
+      inside: (x, y, z) => P.inside(X(x, z), Y(y), Z(x, z)),
+      blocked: (x, z, y, r, h, step) => P.blocked(X(x, z), Z(x, z), Y(y), r, h, step),
+    });
+    const V = (p) => [X(p[0], p[2]), Y(p[1]), Z(p[0], p[2])];
+    w.mesher = { quad: (m, p, q, r, t, opt) => base.mesher.quad(m, V(p), V(q), V(r), V(t), opt) };
+    w.locations = new Proxy({}, { set: (t, key, v) => { base.locations[key] = w.to(v.x, v.y, v.z); return true; }, get: () => undefined });
+    fn(w);
+    if (Object.hasOwn(w, 'coverPoints')) base.coverPoints = (base.coverPoints || []).concat(w.coverPoints.map((p) => ({ ...p, pos: w.to(p.pos.x, p.pos.y, p.pos.z) })));
+    return w;
+  }
+  // a point on a site's drawing board, in the city
+  spot(id, x, y, z) { const s = this.sites[id], c = Math.cos(s.yaw), n = Math.sin(s.yaw), dx = x - s.a[0], dz = z - s.a[2]; return new THREE.Vector3(s.o[0] + dx * c + dz * n, s.o[1] + y - s.a[1], s.o[2] - dx * n + dz * c); }
+  // and the ground at a point in the city
+  vec(x, y, z) { return new THREE.Vector3(x, y, z); }
+  ground(x, z, dy = 0) { return new THREE.Vector3(x, this.land.at(x, z) + dy, z); }
+  grassTexture() { return this._grassTex || (this._grassTex = grassBladeTexture()); }
 
   // ------------------------------------------------------------- helpers
   // An axis-aligned block of something. `bound` is the same with nothing to see there:
@@ -697,203 +731,6 @@ export class World {
     this.sun = sun;
   }
 
-  // ------------------------------------------------------------- terrain
-  buildTerrain() {
-    const M = this.mats;
-
-    // L0 — quay + praça
-    this.floorPlane(-115, 100, -20, 30, 0, M.cobble);
-    // quay stone edge along the water — its top stands 3cm proud of the cobbles: level
-    // with them, the 0.4m where it overlapped the floor plane flickered along the whole
-    // river front, a line between the mooring posts that never sat still
-    this.box(215, 1.6, 1.6, M.granite, -7, -0.77, 30.4, { solid: false });
-    // the ends of the quay
-    this.rim(-113.7, -19, -113.7, 29.6, 0, { h: 1.6 });
-    this.rim(97.7, 3, 97.7, 29.6, 0, { h: 1.6 });
-    // mooring posts
-    const postGeo = new THREE.CylinderGeometry(0.22, 0.28, 0.9, 8);
-    for (let x = -100; x <= 90; x += 12) {
-      const p = new THREE.Mesh(postGeo, this.mats.dark);
-      p.position.set(x, 0.45, 29.3);
-      p.castShadow = true;
-      this.scene.add(p);
-      this.physics.addCylinder(x, 29.3, 0.27, 0, 0.9);
-    }
-
-    // Rua de São João — ramp up, stepped granite underfill below
-    this.rampQuad(6, 16, -58, -18, 12, 12, 0, 0, M.cobbleStreet, 11);
-    this.stepUnderfill(6, 16, -18, -58, 0, 12);
-
-    // L1 — Largo de São Domingos. The street comes up through a notch in the floor: laid
-    // over the top of the ramp, the square put a ledge across the last two metres of it.
-    this.floorPlane(-30, 6, -90, -56, 12, M.cobbleSmall);
-    this.floorPlane(16, 40, -90, -56, 12, M.cobbleSmall);
-    this.floorPlane(6, 16, -90, -58, 12, M.cobbleSmall);
-    // retaining wall south of largo — split around the São João street mouth (x 6..16)
-    this.box(35.6, 13, 1.2, M.graniteBig, -12.2, 5.46, -55.6, { solid: true, occlude: true });
-    this.box(23.6, 13, 1.2, M.graniteBig, 28.2, 5.46, -55.6, { solid: true, occlude: true });
-    // hillside mass between L0 and L1, split around the São João corridor (x 6..16)
-    this.rampQuadVisual(-30, 1, -55, -21, 12, 12, 0, 0, M.hillside);
-    this.rampQuadVisual(21, 40, -55, -21, 12, 12, 0, 0, M.hillside);
-    // west and east sides of the square look out over the drop
-    this.rim(-29.7, -90, -29.7, -56, 12);
-    this.rim(39.7, -90, 39.7, -56, 12);
-
-    // Rua das Flores — ramp to L2
-    this.rampQuad(22, 32, -118, -88, 22, 22, 12, 12, M.cobbleStreet, 9);
-    this.stepUnderfill(22, 32, -88, -118, 12, 22);
-    // largo north edge walls beside the Flores street mouth
-    this.bound(-30, 22, 10, 26, -92, -90);
-    this.bound(32, 44, 10, 26, -92, -90);
-
-    // L2 — Praça Almeida Garrett + station floor. Open where Rua das Flores arrives:
-    // carried straight across, this floor ran over the top ten metres of the ramp, so
-    // you climbed a street with a square over your head and popped up through it.
-    this.floorPlane(-20, 22, -152, -108, 22, M.cobbleSmall);
-    this.floorPlane(32, 92, -152, -108, 22, M.cobbleSmall);
-    this.floorPlane(22, 32, -152, -118, 22, M.cobbleSmall);
-    // and railed off down both sides of that opening
-    this.rim(21.75, -118, 21.75, -108, 22);
-    this.rim(32.25, -118, 32.25, -108, 22);
-    // The praça floor runs 8m south of its retaining walls, which ended in an unfenced
-    // 22m drop. A square sitting above a street has a parapet along the edge; this is it,
-    // open where the ramp comes up (x 22..32) and where the Sé alley does (x 60..70).
-    this.rim(-20, -108.4, 21.5, -108.4, 22);
-    this.rim(32.5, -108.4, 60, -108.4, 22);
-    this.rim(70, -108.4, 92, -108.4, 22);
-    this.rim(-19.7, -152, -19.7, -108.4, 22);
-    this.rim(46.5, -151.7, 92, -151.7, 22, { h: 1.5 });
-    this.rim(91.7, -151.7, 91.7, -108.4, 22, { h: 1.5 });
-    // south retaining walls with the Flores mouth open at x 22..32
-    this.box(42, 11, 1.2, M.graniteBig, 1, 16.4, -115.6, { solid: true, occlude: true });
-    this.box(58, 11, 1.2, M.graniteBig, 63, 16.4, -117.0, { solid: true, occlude: true });
-    // plaza east edge
-    this.bound(92, 96, 18, 40, -156, -104);
-
-    // L2b — Rua de Sá da Bandeira, running north off the praça to the market gate
-    this.floorPlane(6, 16, -164, -152, 22, M.cobbleStreet, 3);
-    this.bound(3.6, 6, 21, 38, -165, -152);    // street west flank
-    this.bound(16, 18.4, 21, 38, -165, -152);  // street east flank
-
-    // L2b — Mercado do Bolhão floor (the market quarter)
-    this.floorPlane(-12, 38, -198, -164, 22, M.cobbleSmall);
-    // outer market walls — south face split around the gate (x 6..16)
-    this.box(18, 9, 1.2, M.graniteBig, -3, 26.5, -164.6, { solid: true, occlude: true });
-    this.box(22, 9, 1.2, M.graniteBig, 27, 26.5, -164.6, { solid: true, occlude: true });
-    this.box(50, 9, 1.2, M.graniteBig, 13, 26.5, -197.4, { solid: true, occlude: true });   // north
-    this.box(1.2, 9, 12, M.graniteBig, -11.4, 26.5, -191.5, { solid: true, occlude: true }); // west, upper
-    this.box(1.2, 9, 20.5, M.graniteBig, -11.4, 26.5, -175.3, { solid: true, occlude: true }); // west, lower
-    this.box(1.2, 9, 34, M.graniteBig, 37.4, 26.5, -181, { solid: true, occlude: true });    // east
-    // keep the player inside the quarter
-    this.bound(-16, -11, 20, 40, -199, -164);
-    this.bound(37, 42, 20, 40, -199, -164);
-    this.bound(-16, 42, 20, 40, -201, -197);
-
-    // Alley to the Sé — climbs south from the station's flank. The climb finishes at
-    // z=-86 and the last three metres are a flat landing: the Sé terrace floor starts at
-    // 28 around z=-85.5, so a ramp still climbing there met it as a 0.43m lip.
-    this.rampQuad(60, 70, -112, -86, 22, 22, 28, 28, M.cobbleStreet, 8);
-    this.rampQuad(60, 70, -86.5, -83, 28, 28, 28, 28, M.cobbleStreet, 8);
-    this.stepUnderfill(60, 70, -112, -84, 22, 28);
-
-    // L3 — Terreiro da Sé
-    this.floorPlane(55, 60, -86, -28, 28, M.cobbleSmall);           // round the landing, not over it
-    this.floorPlane(60, 70, -83, -28, 28, M.cobbleSmall);
-    this.floorPlane(70, 118, -86, -28, 28, M.cobbleSmall);
-    // the terrace is a bastion: a parapet on every open side
-    this.rim(55, -85.7, 60, -85.7, 28);
-    this.rim(70, -85.7, 114, -85.7, 28);
-    this.rim(55.3, -85.7, 55.3, -28, 28);
-    this.rim(113.7, -85.7, 113.7, -77, 28);
-    this.rim(113.7, -43, 113.7, -28, 28);
-    this.bound(55, 60, 26, 44, -88, -86);
-    this.bound(70, 118, 26, 44, -88, -86);
-
-    // Escadas do Codeçal: flight 1 (south), landing, flight 2 (south to bridge)
-    this.rampQuad(96, 108, -28, -6, 28, 28, 16, 16, M.granite, 6);
-    this.floorPlane(96, 126, -6, 0, 16, M.granite);
-    this.rampQuad(108, 126, 0, 12, 16, 16, 6, 6, M.granite, 6);
-    // muralha masses under/around the stairs
-    this.box(30, 26, 34, M.graniteBig, 111, 0.5, -14, { solid: false, shadow: false });
-    this.box(18, 14, 12, M.graniteBig, 117, -1.02, 6, { solid: false, shadow: false });   // 2cm under the deck: same-height tops fought
-    // Sé terrace south parapet, open at the stairs (x 96..108)
-    this.rim(55, -28.2, 95.7, -28.2, 28);
-    this.rim(108.3, -28.2, 114, -28.2, 28);
-    this.bound(55, 96, 27.8, 40, -28, -27.6);
-    this.bound(108, 118, 27.8, 40, -28, -27.6);
-    // the stairs get parapets that go down with them
-    this.slopeWall(95.8, -28, 28, -6, 16);
-    this.slopeWall(108.2, -28, 28, -6, 16);
-    this.bound(95, 95.9, 15, 34, -30, 0);
-    this.bound(108.1, 109, 18, 34, -28, -6.4);
-    // landing: wall along the north edge east of flight 1's exit, plus outer lips
-    this.rim(108.4, -6.2, 126, -6.2, 16);
-    this.rim(95.8, -6, 95.8, 0, 16);
-    this.rim(96, -0.2, 107.8, -0.2, 16);
-    this.rim(125.8, -6, 125.8, 0, 16);
-    this.bound(108.5, 126, 16, 26, -6.9, -6.2);
-    this.bound(96, 107.8, 14, 26, -0.2, 0.5);
-    this.bound(125.9, 126.8, 5, 26, -6, 14);
-    // flight 2 side parapets + catch at the deck entry sliver (x 124..126)
-    this.slopeWall(107.8, 0, 16, 12, 6);
-    this.slopeWall(125.8, 0, 16, 12, 6);
-    this.bound(107, 107.8, 5, 26, 0, 12);
-    this.solid(124, 126.8, 5, 7.4, 11.4, 14);
-
-    // Gaia bank
-    this.floorPlane(-60, 140, 100, 150, 0, M.cobble);
-    this.box(200, 1.6, 1.6, M.granite, 40, -0.77, 100.6, { solid: false });
-    this.rim(-57.7, 101, -57.7, 147.7, 0, { h: 1.6 });
-    this.rim(137.7, 101, 137.7, 147.7, 0, { h: 1.6 });
-    this.rim(-57.7, 147.7, 40, 147.7, 0, { h: 2.4 });
-    this.rim(85, 147.7, 137.7, 147.7, 0, { h: 2.4 });
-
-    // praça north edge walls beside the São João street mouth (x 6..16)
-    this.bound(-115, 6, -1, 26, -21, -19);
-    this.bound(16, 100, -1, 26, -21, -19);
-
-    // ---- SOLID HILLSIDE under every terrace so the city never floats.
-    // Porto is one continuous rock hill; each terrace is the top of a retaining
-    // mass. Fill the volume below each platform (leaving the street corridors open).
-    const T = 0.12;
-    // under L1 Largo (y12) — split around the Rua de São João corridor (x 6..16)
-    this.hillMass(-31, 5.9, -91, -54, 12 - T);
-    this.hillMass(16.1, 41, -91, -54, 12 - T);
-    this.hillMass(5.9, 16.1, -87.9, -58, 12 - T);      // the middle, north of the ramp top
-    // under L2 Praça/São Bento (y22) — split around the Flores ramp (x22..32)
-    // and the Sé alley (x60..70)
-    this.hillMass(-21, 21.84, -153, -108, 22 - T);
-    this.hillMass(32.16, 60, -153, -108, 22 - T);
-    this.hillMass(70, 93, -153, -108, 22 - T);
-    this.hillMass(22, 32, -153, -118, 22 - T);   // north of the Flores ramp top
-    // the hill the Rua das Flores houses are built against
-    this.hillMass(-21, 14, -108, -90, 22 - T);
-    this.hillMass(40, 60, -108, -90, 22 - T);
-    this.hillMass(70, 93, -108, -88, 22 - T);
-    // under the Sá da Bandeira street + the Bolhão market quarter
-    this.hillMass(3.6, 18.4, -165, -152, 22 - T);
-    this.hillMass(-16, 42, -199, -164, 22 - T);
-    this.hillMass(60, 70, -153, -112, 22 - T);   // north of the Sé-alley ramp foot
-    // under L3 Terreiro da Sé (y28) — carries the cathedral
-    this.hillMass(52, 119, -86, -28.2, 28 - T);
-
-    // sea walls / play bounds (invisible, but each one now stands behind a rim)
-    this.bound(-118, -113.9, -4, 40, -60, 40);   // west
-    this.bound(97.9, 102, -4, 14, -20, 32);      // east end of quay (below codeçal massif)
-    this.bound(-64, 140, -4, 30, 147.9, 152);    // south behind Gaia
-    this.bound(-62, -57.9, -4, 30, 96, 152);     // west end Gaia
-    this.bound(137.9, 142, -4, 30, 96, 152);     // east end Gaia
-    // north behind São Bento plaza — split around the Sá da Bandeira street mouth (x 6..16)
-    this.bound(-24, 6, 8, 40, -156, -152);
-    this.bound(16, 96, 8, 40, -156, -152);
-    this.bound(-34, -29.9, 8, 26, -94, -52);     // west of largo
-    this.bound(39.9, 44, 8, 26, -94, -52);       // east of largo
-    this.bound(-24, -19.9, 16, 36, -156, -104);  // west of plaza
-    this.bound(113.9, 120, 24, 44, -90, -24);    // east of Sé terrace
-    this.bound(51, 55.1, 24, 44, -88, -26);      // west edge of Sé terrace
-  }
-
-  // A granite parapet along a drop. Every edge of the playable city used to be an
   // invisible wall in open air; a rim is the same wall with a reason to be there.
   rim(x1, z1, x2, z2, y, { h = 1.05, t = 0.45, mat = this.mats.granite } = {}) {
     const alongX = Math.abs(x2 - x1) >= Math.abs(z2 - z1);
@@ -979,167 +816,8 @@ export class World {
   }
 
   buildWater() {
-    this.water = makeWater({ x1: -480, x2: 520, z1: 29.5, z2: 103, y: WATER_Y, time: this.time });
+    this.water = makeWater({ x1: -3200, x2: 3200, z1: -700, z2: 1100, y: WATER_Y, time: this.time });
     this.scene.add(this.water.mesh);
-  }
-
-  // ------------------------------------------------------------- Ponte Luís I
-  buildBridge() {
-    const iron = this.mats.iron;
-    const X1 = 108, X2 = 124, ZA = 12, ZB = 104;
-    const DECK_Y = 6;
-
-    const deck = this.box(X2 - X1, 0.8, ZB - ZA, iron, (X1 + X2) / 2, DECK_Y - 0.4, (ZA + ZB) / 2, { solid: false });
-    this.walkable(deck);
-    this.occluders.push(deck);
-    const deckTop = new THREE.Mesh(
-      new THREE.PlaneGeometry(X2 - X1 - 1, ZB - ZA),
-      this.mats.cobbleSmall
-    );
-    deckTop.rotation.x = -Math.PI / 2;
-    deckTop.position.set((X1 + X2) / 2, DECK_Y + 0.01, (ZA + ZB) / 2);
-    deckTop.receiveShadow = true;
-    this.scene.add(deckTop);
-
-    // rails (full length both sides; entry is the open north edge, exit the south edge)
-    for (const rx of [X1 + 0.3, X2 - 0.3]) {
-      this.box(0.25, 1.15, ZB - ZA, iron, rx, DECK_Y + 0.55, (ZA + ZB) / 2);
-      for (let z = ZA + 3; z < ZB; z += 6) {
-        this.box(0.14, 1.1, 0.14, iron, rx, DECK_Y + 0.55, z, { solid: false, shadow: false });
-      }
-    }
-
-    // girder shelters on the deck (cover for the herd crossing) — inboard enough
-    // to leave a clean walking gap along both rails
-    for (const [gx, gz] of [[X1 + 3, 34], [X2 - 3, 52], [X1 + 3, 70], [X2 - 3, 86]]) {
-      const gird = this.box(1.44, 3.2, 1.44, iron, gx, DECK_Y + 1.6, gz, { occlude: true });
-      gird.castShadow = true;
-      // a riveted post: angle irons up the corners, plates across, a foot and a cap
-      const put = (w, h, d, x, y, z) => this.box(w, h, d, iron, gx + x, DECK_Y + y, gz + z, { solid: false, shadow: false });
-      for (const a of [-1, 1]) for (const b of [-1, 1]) put(0.24, 3.0, 0.24, a * 0.68, 1.6, b * 0.68);
-      for (const y of [0.09, 1.13, 2.17, 3.17]) put(y < 0.2 || y > 3 ? 1.86 : 1.66, y < 0.2 || y > 3 ? 0.18 : 0.26, y < 0.2 || y > 3 ? 1.86 : 1.66, 0, y, 0);
-      const rivet = new THREE.SphereGeometry(0.026, 6, 4), rivets = [];
-      for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const y of [1.07, 1.19, 2.11, 2.23, 0.4, 0.62, 0.84, 1.42, 1.64, 1.86, 2.46, 2.68, 2.9]) {
-        const plate = (y > 1 && y < 1.2) || (y > 2.1 && y < 2.3), far = plate ? 0.83 : 0.8;
-        for (const u of plate ? [-0.72, -0.48, -0.24, 0, 0.24, 0.48, 0.72] : [-0.68, 0.68]) rivets.push(rivet.clone().translate(gx + nx * far + nz * u, DECK_Y + y, gz + nz * far + nx * u));
-      }
-      this.scene.add(new THREE.Mesh(mergeGeometries(rivets, false), iron));
-    }
-
-    // ---- Ponte Luís I ironwork: a single crescent arch carrying two level decks,
-    // built as merged box lattice (Eiffel-school truss) — one draw call for the lot.
-    // All little members collected into `parts`, merged at the end.
-    const parts = [];
-    const addBox = (w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => {
-      const g = new THREE.BoxGeometry(w, h, d);
-      const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz));
-      m.setPosition(x, y, z);
-      g.applyMatrix4(m);
-      parts.push(g);
-    };
-    // a strut connecting two points at a fixed x (in the z–y plane)
-    const strut = (x, z0, y0, z1, y1, thick) => {
-      const len = Math.hypot(z1 - z0, y1 - y0);
-      addBox(thick, thick, len + thick * 0.5, x, (y0 + y1) / 2, (z0 + z1) / 2, -Math.atan2(y1 - y0, z1 - z0));
-    };
-    // a transverse member across x between the two ribs (in the x–y plane)
-    const cross = (x0, x1, y0, y1, z, thick) => {
-      const len = Math.hypot(x1 - x0, y1 - y0);
-      addBox(len + thick * 0.5, thick, thick, (x0 + x1) / 2, (y0 + y1) / 2, z, 0, 0, Math.atan2(y1 - y0, x1 - x0));
-    };
-
-    // crescent arch profile: springs at deck level (y=6) by both banks, crown high;
-    // depth of the rib swells toward the crown, tapering to the hinges.
-    const AZC = (ZA + ZB) / 2, AH = (ZB - ZA) / 2;
-    const par = (z) => Math.max(0, 1 - ((z - AZC) / AH) ** 2);
-    const bY = (z) => DECK_Y + 26 * par(z);          // bottom chord
-    const depth = (z) => 1.0 + 2.6 * par(z);          // rib depth (crescent)
-    const tY = (z) => bY(z) + depth(z);               // top chord
-    const UPPER_Y = 36.5;                             // upper (metro) deck level
-    const RX = [X1 - 1.7, X2 + 1.7];                  // arch ribs, outboard of the roadway
-    const N = 22;
-
-    for (const rx of RX) {
-      let pbz = ZA, pby = bY(ZA), pty = tY(ZA);
-      for (let s = 1; s <= N; s++) {
-        const z = ZA + (s / N) * (ZB - ZA);
-        const by = bY(z), ty = tY(z);
-        strut(rx, pbz, pby, z, by, 0.55);            // bottom chord
-        strut(rx, pbz, pty, z, ty, 0.5);             // top chord
-        addBox(0.4, ty - by, 0.4, rx, (by + ty) / 2, z); // vertical web post
-        strut(rx, pbz, pby, z, ty, 0.28);            // lattice diagonal (zig)
-        strut(rx, pbz, pty, z, by, 0.28);            // lattice diagonal (zag) → X pattern
-        // hangers: lower deck (y=6) up to the arch where it rises above the deck
-        if (by > DECK_Y + 1.2) {
-          const hx = rx > 116 ? X2 - 0.5 : X1 + 0.5;
-          addBox(0.32, by - DECK_Y, 0.32, hx, (DECK_Y + by) / 2, z);
-          this.physics.addCylinder(hx, z, 0.17, DECK_Y, by, BODY | SHOT);
-        }
-        // spandrel columns: arch top chord up to the upper deck
-        if (UPPER_Y - ty > 1.0) addBox(0.42, UPPER_Y - ty, 0.42, rx, (ty + UPPER_Y) / 2, z);
-        pbz = z; pby = by; pty = ty;
-      }
-    }
-    // transverse portal bracing across the arch crown (rib-to-rib X-braces)
-    for (const z of [40, 50, 58, 66, 76]) {
-      const y = tY(z) + 0.3;
-      cross(RX[0], RX[1], y, y, z, 0.34);
-      cross(RX[0], RX[1], y - 1.6, y + 1.6, z, 0.24);
-      cross(RX[0], RX[1], y + 1.6, y - 1.6, z, 0.24);
-    }
-    // portal frames at both ends of the upper deck (the iconic gateways)
-    for (const z of [ZA + 2, ZB - 2]) {
-      addBox(0.6, UPPER_Y - DECK_Y, 0.6, RX[0], (DECK_Y + UPPER_Y) / 2, z);
-      addBox(0.6, UPPER_Y - DECK_Y, 0.6, RX[1], (DECK_Y + UPPER_Y) / 2, z);
-      cross(RX[0], RX[1], UPPER_Y, UPPER_Y, z, 0.5);
-      cross(RX[0], RX[1], DECK_Y + 3, UPPER_Y - 1, z, 0.3);
-      cross(RX[0], RX[1], UPPER_Y - 1, DECK_Y + 3, z, 0.3);
-    }
-
-    // upper deck (metro level) — straight, level, running bank to bank past the arch
-    const UZ0 = -8, UZ1 = ZB + 18;
-    for (const gx of [X1 - 0.7, X2 + 0.7]) {
-      addBox(0.7, 2.0, UZ1 - UZ0, gx, UPPER_Y + 1.0, (UZ0 + UZ1) / 2);   // side girder
-      addBox(0.25, 1.2, UZ1 - UZ0, gx, UPPER_Y + 2.6, (UZ0 + UZ1) / 2);  // railing
-    }
-    addBox(X2 - X1 + 1.4, 0.35, UZ1 - UZ0, (X1 + X2) / 2, UPPER_Y + 2.0, (UZ0 + UZ1) / 2); // deck slab
-    // cross-bracing beneath the upper deck
-    for (let z = UZ0 + 6; z < UZ1; z += 8) {
-      cross(X1 - 0.7, X2 + 0.7, UPPER_Y + 0.3, UPPER_Y + 1.7, z, 0.2);
-      cross(X1 - 0.7, X2 + 0.7, UPPER_Y + 1.7, UPPER_Y + 0.3, z, 0.2);
-    }
-
-    const ironwork = new THREE.Mesh(mergeGeometries(parts, false), iron);
-    ironwork.castShadow = true;
-    ironwork.receiveShadow = true;
-    this.scene.add(ironwork);
-    for (const g of parts) g.dispose();
-
-    // monumental granite abutment towers at the four corners (outboard of the roadway)
-    for (const [tx, tz] of [[X1 - 4.5, ZA + 1], [X2 + 4.5, ZA + 1], [X1 - 4.5, ZB - 1], [X2 + 4.5, ZB - 1]]) {
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(5.5, 24, 7), this.mats.graniteBig);
-      tower.position.set(tx, WATER_Y + 12, tz);
-      tower.castShadow = true; tower.receiveShadow = true;
-      this.scene.add(tower);
-      // cornice cap
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(6.3, 1.2, 7.8), this.mats.granite);
-      cap.position.set(tx, WATER_Y + 24.4, tz);
-      this.scene.add(cap);
-    }
-
-    // Gaia descent ramp from the deck south end
-    this.rampQuad(X1, X2, 104, 120, 6, 6, 0, 0, this.mats.granite, 6);
-    this.slopeWall(X1, 104, 6, 120, 0);
-    this.slopeWall(X2, 104, 6, 120, 0);
-    // the ramp's own masonry: without it the bank could be walked under the slope
-    for (let i = 0; i < 8; i++) {
-      const z0 = 104 + i * 2, top = 6 - (i + 1) * 0.75;
-      if (top > 0.45) this.box(X2 - X1, top + 0.1, 2, this.mats.graniteBig, (X1 + X2) / 2, (top + 0.1) / 2 - 0.12, z0 + 1, { shadow: false });
-    }
-
-    this.locations.bridgeNorth = new THREE.Vector3(116, 6, 16);
-    this.locations.bridgeMid = new THREE.Vector3(116, 6, 58);
-    this.locations.bridgeSouth = new THREE.Vector3(116, 6, 100);
   }
 
   // ------------------------------------------------------------- ash particles

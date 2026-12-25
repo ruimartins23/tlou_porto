@@ -1,11 +1,11 @@
-// CINZA — the weather. The evening starts gold, closes in over the Sé, breaks on the old
-// wall and the bridge, and eases on the far bank. It is not only a picture: rain drowns
+// CINZA — the weather. The evening starts gold, clouds over the
+// avenue, breaks when the bells do, is a storm by the bridge, and eases on the hill. It is not only a picture: rain drowns
 // footsteps and shortens sight, and thunder will cover a gunshot for those who wait for it.
 import { rain, overcast } from './engine/materials.js';
 import { Rain } from './engine/rain.js';
 
 //                 cloud  rain
-const BY_STAGE = { 5: [0.62, 0.22], 6: [1, 1], 7: [0.86, 0.5] };
+const BY_STAGE = { 5: [0.24, 0], 6: [0.5, 0], 7: [0.74, 0.08], 8: [0.92, 0.55], 9: [1, 1], 10: [0.62, 0.12], 11: [0.4, 0], 12: [0.34, 0] };
 const CLEAR = [0, 0];
 const SUN = 6.2;
 
@@ -66,6 +66,6 @@ export class Weather {
     rain.value = this.fall; overcast.value = this.cloud;
     this.audio.setRain(this.fall, outdoors);
     this.world.hush = this.hush; this.world.murk = this.murk;
-    this.rain.update(dt, eye, (x, z, y) => this.world.groundAt(x, z, y));
+    this.rain.update(dt, eye, (x, z, y) => this.world.groundAt(x, z, y), (x, z) => this.world.land.tallAt(x, z));
   }
 }

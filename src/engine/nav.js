@@ -57,9 +57,15 @@ export class Nav {
 
   // As above, but looks around a little: bodies stand closer to walls than cell centres do.
   near(x, y, z, reach = 1.6, tol = 1.2) {
-    const n = this.at(x, y, z, tol);
+    // what is underfoot first: beside a staircase the step at your elbow is not where you are
+    let n = this.at(x, y, z, 0.35);
     if (n >= 0) return n;
-    let best = -1, bd = Infinity;
+    let best = -1, bd = 7;
+    if (tol > 0.35) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const d = i * i + j * j; if (d >= bd) continue; const m = this.at(x + i * this.cell, y, z + j * this.cell, 0.35); if (m >= 0) { bd = d; best = m; } }
+    if (best >= 0) return best;
+    n = this.at(x, y, z, tol);
+    if (n >= 0) return n;
+    bd = Infinity;
     const R = Math.ceil(reach / this.cell);
     for (let j = -R; j <= R; j++) {
       for (let i = -R; i <= R; i++) {
@@ -99,7 +105,9 @@ export class Nav {
   }
 
   // Grow the map from a point known to be on the way through the game.
-  build(x, y, z) {
+  build(x, y, z) { for (const _ of this.grow(x, y, z)) { /* all at once */ } return this; }
+
+  *grow(x, y, z) {
     // the seed may be beside furniture; take the nearest open floor to it
     let seed = -1;
     const sx = Math.floor((x - this.x0) / this.cell), sz = Math.floor((z - this.z0) / this.cell);
@@ -112,9 +120,10 @@ export class Nav {
         }
       }
     }
-    if (seed < 0) return this;
+    if (seed < 0) return;
     const P = this.physics;
     for (let head = 0; head < this.count; head++) {
+      if ((head & 31) === 31) yield head;
       const ax = this.cx(head), az = this.cz(head), ay = this.y[head];
       let open = 0;
       for (let k = 0; k < 8; k++) {
@@ -142,7 +151,6 @@ export class Nav {
     this.mark = new Int32Array(this.count);
     this._mark = 0;
     this._touched = [];
-    return this;
   }
 
   _enter(n) { return this.wall[n] * 3; }      // walls cost a little, so routes keep off them
@@ -290,6 +298,46 @@ export class Nav {
     }
     return out;
   }
+}
+
+// The city is too big to hold at half a metre. This keeps the piece round the player: while
+// one is in use the next is grown a millisecond or two at a time, and then they change over.
+export class Navigator {
+  constructor(physics, { reach = 105, ahead = 34 } = {}) { this.physics = physics; this.reach = reach; this.ahead = ahead; this.now = null; this.next = null; this.x = this.z = 1e9; this.idle = 0; }
+
+  _start(x, y, z) {
+    const r = this.reach, n = new Nav(this.physics, { bounds: { x1: Math.floor(x - r), x2: Math.ceil(x + r), z1: Math.floor(z - r), z2: Math.ceil(z + r) } });
+    this.next = { n, x, z, y, run: n.grow(x, y, z) };
+  }
+  // something solid moved: work the neighbourhood out again, a little each frame
+  refresh() { if (this.now) this._start(this.lx ?? this.x, this.ly ?? 0, this.lz ?? this.z); }
+  // here, now, whole
+  settle(x, y, z) { this._start(x, y, z); for (const _ of this.next.run) { /* finish it */ } this._swap(); return this; }
+  _swap() { const { n, x, z } = this.next; this.next = null; if (n.count < 40) return; this.now = n; this.x = x; this.z = z; }
+
+  update(x, y, z, budget = 1.3) {
+    this.lx = x; this.ly = y; this.lz = z;
+    if (!this.next && Math.hypot(x - this.x, z - this.z) > this.ahead) this._start(x, y, z);
+    if (!this.next) return;
+    if (!this.now || Math.hypot(x - this.x, z - this.z) > this.reach * 0.9) return void this.settle(x, y, z);         // thrown across the city
+    for (const t = performance.now(); performance.now() - t < budget;) if (this.next.run.next().done) { this._swap(); return; }
+  }
+
+  get goal() { return this.now ? this.now.goal : -1; }
+  get count() { return this.now ? this.now.count : 0; }
+  get y() { return this.now.y; }
+  get dist() { return this.now.dist; }
+  get link() { return this.now.link; }
+  cx(i) { return this.now.cx(i); }
+  cz(i) { return this.now.cz(i); }
+  at(...a) { return this.now ? this.now.at(...a) : -1; }
+  near(...a) { return this.now ? this.now.near(...a) : -1; }
+  reachable(...a) { return this.now ? this.now.reachable(...a) : false; }
+  updateField(...a) { this.now?.updateField(...a); }
+  walkTo(...a) { return this.now ? this.now.walkTo(...a) : Infinity; }
+  flow(...a) { return this.now ? this.now.flow(...a) : null; }
+  walkable(...a) { return this.now ? this.now.walkable(...a) : false; }
+  path(...a) { return this.now ? this.now.path(...a) : null; }
 }
 
 class Heap {

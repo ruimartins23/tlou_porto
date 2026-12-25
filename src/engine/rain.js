@@ -8,8 +8,7 @@ import {
   cameraPosition, cameraViewMatrix, cameraProjectionMatrix, perspectiveDepthToViewZ, instancedDynamicBufferAttribute, abs, length, mix, step,
 } from 'three/tsl';
 import { LAYER } from './shadows.js';
-import { sky, rain, clock } from './materials.js';
-import { tallAt } from './skylight.js';
+import { tallOver, rain, clock } from './materials.js';
 
 const SPAN = new THREE.Vector3(24, 15, 24), DROPS = 5200, SPLASHES = 260, LIFE = 0.17;
 
@@ -48,7 +47,7 @@ export class Rain {
     const D = P.sub(cameraPosition), dist = length(D);
     const wide = max(0.0045, dist.mul(this.pixel).mul(1.15)), long = r(4).mul(0.45).add(0.45);
     const Q = P.add(this.dir.mul(positionGeometry.y.mul(long))).add(normalize(cross(this.dir, D)).mul(positionGeometry.x.mul(wide)));
-    const roof = sky.tall.sample(P.xz.sub(sky.min.xz).div(sky.size.xz)).level(0).r.mul(63.75).add(sky.min.y);
+    const roof = tallOver(P.xz);
     const seen = varying(smoothstep(-0.4, 0.2, P.y.sub(roof)).mul(smoothstep(11.8, 8, length(D.xz))).mul(smoothstep(0.35, 1.3, dist)).mul(float(0.0045).div(wide).mul(0.62).add(0.38)));
     const zDrop = varying(viewZ(Q)), along = varying(positionGeometry.y);
     const a = this.drops.material;
@@ -74,7 +73,7 @@ export class Rain {
     b.needsUpdate = true;
   }
 
-  update(dt, eye, ground) {
+  update(dt, eye, ground, tallAt) {
     const k = rain.value, on = k > 0.01;
     this.drops.visible = this.rings.visible = on;
     if (!on) return;

@@ -9,8 +9,8 @@
 // has fallen away to the masonry behind it.
 import * as THREE from 'three';
 import {
-  Fn, vec2, vec3, float, texture, texture3D, positionWorld, positionGeometry, normalGeometry, normalWorldGeometry,
-  cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, cameraPosition, If, Loop, Break, int,
+  Fn, vec2, vec3, vec4, float, step, texture, texture3D, positionWorld, positionGeometry, normalGeometry, normalWorldGeometry,
+  cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, cameraPosition, If, Loop, Break, int, ivec2, min, atan,
 } from 'three/tsl';
 import { tex } from './assets.js';
 
@@ -73,13 +73,31 @@ const open = new THREE.Data3DTexture(new Uint8Array([128, 255, 128, 128]), 1, 1,
 open.format = THREE.RGBAFormat; open.needsUpdate = true;
 const flat = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat); flat.needsUpdate = true;
 export const sky = {
-  tall: texture(flat),                        // how high the city stands over each square metre
+  tall: texture(flat),                        // each square metre: how high the city stands, how high its shadow, the ground in two bytes
+  tallSize: uniform(new THREE.Vector2(1, 1)),
+
+  // the volume follows the hills: its floor is the ground, wherever that is
+  // a hall or a cellar has a finer volume of its own; the one we are in or nearest to
+  room: texture3D(open), roomAt: uniform(new THREE.Matrix4().makeTranslation(1e6, 0, 0)), roomMin: uniform(new THREE.Vector3(0, 0, 0)), roomMax: uniform(new THREE.Vector3(1, 1, 1)), roomOrg: uniform(new THREE.Vector3()), roomSize: uniform(new THREE.Vector3(1, 1, 1)),
   tex: texture3D(open), min: uniform(new THREE.Vector3(-1e4, -1e4, -1e4)), size: uniform(new THREE.Vector3(2e4, 2e4, 2e4)),
   floor: uniform(0.1),                        // light that has bounced its way in regardless
 };
+// The sun does not move: over every square metre, how high you must be to stand in its light.
+// This is the shadow of the whole city at any distance; the shadow maps only add what is near.
+export const sunAt = (P, N) => smoothstep(-0.9, 0.9, P.y.sub(sky.tall.sample(P.xz.add(N.xz.mul(0.9)).sub(sky.min.xz).div(sky.tallSize)).level(0).g.mul(255 / 1.8).sub(2)).sub(N.y.mul(0.2)));
+// what stands over a point, in metres, and the sky seen from it: direction in rgb, share in a
+export const tallOver = (xz) => sky.tall.sample(xz.sub(sky.min.xz).div(sky.tallSize)).r.mul(255 / 1.8).sub(2);
+export const openAt = Fn(([P]) => {
+  const G = sky.tall.sample(P.xz.sub(sky.min.xz).div(sky.tallSize)).level(0).ba, g = G.x.mul(652.8).add(G.y.mul(2.55)).sub(10);
+  const out = sky.tex.sample(vec3(P.x.sub(sky.min.x), P.y.sub(g).add(0.9), P.z.sub(sky.min.z)).div(sky.size)).level(0).toVar();
+  const q = sky.roomAt.mul(P.toVec4(1)).xyz.toVar(), d = max(sky.roomMin.sub(q), q.sub(sky.roomMax)).toVar();
+  const away = max(max(d.x, d.y), d.z);
+  If(away.lessThan(0.6), () => { out.assign(mix(sky.room.sample(q.sub(sky.roomOrg).div(sky.roomSize)).level(0), out, smoothstep(0, 0.6, away))); });
+  return out;
+});
 // 0..1 for a surface at P facing N (both world space)
 export const skySeen = Fn(([P, N]) => {
-  const s = sky.tex.sample(P.add(N.mul(1.1)).sub(sky.min).div(sky.size)).toVar();
+  const s = openAt(P.add(N.mul(1.1))).toVar();
   const v = s.a.add(dot(s.rgb.mul(2).sub(1), N).mul(0.5));
   return mix(sky.floor, float(1), clamp(v, 0, 1));
 });
@@ -91,9 +109,9 @@ const mirrored = Fn(([P, V, pool]) => {
   If(pool.greaterThan(0.02), () => {
     const R = reflect(V, vec3(0, 1, 0)).toVar(), t = float(0.9).toVar();
     Loop({ start: int(0), end: int(11), type: 'int', condition: '<' }, () => {
-      const q = P.add(R.mul(t)).toVar(), h = sky.tall.sample(q.xz.sub(sky.min.xz).div(sky.size.xz)).r.mul(63.75).add(sky.min.y);
+      const q = P.add(R.mul(t)).toVar(), h = tallOver(q.xz);
       const k = smoothstep(t.mul(-0.10).sub(0.5), t.mul(0.10).add(0.5), h.sub(q.y)).toVar();
-      If(k.greaterThan(out.x), () => { out.x.assign(k); out.y.assign(sky.tex.sample(q.sub(R.mul(1.6)).sub(sky.min).div(sky.size)).a); });
+      If(k.greaterThan(out.x), () => { out.x.assign(k); out.y.assign(openAt(q.sub(R.mul(1.6))).a); });
       If(out.x.greaterThan(0.98), () => { Break(); });
       t.assign(t.mul(1.42).add(0.25));
     });
@@ -108,19 +126,19 @@ function project(o) {
   const N = (o.local ? normalize(normalGeometry) : normalize(normalWorldGeometry)).toVar();
   const an = abs(N).toVar();
   const up = an.y.greaterThan(max(an.x, an.z).mul(o.roof ? 0.35 : 0.85)).toVar();
-  const side = an.x.greaterThan(an.z).toVar();
-  const sx = sign(N.x), sz = sign(N.z), sy = sign(N.y);
+  const sy = sign(N.y);
+  // which way the wall faces, to the nearest sixteenth of a turn: streets run at any angle
+  const part = Math.PI / 8, q = atan(N.x, N.z).div(part).round().mul(part).toVar(), H = vec2(sin(q), cos(q)).toVar();
+  const T0 = vec3(H.y, 0, H.x.negate()), along = P.x.mul(H.y).sub(P.z.mul(H.x));
   let uvUp = vec2(P.x, P.z.negate().mul(sy)), tUp = vec3(1, 0, 0), bUp = vec3(0, 0, sy.negate());
   if (o.roof) {
     // tiles run down the slope whichever way the roof faces
-    const inv = float(1).div(max(an.y, 0.3));
-    uvUp = select(side, vec2(P.z.negate().mul(sx), P.x.mul(sx).negate().mul(inv)), vec2(P.x.mul(sz), P.z.mul(sz).negate().mul(inv)));
-    tUp = select(side, vec3(0, 0, sx.negate()), vec3(sz, 0, 0));
-    bUp = select(side, normalize(vec3(an.y.mul(sx).negate(), an.x, 0)), normalize(vec3(0, an.z, an.y.mul(sz).negate())));
+    uvUp = vec2(along, P.x.mul(H.x).add(P.z.mul(H.y)).negate().div(max(an.y, 0.3)));
+    tUp = T0;
+    bUp = normalize(vec3(H.x.mul(an.y).negate(), max(an.x, an.z), H.y.mul(an.y).negate()));
   }
-  const uvX = vec2(P.z.mul(sx).negate(), P.y), uvZ = vec2(P.x.mul(sz), P.y);
-  const uv = select(up, uvUp, select(side, uvX, uvZ)).toVar();
-  const T = select(up, tUp, select(side, vec3(0, 0, sx.negate()), vec3(sz, 0, 0))).toVar();
+  const uv = select(up, uvUp, vec2(along, P.y)).toVar();
+  const T = select(up, tUp, T0).toVar();
   const B = select(up, bUp, vec3(0, 1, 0)).toVar();
   return { P, N, uv, T, B, up };
 }
@@ -141,7 +159,8 @@ export function surface(o) {
   m.name = o.name || o.scan;
   const g = project(o);
   const uv = g.uv.div(o.size).toVar();
-  const D = texture(tex(o.scan + '_d', true), uv), Nm = texture(tex(o.scan + '_n'), uv), A = texture(tex(o.scan + '_a'), uv);
+  // one scan, or a stack of them with the layer chosen pixel by pixel
+  const [D, Nm, A] = o.stack ? o.stack.map((t) => texture(t, uv).depth(o.layer)) : [texture(tex(o.scan + '_d', true), uv), texture(tex(o.scan + '_n'), uv), texture(tex(o.scan + '_a'), uv)];
   // slow, unrepeating variation: one field at 23m, one at 7m
   const far = texture(NOISE, turn(g.uv, 0.6).div(23)).toVar();
   const mid = texture(NOISE, turn(g.uv, 1.9).div(6.7)).toVar();
@@ -151,7 +170,7 @@ export function surface(o) {
   if (o.gray) color = mix(color, vec3(dot(color, vec3(0.3, 0.6, 0.1))), o.gray);
   const coat = o.painted ? attribute('color', 'vec3') : null;
   if (coat) color = color.mul(coat).mul(o.gain ?? 1.15);
-  if (o.tint) color = color.mul(vec3(...new THREE.Color(o.tint).toArray()).mul(o.gain ?? 1));
+  if (o.tint) color = color.mul(typeof o.tint === 'string' ? vec3(...new THREE.Color(o.tint).toArray()).mul(o.gain ?? 1) : o.tint);
   color = color.mul(mix(float(1).sub(o.vary ?? 0.26), float(1).add((o.vary ?? 0.26) * 0.8), far.r.mul(0.65).add(mid.g.mul(0.35))));
 
   if (o.under) {
@@ -176,7 +195,7 @@ export function surface(o) {
     color = color.mul(mix(vec3(1), vec3(0.46, 0.43, 0.38), k));
   }
   if (o.moss) {
-    const k = smoothstep(float(0.72).sub(o.moss * 0.4), 0.8, mid.b.mul(0.6).add(far.g.mul(0.4)).add(float(1).sub(ao).mul(0.35)))
+    const k = smoothstep(float(0.72).sub(float(o.moss).mul(0.4)), 0.8, mid.b.mul(0.6).add(far.g.mul(0.4)).add(float(1).sub(ao).mul(0.35)))
       .mul(select(g.up, float(1), float(0.45))).mul(0.85).toVar();
     color = mix(color, vec3(0.075, 0.095, 0.032).mul(D.g.mul(1.6).add(0.45)), k);
     rough = mix(rough, float(0.97), k);
@@ -185,7 +204,7 @@ export function surface(o) {
   if (o.wet) {
     // damp first darkens the joints, then stands in the low places and goes still
     const low = far.g.mul(0.6).add(mid.r.mul(0.4)).toVar();
-    const rained = smoothstep(0.13, 0.30, sky.tex.sample(positionWorld.add(vec3(0, 1.2, 0)).sub(sky.min).div(sky.size)).a).toVar();     // not under a roof
+    const rained = smoothstep(0.13, 0.30, openAt(positionWorld.add(vec3(0, 1.2, 0))).a).toVar();     // not under a roof
     const damp = max(smoothstep(0.34, 0.62, low.add(float(1).sub(ao).mul(0.25))), rain.mul(0.82)).mul(wetness).mul(select(g.up, float(1), float(0.25))).mul(rained).toVar();
     const edge = float(1).sub(float(o.wet).mul(0.39)).sub(rain.mul(0.07)).toVar();
     const pool = mirror = smoothstep(edge, edge.add(0.075), low.add(float(1).sub(D.g).mul(0.14))).mul(wetness).mul(select(g.up, float(1), float(0))).mul(rained).toVar();
@@ -211,6 +230,66 @@ export function surface(o) {
   if (o.side) m.side = o.side;
   m.userData.scan = true;
   if (o.painted) m.userData.painted = true;
+  return m;
+}
+
+// The ground of the city: one skin, made of whatever the map says lies there. The map is a
+// grid; each pixel looks at the four cells round it and takes the kind with the most say,
+// which turns the grid's steps into edges a paver could have laid.
+export function groundMaterial(land, stack) {
+  const K = land.kindTex, b = land.box, P = positionWorld;
+  const wob = texture(NOISE, P.xz.div(3.1)).rg.sub(0.5).mul(0.5);
+  const kind = Fn(() => {
+    const p = P.xz.add(wob).sub(vec2(b.x1, b.z1)).div(land.K).sub(0.5).toVar(), i = p.floor().toVar(), f = p.sub(i).toVar();
+    const at = (x, y) => texture(K).load(ivec2(clamp(i.add(vec2(x, y)), vec2(0, 0), vec2(land.KW - 1, land.KD - 1)))).r.mul(255).add(0.5).floor();
+    const k = [at(0, 0), at(1, 0), at(0, 1), at(1, 1)].map((v) => v.toVar()), w = [float(1).sub(f.x).mul(float(1).sub(f.y)), f.x.mul(float(1).sub(f.y)), float(1).sub(f.x).mul(f.y), f.x.mul(f.y)].map((v) => v.toVar());
+    const best = float(-1).toVar(), out = float(0).toVar();
+    for (let a = 0; a < 4; a++) { let s = w[a]; for (let c = 0; c < 4; c++) if (c !== a) s = s.add(select(k[c].equal(k[a]), w[c], float(0))); const t = s.toVar(); If(t.greaterThan(best), () => { best.assign(t); out.assign(k[a]); }); }
+    return min(out, 4);
+  })().toVar();
+  const pick = (...v) => v.slice(1).reduce((a, q, i) => select(kind.greaterThan(i + 0.5), q, a), v[0]);
+  // setts, slabs, asphalt, earth, grass
+  return surface({
+    name: 'ground', stack, layer: int(kind), size: pick(float(2.9), float(3.1), float(4.2), float(3.4), float(2.6)),
+    tint: pick(vec3(0.76, 0.735, 0.70), vec3(0.74, 0.70, 0.62), vec3(0.62, 0.62, 0.62), vec3(0.80, 0.74, 0.64), vec3(0.66, 0.70, 0.52)),
+    moss: pick(float(0.42), float(0.34), float(0.30), float(0.55), float(0.2)), wet: pick(float(0.9), float(0.55), float(0.85), float(0.5), float(0.1)), bump: 1.25, vary: 0.32,
+  });
+}
+
+// The city from a distance. Walls carry how many windows and floors they have and the shader
+// cuts them in: stone frames, dark panes with their bars, shutters, boards, doors below.
+export function farCity() {
+  const look = attribute('look', 'vec2'), kind = look.x.add(0.5).floor(), roof = kind.greaterThan(2.5), w = attribute('uv', 'vec2');
+  const m = surface({ scan: 'white_plaster_02', name: 'far city', size: 2.8, painted: true, gain: 1.05, vary: 0.34, grime: 0.8, bump: 1.1, roof: true, under: { scan: 'stone_wall_04', size: 2.7, tint: '#d8cdbd', amount: 0.3 } });
+  const g = project({ roof: true }), D = texture(tex('clay_roof_tiles_02_d', true), g.uv.div(2.4)).rgb, tone = texture(NOISE, turn(g.uv, 0.6).div(23)).r;
+  const cell = w.floor().toVar(), f = w.fract().toVar(), h = hashOf(cell.add(look.y.mul(57))).toVar(), low = kind.greaterThan(1.5), cut = kind.greaterThan(0.5).and(kind.lessThan(2.5));
+  const y0 = select(low, select(h.lessThan(0.5), float(0.01), float(0.24)), select(h.lessThan(0.35), float(0.02), float(0.26))), y1 = select(low, float(0.78), float(0.80)), hw = select(low, float(0.32), float(0.285));
+  const box = (gw, gh) => step(abs(f.x.sub(0.5)), hw.add(gw)).mul(step(y0.sub(gh), f.y)).mul(step(f.y, y1.add(gh)));
+  const on = select(cut, float(1), float(0)), frame = box(0.075, 0.05).mul(on).toVar(), hole = box(0, 0).mul(on).toVar();
+  const x = f.x.sub(0.5).div(hw).toVar(), v = f.y.sub(y0).div(y1.sub(y0)).toVar();
+  const bars = max(step(abs(x), 0.06), max(step(abs(v.sub(0.74)), 0.025), step(0.88, abs(x)))).mul(step(h, 0.62));
+  const wood = mix(vec3(0.62, 0.60, 0.54), vec3(0.09, 0.12, 0.10), step(0.5, hashOf(cell.add(look.y.mul(91)).add(7))));
+  const shut = step(0.62, h).mul(step(h, 0.78)), pane = mix(vec3(0.014, 0.017, 0.02), wood.mul(0.55), max(bars, shut));
+  let c = mix(m.colorNode, vec3(0.33, 0.31, 0.275), frame); c = mix(c, pane.mul(mix(float(0.35), float(1), smoothstep(1, 0.8, v))), hole);
+  m.colorNode = select(roof, D.mul(tone.mul(0.5).add(0.72)), c);
+  m.roughnessNode = select(roof, float(0.86), mix(m.roughnessNode, mix(float(0.12), float(0.8), max(bars, shut)), hole));
+  return m;
+}
+
+// Leaves as cards: lit from both sides, and the light that comes through is yellower.
+function leafTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); let s = 77; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 95; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 104, l = 11 + r() * 13, v = 110 + r() * 130; x.save(); x.translate(128 + Math.cos(a) * d, 128 + Math.sin(a) * d); x.rotate(r() * 6.28); x.fillStyle = `rgb(${v * 0.95},${v},${v * 0.8})`; x.beginPath(); x.moveTo(-l, 0); x.quadraticCurveTo(0, -l * 0.62, l, 0); x.quadraticCurveTo(0, l * 0.62, -l, 0); x.fill(); x.strokeStyle = `rgba(40,40,30,.5)`; x.lineWidth = 1; x.beginPath(); x.moveTo(-l, 0); x.lineTo(l, 0); x.stroke(); x.restore(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+export function card(map, cut = 0.35) {
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 1, alphaTest: cut }), t = texture(map, attribute('uv', 'vec2'));
+  m.colorNode = vec4(t.rgb.mul(attribute('color', 'vec3')), t.a); m.normalNode = normalize(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz); m.aoNode = skySeen(positionWorld, vec3(0, 1, 0)); m.userData.painted = true; return m;
+}
+export function foliage() {
+  const m = card(leafTexture(), 0.4), L = normalize(vec3(-160, 76, 95)), V = normalize(positionWorld.sub(cameraPosition)); m.name = 'leaves';
+  m.normalNode = normalize(cameraViewMatrix.mul(vec4(normalize(vec3(0, 0.75, 0).add(L.mul(0.5))), 0)).xyz);
+  m.emissiveNode = attribute('color', 'vec3').mul(vec3(1.5, 1.25, 0.4)).mul(pow(max(dot(V, L), 0), 3)).mul(sunAt(positionWorld, vec3(0, 1, 0))).mul(float(1).sub(overcast)).mul(1.6);
   return m;
 }
 

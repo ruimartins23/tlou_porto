@@ -255,6 +255,14 @@
   body.talking #toast { bottom: 260px; }
 
   /* area title cards */
+  /* the enamel plates on Porto's street corners: white on deep blue, a thin white rule */
+  #street { position: absolute; left: 26px; top: 74px; opacity: 0; pointer-events: none; }
+  #street span { display: block; background: #14306b; color: #f2efe6; border: 1.5px solid #f2efe6; outline: 3px solid #14306b;
+    padding: 5px 14px 6px; font: 600 13px/1.25 var(--serif, Georgia, serif); letter-spacing: 0.4px; border-radius: 2px; max-width: 260px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.45); }
+  #street.on { animation: plate 4.6s ease-out both; }
+  @keyframes plate { 0% { opacity: 0; transform: translateX(-10px); } 9% { opacity: 0.94; transform: none; } 82% { opacity: 0.94; } 100% { opacity: 0; } }
+  body.overlay #street { display: none; }
+  @media (prefers-reduced-motion: reduce) { @keyframes plate { 0%, 100% { opacity: 0; } 9%, 82% { opacity: 0.94; } } }
   #areacard {
     position: absolute; top: 30%; left: 50%; transform: translateX(-50%);
     text-align: center; opacity: 0; transition: opacity 1.1s; pointer-events: none;
@@ -695,6 +703,7 @@
     <div id="detect"><div></div></div>
     <div id="marker"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 1.4 14.6 8 8 14.6 1.4 8Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="8" r="2.1" fill="currentColor"/></svg><span class="dist"></span></div>
     <div id="toast"></div>
+    <div id="street" aria-live="polite"><span></span></div>
     <div id="areacard"><div class="pt" id="areacard-pt"></div><div class="sub" id="areacard-sub"></div></div>
   </div>
   <div id="vignette"></div>
@@ -728,7 +737,22 @@
         <input type="range" id="set-sens" min="0.2" max="3" step="0.05" value="1">
       </div>
 
+      <div class="setgroup" data-i18n="setGroupPlay">Play</div>
+      <div class="setrow">
+        <label><span data-i18n="setDifficulty">Difficulty</span></label>
+        <div class="qbtns">
+          <button type="button" class="qbtn dbtn" data-d="story" data-i18n="dStory">Story</button>
+          <button type="button" class="qbtn dbtn" data-d="normal" data-i18n="dNormal">Survivor</button>
+          <button type="button" class="qbtn dbtn" data-d="grim" data-i18n="dGrim">Merciless</button>
+        </div>
+        <div class="hint" id="difficulty-hint"></div>
+      </div>
+
       <div class="setgroup" data-i18n="setGroupPicture">Picture</div>
+      <div class="setrow">
+        <label><span data-i18n="setFov">Field of view</span><span class="val" id="val-fov">72°</span></label>
+        <input type="range" id="set-fov" min="60" max="95" step="1" value="72">
+      </div>
       <div class="setrow">
         <label><span data-i18n="setBrightness">Brightness</span><span class="val" id="val-bright">1.00</span></label>
         <input type="range" id="set-bright" min="0.6" max="1.8" step="0.05" value="1">
@@ -782,7 +806,7 @@
   <div id="journal" class="sheet" role="dialog" aria-modal="true" aria-labelledby="journal-title">
     <div class="sheet-inner" id="journal-inner">
       <h2 id="journal-title" data-i18n="notebook">Notebook</h2>
-      <div class="sub" data-i18n="notebookSub">Inês Barbosa — what's left of the truth</div>
+      <div class="sub" data-i18n="notebookSub">Inês Moura — what's left of the truth</div>
       <div class="rule"></div>
       <div id="journal-count"></div>
       <div id="journal-entries"><div class="journal-empty" data-i18n="notebookEmpty">Nothing written yet.</div></div>
@@ -802,7 +826,7 @@
     <div class="tagline" data-i18n="tagline">uma história do Porto</div>
     <div class="body-text" data-i18n="intro">
       Eight years since the spores came up the river and the bridges closed.
-      Porto is a walled ruin of moss and ash — and you, Inês Barbosa, know every stone of it.
+      Porto is a walled ruin of moss and ash — and you, Inês Moura, know every stone of it.
       Tonight your oldest friend is dying in a cellar on the Cais da Ribeira,
       and what he asks of you weighs more than the city:
       his daughter, and a notebook that could end the plague.

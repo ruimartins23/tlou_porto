@@ -3,7 +3,7 @@
 **A The Last of Us–style first-person survival narrative set in a post-outbreak, ruined Porto.**
 Runs purely in the browser, on its own small engine over **Three.js + WebGPU**. The city, its physics, its sound and its story are built in code; the stone, the props and the people's bodies start from public-domain scans.
 
-> Eight years since the spores came up the river and the bridges closed. Porto is a walled ruin of moss and ash — and you, **Inês Barbosa**, know every stone of it. Tonight your oldest friend is dying in a cellar on the Cais da Ribeira, and what he asks of you weighs more than the city: his daughter, **Beatriz**, and a notebook that could end the plague.
+> Eight years since the spores came up the river and the bridges closed. Porto is a walled ruin of moss and ash — and you, **Inês Moura**, know every stone of it. Tonight your oldest friend is dying in a cellar on the Cais da Ribeira, and what he asks of you weighs more than the city: his daughter, **Beatriz**, and a notebook that could end the plague.
 
 ---
 

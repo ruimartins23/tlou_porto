@@ -1,26 +1,31 @@
 // CINZA — bootstrap and game loop.
 import * as THREE from 'three';
 import { Engine, VIEW_LAYER } from './engine/render.js';
-import { loadSky, texturesReady, setProgress } from './engine/assets.js';
+import { loadSky, texturesReady, setProgress, BASE } from './engine/assets.js';
 import { World } from './world.js';
 import { buildDistricts } from './districts.js';
 import { loadProps, time as propTime } from './engine/props.js';
 import { Player, RECIPES } from './player.js';
 import { Story } from './story.js';
-import { Enemy, Follower } from './characters.js';
+import { Follower } from './characters.js';
+import { muster, due } from './crowd.js';
+import { zoneAt } from './city/places.js';
 import { WeaponSystem } from './weapons.js';
 import { GameAudio } from './audio.js';
 import { UI } from './ui.js';
 import { Lang, setLang, tr, UI_TEXT } from './lang.js';
-import { Settings, loadSettings, saveSettings, applySettings, pixelRatioFor } from './settings.js';
+import { Settings, rules, loadSettings, saveSettings, applySettings, pixelRatioFor } from './settings.js';
 import { hasSave, saveGame, loadGame, clearSave } from './save.js';
 import { Tutorial } from './tutorial.js';
 import { Weather } from './weather.js';
-import { Nav } from './engine/nav.js';
-import { light, clock as gameClock } from './engine/materials.js';
+import { Navigator } from './engine/nav.js';
+import { light, groundMaterial, clock as gameClock } from './engine/materials.js';
 import { stage } from './engine/stage.js';
 import { loadCast } from './bodies.js';
-import { loadSkylight, skyAt } from './engine/skylight.js';
+import { loadRooms, skyAt, enterRoom } from './engine/skylight.js';
+import { Land } from './city/land.js';
+import { City, stackOf } from './city/city.js';
+import { LAYER } from './engine/shadows.js';
 import { Near } from './engine/near.js';
 import { loadHands } from './engine/hands.js';
 import { SIGHT } from './engine/physics.js';
@@ -100,9 +105,13 @@ window.addEventListener('resize', resize);
 
 // ---------------------------------------------------------------- systems
 const audio = new GameAudio();
-await loadProps();
-const world = new World(scene, engine.u.time);
-buildDistricts(world);
+const [land] = await Promise.all([Land.load(), loadProps()]);
+const world = new World(scene, engine.u.time, land);
+const city = world.city = new City(scene, land, world, { batched: engine.renderer.backend.isWebGPUBackend === true });
+city.solids(world.physics);
+buildDistricts(world, land);
+land.build(scene, groundMaterial(land, await stackOf(['stone_tiles_03', 'large_grey_tiles', 'worn_asphalt', 'rock_ground_02', 'leafy_grass'], BASE)), world.mats.graniteBig, city.shape, LAYER, city.batched);
+await city.raise();
 // Merge the static city into one mesh per material per spatial cell. The scene is ~2600
 // separately-added meshes and almost every one was its own draw call; the triangle count
 // was never the problem. Originals stay in the graph (hidden) so ground and line-of-sight
@@ -114,10 +123,10 @@ const bakeStats = _q.has('nobake') ? null : world.bakeStatic({ cell: +(_q.get('c
 for (const o of scene.children) o.userData.city = true;
 engine.setSun(world.sun);
 engine.setSky(await loadSky(Math.atan2(world.toSun.z, world.toSun.x)), world.toSun);
-await Promise.all([loadCast(), loadHands(), loadSkylight()]);
+await Promise.all([loadCast(), loadHands(), loadRooms(world)]);
 // Everywhere a body can walk, grown out from the shelter door.
 const _navT = performance.now();
-world.nav = new Nav(world.physics, { bounds: { x1: -118, x2: 142, z1: -201, z2: 152 } }).build(-52, 0, 10);
+{ const s = world.locations.shelter; world.nav = new Navigator(world.physics).settle(s.x, s.y, s.z); }
 const navStats = { cells: world.nav.count, ms: Math.round(performance.now() - _navT) };
 world.navBudget = 2;
 world.windups = 0;
@@ -148,7 +157,10 @@ function syncSettingsUI() {
   $('val-sens').textContent = Number(Settings.sensitivity).toFixed(2);
   $('val-bright').textContent = Number(Settings.brightness).toFixed(2);
   $('val-vol').textContent = Math.round(Settings.volume * 100) + '%';
-  document.querySelectorAll('.qbtn').forEach((b) => b.classList.toggle('on', b.dataset.q === Settings.quality));
+  document.querySelectorAll('.qbtn[data-q]').forEach((b) => b.classList.toggle('on', b.dataset.q === Settings.quality));
+  document.querySelectorAll('.dbtn').forEach((b) => b.classList.toggle('on', b.dataset.d === Settings.difficulty));
+  const cap = (v) => v[0].toUpperCase() + v.slice(1), dh = $('difficulty-hint'); if (dh) dh.textContent = tr(UI_TEXT[`dHint${cap(Settings.difficulty)}`] || '');
+  $('set-fov').value = Settings.fov; $('val-fov').textContent = Math.round(Settings.fov) + '°';
   // say what the preset actually does, rather than making the player guess from a word
   const qh = $('quality-hint');
   if (qh) qh.textContent = tr(UI_TEXT[`qHint${Settings.quality[0].toUpperCase()}${Settings.quality.slice(1)}`] || '');
@@ -172,7 +184,9 @@ let settingsOpen = false;
 $('set-sens').addEventListener('input', (e) => { Settings.sensitivity = +e.target.value; syncSettingsUI(); saveSettings(); });
 $('set-bright').addEventListener('input', (e) => { Settings.brightness = +e.target.value; applyAll(); syncSettingsUI(); saveSettings(); });
 $('set-vol').addEventListener('input', (e) => { Settings.volume = +e.target.value; applyAll(); syncSettingsUI(); saveSettings(); });
-document.querySelectorAll('.qbtn').forEach((b) => b.addEventListener('click', () => {
+document.querySelectorAll('.dbtn').forEach((b) => b.addEventListener('click', () => { Settings.difficulty = b.dataset.d; applyAll(); syncSettingsUI(); saveSettings(); }));
+$('set-fov').addEventListener('input', (e) => { Settings.fov = +e.target.value; applyAll(); syncSettingsUI(); saveSettings(); });
+document.querySelectorAll('.qbtn[data-q]').forEach((b) => b.addEventListener('click', () => {
   Settings.quality = b.dataset.q; applyAll(); syncSettingsUI(); saveSettings();
 }));
 $('set-motion').addEventListener('change', (e) => {
@@ -182,57 +196,9 @@ $('btn-settings').addEventListener('click', (e) => { e.currentTarget.blur(); ope
 $('btn-settings-pause').addEventListener('click', (e) => { e.currentTarget.blur(); openSettings(true); });
 $('btn-settings-close').addEventListener('click', (e) => { e.currentTarget.blur(); openSettings(false); });
 
-// enemy roster — [type, waypoints[[x,y,z]...]]
-const HERD = { sightRange: 9, fovCos: Math.cos(THREE.MathUtils.degToRad(48)), hearWalk: 3.2, hearRun: 16, chaseSpeed: 5.5, speed: 0.7 };
-const enemies = [
-  // Ribeira quay — first contact, a lone stalker among the wrecks
-  new Enemy(scene, world, 'errante', [[-24, 0, 18], [-40, 0, 22], [-16, 0, 14]], audio),
-  // the climb — São João & the Largo (a small pack)
-  new Enemy(scene, world, 'errante', [[11, 5, -36], [12, 8.5, -48]], audio),
-  new Enemy(scene, world, 'errante', [[-5, 12, -70], [20, 12, -80], [8, 12, -62]], audio),
-  new Enemy(scene, world, 'errante', [[32, 12, -73], [-14, 12, -73]], audio),
-  new Enemy(scene, world, 'errante', [[24, 12, -84], [-2, 12, -69]], audio),
-  new Enemy(scene, world, 'errante', [[4, 12, -74], [30, 12, -72]], audio),   // Largo — added
-  new Enemy(scene, world, 'errante', [[11, 12, -60], [-8, 12, -78]], audio),  // Largo — added
-  // Rua das Flores approach
-  new Enemy(scene, world, 'errante', [[27, 17, -100], [27, 20, -112]], audio),
-  new Enemy(scene, world, 'errante', [[20, 15, -98], [30, 18, -106]], audio), // Flores — added
-  // São Bento hall — a nest of ecos (blind, lethal; sound-stealth or die)
-  new Enemy(scene, world, 'eco', [[60, 22, -140], [80, 22, -122], [68, 22, -134]], audio),
-  new Enemy(scene, world, 'eco', [[72, 22, -116], [56, 22, -128]], audio),
-  new Enemy(scene, world, 'eco', [[84, 22, -138], [64, 22, -146]], audio),
-  new Enemy(scene, world, 'eco', [[52, 22, -120], [88, 22, -128]], audio),
-  new Enemy(scene, world, 'eco', [[76, 22, -144], [62, 22, -124]], audio),    // São Bento — added
-  // Mercado do Bolhão — infected shuffling the stall rows; an eco makes the maze lethal.
-  // One patrols the upper gallery, so going high is safer but not free.
-  new Enemy(scene, world, 'errante', [[4, 22, -172], [24, 22, -186]], audio),
-  new Enemy(scene, world, 'errante', [[28, 22, -176], [8, 22, -190]], audio),
-  new Enemy(scene, world, 'errante', [[16, 22, -193], [2, 22, -181]], audio),
-  new Enemy(scene, world, 'eco', [[20, 22, -181], [10, 22, -176]], audio),
-  new Enemy(scene, world, 'errante', [[-8, 25.6, -186], [-8, 25.6, -194]], audio),
-  // the Corvos hold the Sé — a coordinated gang
-  new Enemy(scene, world, 'corvo', [[64, 28, -52], [80, 28, -68]], audio),
-  new Enemy(scene, world, 'corvo', [[88, 28, -38], [70, 28, -38]], audio),
-  new Enemy(scene, world, 'corvo', [[66, 28, -77], [75, 28, -63]], audio),
-  new Enemy(scene, world, 'corvo', [[76, 28, -80], [60, 28, -42]], audio),
-  new Enemy(scene, world, 'corvo', [[94, 28, -37]], audio),
-  new Enemy(scene, world, 'corvo', [[86, 28, -81], [68, 28, -50]], audio),    // Sé — added
-  new Enemy(scene, world, 'corvo', [[58, 28, -66], [79, 28, -79]], audio),    // Sé — added
-  // the herd on the bridge — dormant shamblers: near-blind, slow to rouse,
-  // but running wakes the whole deck, and roused they surge
-  new Enemy(scene, world, 'errante', [[111, 6, 30], [111, 6, 62]], audio, HERD),
-  new Enemy(scene, world, 'errante', [[118, 6, 46], [113, 6, 82]], audio, HERD),
-  new Enemy(scene, world, 'errante', [[112, 6, 92], [117, 6, 58]], audio, HERD),
-  new Enemy(scene, world, 'errante', [[116, 6, 22], [111, 6, 76]], audio, HERD),
-  new Enemy(scene, world, 'errante', [[114, 6, 50], [120, 6, 38]], audio, HERD),
-  new Enemy(scene, world, 'errante', [[112, 6, 70], [116, 6, 100]], audio, HERD),
-  new Enemy(scene, world, 'errante', [[117, 6, 34], [110, 6, 66]], audio, HERD),  // added
-  new Enemy(scene, world, 'errante', [[110, 6, 88], [118, 6, 54]], audio, HERD),  // added
-  new Enemy(scene, world, 'errante', [[115, 6, 106], [113, 6, 44]], audio, HERD), // added
-  // Gaia bank — stragglers between you and the caves
-  new Enemy(scene, world, 'errante', [[94, 0, 112], [72, 0, 108]], audio),
-  new Enemy(scene, world, 'errante', [[40, 0, 116], [20, 0, 110]], audio),
-];
+// everyone out there, each in their own chapter
+const enemies = muster(scene, world, audio);
+story.enemies = enemies;
 world.bodies = enemies;       // who else is taking up room
 // a Corvo gunshot is loud — it wakes every infected in earshot too
 for (const e of enemies) e.onGunNoise = (pos, radius) => { for (const o of enemies) o.hearNoise(pos, radius); };
@@ -241,12 +207,11 @@ for (const e of enemies) e.onGunNoise = (pos, radius) => { for (const o of enemi
 for (const e of enemies) e.onSpotted = (pos, type) => {
   const radius = type === 'corvo' ? 30 : 18;
   for (const o of enemies) {
-    if (o !== e && o.type === type && !o.dead) o.hearNoise(pos, radius);
+    if (o !== e && o.type === type && !o.dead && !o.cfg.march) o.hearNoise(pos, radius);
   }
 };
 // keep the shelter safe: nothing hunts you until you step out into the city (stage 1)
 let combatArmed = false;
-for (const e of enemies) e.setActive(false);
 
 const tutorial = new Tutorial();
 let listening = false;
@@ -297,13 +262,14 @@ function seenByPlayer(pos) {
 
 function armEnemy(e) {
   if (e.dead) return;
-  if (seenByPlayer(e.group.position)) pendingReveal.add(e);   // stays frozen and hidden
+  if (!e.idle && seenByPlayer(e.group.position)) pendingReveal.add(e);   // stays frozen and hidden
   else { pendingReveal.delete(e); e.setActive(true); }
 }
 
 function updateReveals() {
   if (pendingReveal.size === 0) return;
   for (const e of pendingReveal) {
+    if (!due(e, story)) { pendingReveal.delete(e); continue; }
     const d = e.group.position.distanceTo(player.position);
     // A body you could walk into is worse than a pop, so there is a close-range valve.
     // It is counted: in a normal run it should never fire.
@@ -318,15 +284,29 @@ function updateReveals() {
 
 story.onCheckpoint = () => autosave();
 story.onStageChange = (n) => {
-  audio.setDrone(n === 4 || n === 6);
+  audio.setDrone(n === 4 || n === 9);
   weather.setStage(n);
   if (n >= 1) autosave();
   // arm the city the moment you leave the shelter — no cheap deaths mid-prologue
-  if (n >= 1 && !combatArmed) {
-    combatArmed = true;
-    for (const e of enemies) armEnemy(e);
-  }
+  if (n >= 1) combatArmed = true;
+  crowdT = 0;
 };
+// a wave comes at once, wherever it is standing
+story.onWave = () => { crowdT = 0; };
+
+// Who is in play. A body comes out of its box at a hundred metres, which is further than a
+// pop can be seen, and goes back when it is well behind you or its chapter is over.
+let crowdT = 0;
+function updateCrowd(dt) {
+  if (!combatArmed || (crowdT -= dt) > 0) return; crowdT = 0.25;
+  const p = player.position;
+  for (const e of enemies) {
+    const q = e.group.position, d = Math.hypot(q.x - p.x, q.z - p.z);
+    if (e.dead) { if (e.deathT > 1.5 && d > 120 && e.group.parent) { e.setActive(false); if (e.lootGlow) e.lootGlow.visible = false; } else if (e.deathT < 90 && d < 100 && !e.group.parent) e.setActive(true); continue; }
+    const wanted = due(e, story);
+    if (wanted && d < 100) { if (!e.active && !pendingReveal.has(e)) armEnemy(e); } else if (e.active && (d > 135 || (!wanted && e.state !== 'chase' && !seenByPlayer(q)))) { e.setActive(false); if (d > 135 && !e.cfg.march) e.reset(); } else if (!wanted) pendingReveal.delete(e);
+  }
+}
 story.onGameEnd = (text) => {
   ended = true;
   syncOverlay();
@@ -367,6 +347,7 @@ function findShivTarget() {
     if (en.takedownReady(player.position)) continue;   // free takedown wins
     const d = Math.hypot(en.group.position.x - player.position.x, en.group.position.z - player.position.z);
     // feet to feet: player.position is the eye, so the same floor is already 1.68 apart
+    if (en.idle) continue;
     if (d < 2.1 && Math.abs(en.group.position.y - (player.position.y - 1.68)) < 1.4 && d < bestD) {
       bestD = d; best = en;
     }
@@ -374,17 +355,9 @@ function findShivTarget() {
   return best;
 }
 
-// Which ambience belongs where you are standing. Interiors get room tone, the quays get
-// the river, the bridge gets the herd under the wind.
-function zoneFor(p) {
-  if (p.z > 96) return 'caves';                                  // Gaia bank + cellars
-  if (p.x > 104 && p.z > 8 && p.z < 100) return 'bridge';        // the deck
-  if (p.z < -160) return 'market';                               // Bolhão
-  if (p.x > 48 && p.x < 92 && p.z < -110 && p.z > -152) return 'station';
-  if (p.y > 25 && p.z > -90 && p.z < -26) return 'se';           // Sé terrace
-  if (p.y < 4 && p.z > -22) return 'ribeira';                    // the quay
-  return 'city';
-}
+// Which ambience belongs where you are standing: room tone indoors, the river on the
+// quays, wind over the deck.
+const zoneFor = (p) => zoneAt(world, p);
 
 // Screen-relative bearing of a world position: 0 = dead ahead, +right, -left.
 // The player's forward is (-sin yaw, -cos yaw), i.e. world bearing yaw + PI.
@@ -577,7 +550,7 @@ document.addEventListener('pointerlockchange', () => {
 // autosave on every checkpoint, and surface it quietly
 function autosave() {
   if (!started || ended || dead) return;
-  if (saveGame({ story, player, weapons, ui })) ui.toast(UI_TEXT.saved, 1800);
+  if (saveGame({ story, player, weapons, ui, enemies })) ui.toast(UI_TEXT.saved, 1800);
 }
 
 // A full-screen overlay owns the frame — the HUD steps out of the way rather than
@@ -637,7 +610,7 @@ $('btn-start').addEventListener('click', (e) => {
   if (pendingLoad) {
     pendingLoad = false;
     const ok = loadGame({ story, player, weapons, ui, follower, enemies,
-      onStage: (n) => { combatArmed = n >= 1; for (const en of enemies) { if (n >= 1) armEnemy(en); else en.setActive(false); } } });
+      onStage: (n) => { combatArmed = n >= 1; crowdT = 0; } });
     if (ok) {
       weather.setStage(story.stage, true);
       ui.setHealth(player.health, player.maxHealth);
@@ -681,7 +654,8 @@ $('btn-respawn').addEventListener('click', (e) => {
   syncOverlay();
   $('death-screen').classList.add('hidden');
   story.respawn();
-  for (const en of enemies) en.reset();
+  for (const en of enemies) { en.reset(); if (!en.dead) { en.setActive(false); pendingReveal.delete(en); } }
+  crowdT = 0;
   ui.setHealth(player.health, player.maxHealth);
   ui.fade(false);
   tryLockPointer();
@@ -701,9 +675,14 @@ function onPlayerDeath() {
   document.exitPointerLock?.();
   setTimeout(() => {
     $('death-screen').classList.remove('hidden');
-    $('death-sub').textContent = story.stage >= 6
-      ? tr({ en: 'the herd closes over you — the far bank stays a rumor', pt: 'a horda fecha-se sobre ti — a outra margem fica um boato' })
-      : tr({ en: 'the ash takes you — Beatriz\'s footsteps fade uphill, alone', pt: 'a cinza leva-te — os passos da Beatriz somem-se pela subida, sozinha' });
+    const n = story.stage;
+    $('death-sub').textContent = tr(n >= 11 ? { en: 'so close that Beatriz can see the light they left on', pt: 'tão perto que a Beatriz já vê a luz que deixaram acesa' }
+      : n >= 9 ? { en: 'the river is a long way down — the far bank stays a rumor', pt: 'o rio fica muito lá em baixo — a outra margem fica um boato' }
+      : n === 8 ? { en: 'the bells go on without you — Beatriz\'s footsteps fade into the rain', pt: 'os sinos continuam sem ti — os passos da Beatriz somem-se na chuva' }
+      : n === 7 ? { en: 'the tower stays silent — nobody else knows the handle was found', pt: 'a torre continua calada — mais ninguém sabe que a manivela apareceu' }
+      : n >= 5 ? { en: 'one more bed on the avenue — Beatriz pulls the blanket up, like her mother did', pt: 'mais uma cama na avenida — a Beatriz puxa o cobertor para cima, como a mãe fazia' }
+      : n === 4 ? { en: 'twenty thousand tiles, and nobody left to count them', pt: 'vinte mil azulejos, e ninguém para os contar' }
+      : { en: 'the ash takes you — Beatriz\'s footsteps fade uphill, alone', pt: 'a cinza leva-te — os passos da Beatriz somem-se pela subida, sozinha' });
   }, 900);
 }
 
@@ -778,12 +757,14 @@ function tick(dt) {
       ui.setWeapon(weapons); // keep reload/ammo readout live
       audio.setHeartbeat(player.health > 0 && player.health <= 30);
 
+      updateCrowd(dt);
       updateReveals();
+      world.nav.update(player.position.x, player.feet, player.position.z);
       world.nav.updateField(player.position.x, player.feet, player.position.z, dt);
       world.navBudget = 2;
       world.windups = 0;
       world.nextBlow = Math.max(0, (world.nextBlow ?? 0) - dt);
-      for (const e of enemies) if (!e.dead && e.windT > 0) world.windups++;
+      for (const e of enemies) if (e.active && !e.dead && e.windT > 0) world.windups++;
 
       // enemies
       let maxSuspicion = 0;
@@ -797,16 +778,16 @@ function tick(dt) {
         const d = e.group.position.distanceTo(player.position);
         if (holdEnemies && !e.dead) { e.setGhost(false); continue; }
         if (e.dead) {
-          if (e.type === 'corvo') deadCorvos++; else deadInfected++;
+          if (e.deathT < 98) { if (e.type === 'corvo') deadCorvos++; else deadInfected++; }
           if (e.deathT < 2) e.update(dt, t, player.position, false, false, () => {});
           e.setGhost(false);
           continue;
         }
-        if (d > 85) { e.setGhost(false); continue; } // too far to matter this frame
+        if (!e.active || (d > 95 && !e.cfg.march)) { e.setGhost(false); continue; } // not in play
         e.preyLow = player.crouching;
         e.perceiveSteps(player.position, player.running, player.moving, player.crouching, dt);
         e.update(dt, t, player.position, player.moving, player.running, (dmg) => {
-          player.takeDamage(dmg);
+          if (!player.takeDamage(dmg)) return;
           ui.flashDamage();
           ui.showDamageFrom(bearingTo(e.group.position));   // which way the hit came from
           ui.setHealth(player.health, player.maxHealth);
@@ -826,8 +807,8 @@ function tick(dt) {
           e.setGhost(false);
         }
       }
-      story.infectedKilled = deadInfected;
-      story.corvosKilled = deadCorvos;
+      story.infectedKilled = Math.max(story.infectedKilled, deadInfected);
+      story.corvosKilled = Math.max(story.corvosKilled, deadCorvos);
       ui.setDetection(maxSuspicion, !!hunter);
       // A hunter close enough to actually be on you, or a hit taken in the last half
       // second, holds story beats back. Any chase within 46m was too wide: a corvo
@@ -846,7 +827,7 @@ function tick(dt) {
 
       // aim-down-sights only makes sense with a gun and full control
       if (!player.canControl || !weapons.activeWeapon || weapons.activeWeapon.kind !== 'gun') weapons.aiming = false;
-      const targetFov = weapons.aiming ? 52 : 72;
+      const targetFov = Settings.fov * (weapons.aiming ? 0.72 : 1);
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 12);
         camera.updateProjectionMatrix();
@@ -883,13 +864,16 @@ function tick(dt) {
         stage: story.stage, crouching: player.crouching, listening,
         craftOpen, components: Object.values(player.components).reduce((a, b) => a + b, 0),
       }));
-      ui.updateMarker(camera, story.markerTarget(), player.position);
+      ui.updateMarker(camera, story.markerTarget(dt), player.position, story.guide.left);
+      const st = story.stage >= 1 && seen > 0.3 ? story.guide.turned(player.position.x, player.position.z, player.position.y, dt) : null;
+      if (st) ui.streetPlate(st);
     }
   } else if (!started) {
     // title screen drift over the rooftops
-    const a = t * 0.035;
-    camera.position.set(10 + Math.sin(a) * 14, 14, 44 + Math.cos(a * 0.7) * 8);
-    camera.lookAt(20, 8, -30);
+    // out over the river, looking back at the Ribeira with the bridge coming in on the right
+    const a = t * 0.03;
+    camera.position.set(-46 + Math.sin(a) * 16, 15 + Math.sin(a * 0.6) * 1.5, 176 + Math.cos(a * 0.7) * 6);
+    camera.lookAt(96 + Math.sin(a * 0.5) * 6, 30, -30);
   }
 }
 
@@ -915,6 +899,9 @@ function frame() {
 
   engine.u.time.value = propTime.value = gameClock.value = t;
   near.update(camera.position, dt);
+  city.update(camera.position, engine.shadows);
+  enterRoom(camera.position);
+  engine.u.floor.value = land.at(camera.position.x, camera.position.z) - 4;
   // the eye opens up in the dark and the haze stays out of doors
   seen += (skyAt(camera.position) - seen) * (_eyeAt.distanceToSquared(camera.position) > 36 ? 1 : Math.min(1, dt * 1.6));     // at once after a jump
   _eyeAt.copy(camera.position);
@@ -1022,7 +1009,7 @@ installDiagnostics({
   }),
 });
 
-window.__save = () => saveGame({ story, player, weapons, ui });
+window.__save = () => saveGame({ story, player, weapons, ui, enemies });
 
 installTestHooks({
   weather, player, story, world, enemies, follower, weapons, ui, camera, scene, audio,
@@ -1040,7 +1027,7 @@ installTestHooks({
     dead = death;
     syncOverlay();
   },
-  setEnemiesActive: (on) => { combatArmed = on; for (const e of enemies) e.setActive(on); },
+  setEnemiesActive: (on) => { combatArmed = on; for (const e of enemies) if (!e.dead) e.setActive(on && due(e, story) && e.group.position.distanceTo(player.position) < 100); },
   setTestMode: (on) => { testMode = on; if (on) document.exitPointerLock?.(); },
   clearanceAhead: () => {
     const rc = new THREE.Raycaster(camera.position.clone(), player.forward(), 0.2, 60);

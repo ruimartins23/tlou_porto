@@ -2,7 +2,7 @@
 // closed tab is not acceptable, so the game writes a save every time it sets a checkpoint
 // and offers Continue on the title screen.
 const KEY = 'cinza.save';
-const VERSION = 1;
+const VERSION = 2;           // 2: the city at its real size, thirteen chapters
 
 export function hasSave() {
   try {
@@ -17,7 +17,7 @@ export function clearSave() {
   try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
 }
 
-export function saveGame({ story, player, weapons, ui }) {
+export function saveGame({ story, player, weapons, ui, enemies }) {
   try {
     const props = {};
     for (const id in story.props) if (story.props[id].taken) props[id] = 1;
@@ -27,9 +27,12 @@ export function saveGame({ story, player, weapons, ui }) {
       stage: story.stage,
       checkpoint: {
         x: story.checkpoint.pos.x, y: story.checkpoint.pos.y, z: story.checkpoint.pos.z,
-        yaw: story.checkpoint.yaw, stage: story.checkpoint.stage,
+        yaw: story.checkpoint.yaw, stage: story.checkpoint.stage, leg: story.checkpoint.leg ?? 0,
       },
       flags: { ...story.flags },
+      s: structuredClone(story.s),
+      goal: story.goal ? [story.goal.x, story.goal.y, story.goal.z] : null, objective: story.objective ?? null,
+      dead: enemies ? enemies.map((e, i) => (e.dead ? i : -1)).filter((i) => i >= 0) : [],
       props,
       story: {
         hasNotebook: story.hasNotebook, notesFound: story.notesFound, mercy: story.mercy ?? null,
@@ -66,6 +69,8 @@ export function loadGame({ story, player, weapons, ui, follower, enemies, onStag
     if (p && !p.taken) { p.taken = true; story.scene.remove(p.mesh, p.glow); }
   }
   Object.assign(story.flags, d.flags || {});
+  Object.assign(story.s, d.s || {});
+  for (const i of d.dead || []) enemies[i]?.gone();
   story.hasNotebook = d.story.hasNotebook;
   story.notesFound = d.story.notesFound || 0;
   story.mercy = d.story.mercy ?? null;
@@ -91,11 +96,13 @@ export function loadGame({ story, player, weapons, ui, follower, enemies, onStag
   ui.renderJournal();
 
   const cp = d.checkpoint;
-  story.checkpoint = { pos: new player.position.constructor(cp.x, cp.y, cp.z), yaw: cp.yaw, stage: cp.stage };
+  story.checkpoint = { pos: new player.position.constructor(cp.x, cp.y, cp.z), yaw: cp.yaw, stage: cp.stage, leg: cp.leg ?? 0 };
   story.setStage(d.stage);
+  if (d.objective && d.stage === cp.stage) { story.objective = d.objective; story.s.leg = d.s?.leg ?? 0; story.goal = d.goal ? new player.position.constructor(...d.goal) : null; ui.setObjective(d.objective); }
   onStage?.(d.stage);
   player.teleport(cp.x, cp.y, cp.z, cp.yaw);
   follower.setActive(d.stage >= 1, new player.position.constructor(cp.x + 1, cp.y, cp.z + 1));
   for (const e of enemies) e.reset();
+  story.resumeScene();
   return true;
 }

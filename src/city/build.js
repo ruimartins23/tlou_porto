@@ -1,0 +1,216 @@
+// CINZA — the builder. Runs in workers: given the map and the hills, draws one square of the
+// city either as you see it from a doorstep or as you see it from across the river.
+import earcut from 'three/src/extras/lib/earcut.js';
+import { Quads, Face } from '../engine/quads.js';
+import { facade, rng, WALLS, WOODS, lin } from './front.js';
+import { Heights, building, wallRuns, TILE } from './shape.js';
+
+const mat = (uuid, painted = false) => ({ uuid, userData: { painted } });
+const M = { wall: mat('wall', true), tiles: [0, 1, 2, 3].map((i) => mat('tiles' + i)), slabs: mat('slabs'), stone: mat('stone'), plinth: mat('plinth'), roof: mat('roof'), iron: mat('iron'), planks: mat('planks'), zinc: mat('zinc'), paint: mat('paint', true), glass: mat('glass'), dark: mat('dark'), rail: mat('rail'), far: mat('far', true), rubble: mat('rubble'), steps: mat('steps'), bark: mat('bark'), leaf: mat('leaf', true), tuft: mat('tuft', true), ashlar: mat('ashlar') };
+const TILED = ['#5f7ba6', '#7f9a7c', '#6d86a4', '#7f9bb0'].map((c) => lin(c)), SOLID = new Set(['rail', 'leaf', 'tuft']);
+let land, list, walls, trees, stairs, spots, cells;
+
+self.onmessage = ({ data }) => {
+  if (data.map) return setup(data);
+  const q = new Quads(Infinity); q.look = [];
+  draw(q, data.x, data.z, data.near);
+  const r = pack(q); self.postMessage({ id: data.id, ...r }, r.move);
+};
+
+function setup({ map, heights }) {
+  land = new Heights(heights); cells = new Map();
+  const put = (x, z, k, v) => { const id = `${Math.floor(x / TILE)}|${Math.floor(z / TILE)}`; let c = cells.get(id); if (!c) cells.set(id, c = { b: [], w: [], t: [], s: [] }); c[k].push(v); };
+  map.buildings.forEach((raw, i) => { const b = building(raw, i, land); put(b.cx, b.cz, 'b', b); });
+  for (const w of map.walls) for (const r of wallRuns(w, land)) put(r.x1, r.z1, 'w', r);
+  for (let i = 0; i < map.trees.length; i += 2) { const x = map.trees[i] / 20, z = map.trees[i + 1] / 20; put(x, z, 't', [x, z]); }
+  for (const s of map.streets) if (s[1] === 'steps' && !s[4] && s[6]) for (let k = 0; k + 3 < s[0].length; k += 2) put(s[0][k] / 20, s[0][k + 1] / 20, 's', [s[0][k] / 20, s[0][k + 1] / 20, s[0][k + 2] / 20, s[0][k + 3] / 20, s[2] / 10]);
+}
+
+function draw(q, tx, tz, near) {
+  const c = cells.get(`${tx}|${tz}`); if (!c) return;
+  for (const b of c.b) house(q, b, near);
+  for (const w of c.w) wall(q, w, near);
+  for (const t of c.t) tree(q, t, near);
+  if (near) for (const s of c.s) steps(q, s);
+}
+
+// ------------------------------------------------------------------ houses
+function house(q, b, near) {
+  const r = rng(b.i * 7.31 + 3), n = b.p.length, m = M;
+  const color = b.stone ? [0.50, 0.47, 0.41] : WALLS[Math.floor(r() * WALLS.length)], wood = WOODS[Math.floor(r() * WOODS.length)];
+  const tiles = !b.ruin && !b.stone && r() < 0.36 ? Math.floor(r() * 4) : -1, stoneGround = r() < 0.6, shut = r();
+  const shown = tiles >= 0 ? TILED[tiles] : color, pale = shown.map((v) => v * 0.8 + 0.07), { y, H } = b;
+  for (let k = 0; k < n; k++) {
+    const a = b.p[k], c = b.p[(k + 1) % n], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.05) continue;
+    const N = [(c[1] - a[1]) / L, 0, -(c[0] - a[0]) / L], U = [-(c[0] - a[0]) / L, 0, -(c[1] - a[1]) / L], e = b.edges[k];
+    const F = new Face(q, [c[0], y, c[1]], U, N);
+    if (e === '0') { if (near) F.rect(m.wall, 0, -0.6, L, H, 0, { color: pale }); else far(q, F, 0, -0.6, L, H, 0, 0, 1, 0, 1, pale); continue; }
+    // the street climbs along the wall: each stretch has its own doorstep
+    const g = (u, d) => { const p = F.at(u, 0, d); return land.at(p[0], p[2]); };
+    let rise = 0; for (let u = 0; u < L; u += 2) rise = Math.max(rise, Math.abs(g(u, 0.7) - g(Math.min(L, u + 2), 0.7)) * L / 2);
+    const parts = L < 3 ? 1 : Math.max(1, Math.min(Math.floor(L / 2.6), Math.max(Math.ceil(rise / 1.5), Math.round(L / 11))));
+    for (let i = 0; i < parts; i++) {
+      const w = L / parts, u0 = i * w, P = new Face(q, F.at(u0, 0, 0), U, N);
+      let top = -1e9; for (let s = 0; s <= 4; s++) top = Math.max(top, g(u0 + (w * (s + 0.02)) / 4.04, 0.7));
+      const base = Math.max(0, Math.min(H, top - y)), street = H - base > 2.4;
+      if (b.ruin) { if (near) facade(m, P, w, H, { r, color, wood, tiles: -1, gutted: true, stone: m.stone, stoneGround, base, street, plain: true }); else windows(q, P, w, H, base, color, e === '2', 0.9); continue; }
+      if (near) facade(m, P, w, H, { r, color: e === '2' ? color : pale, wood, tiles: e === '2' ? tiles : -1, gutted: false, stone: m.stone, stoneGround: b.stone || stoneGround, base, street, plain: e === '1', bays: b.stone ? Math.max(1, Math.round(w / 3)) : undefined });
+      else windows(q, P, w, H, base, e === '2' ? shown : pale, e === '2', shut);
+    }
+    if (near && e === '2' && !b.ruin) { F.block(m.stone, 0, H - 0.34, L, H - 0.02, 0, 0.22); weeds(q, F, L, r, g); }
+  }
+  if (b.ruin) return shell(q, b, near, r);
+  roof(q, b, near, r);
+}
+
+// the same wall from a long way off: rows and bays for a shader to cut windows into
+function windows(q, F, W, H, base, color, front, seed) {
+  if (base > 0.02) far(q, F, 0, -0.6, W, base, 0, 0, 1, 0, 1, [0.42, 0.40, 0.36]);
+  const ground = H - base > 2.4 ? Math.min(3.5, H - base) : 0, bays = Math.max(1, Math.min(6, Math.round(W / 1.85))), floors = Math.max(0, Math.round((H - base - ground) / 3));
+  if (ground) far(q, F, 0, base, W, base + ground, front ? 2 : 1, 0, bays, 0, 1, color, seed);
+  if (floors) far(q, F, 0, base + ground, W, H, 1, 0, bays, 0, floors, color, seed); else if (H - base - ground > 0.05) far(q, F, 0, base + ground, W, H, 0, 0, 1, 0, 1, color);
+}
+function far(q, F, u1, v1, u2, v2, kind, a, b, c, d, color, seed = 0) { quadFar(q, F.at(u1, v1), F.at(u2, v1), F.at(u2, v2), F.at(u1, v2), kind, [a, c, b, c, b, d, a, d], color, seed); }
+function quadFar(q, A, B, C, D, kind, uv, color, seed = 0) { q.quad(M.far, A, B, C, D, { color }); const k = q._bucket(M.far, A[0], A[2], true); k.uv.length -= 8; k.uv.push(...uv); (k.look ||= []).push(kind, seed, kind, seed, kind, seed, kind, seed); }
+
+// ------------------------------------------------------------------ roofs
+// Move every wall inwards by its own amount and see where they meet.
+function inset(p, d) {
+  const n = p.length, out = [];
+  for (let i = 0; i < n; i++) {
+    const a = p[(i + n - 1) % n], b = p[i], c = p[(i + 1) % n], da = d((i + n - 1) % n), db = d(i);
+    const l1 = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, l2 = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1, u1 = [(b[0] - a[0]) / l1, (b[1] - a[1]) / l1], u2 = [(c[0] - b[0]) / l2, (c[1] - b[1]) / l2];
+    const n1 = [-u1[1], u1[0]], n2 = [-u2[1], u2[0]], P = [b[0] + n1[0] * da, b[1] + n1[1] * da], Q = [b[0] + n2[0] * db, b[1] + n2[1] * db], x = u1[0] * u2[1] - u1[1] * u2[0];
+    if (Math.abs(x) < 0.12) { const k = da > db ? P : Q; out.push(Math.abs(da - db) < 0.01 ? [(P[0] + Q[0]) / 2, (P[1] + Q[1]) / 2] : k); continue; }
+    const t = ((Q[0] - P[0]) * u2[1] - (Q[1] - P[1]) * u2[0]) / x; out.push([P[0] + u1[0] * t, P[1] + u1[1] * t]);
+  }
+  return out;
+}
+const fits = (p, o) => { const n = p.length; let turned = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = p[j][0] - p[i][0], az = p[j][1] - p[i][1], bx = o[j][0] - o[i][0], bz = o[j][1] - o[i][1], l = Math.hypot(ax, az); if (l > 0.3 && ax * bx + az * bz < -0.02 * l) turned++; } return !turned; };
+const size = (p) => { let s = 0; for (let i = 0, n = p.length; i < n; i++) { const a = p[i], c = p[(i + 1) % n]; s += a[0] * c[1] - c[0] * a[1]; } return s / 2; };
+
+function roof(q, b, near, r) {
+  const { p, edges } = b, n = p.length, y = b.y + b.H, flat = b.area > 1100 || b.H < 3.6, k = flat ? 0.10 : 0.46 + r() * 0.1, over = near ? 0.42 : 0.3;
+  const slope = (i) => edges[i] !== '0', any = [...edges].some((e) => e !== '0'), sg = Math.sign(size(p)) || 1;
+  const dIn = (d) => (i) => (slope(i) || !any ? d * sg : 0);
+  let lo = 0, hi = flat ? 1.2 : 7; for (let t = 0; t < 11; t++) { const d = (lo + hi) / 2, o = inset(p, dIn(d)); if (fits(p, o) && Math.sign(size(o)) === sg) lo = d; else hi = d; }
+  const d = lo * 0.985, I = inset(p, dIn(d)), O = inset(p, (i) => (slope(i) ? -over * sg : 0)), yo = y - over * k + 0.05, yi = y + d * k + 0.05, tint = [1, 1, 1], uv0 = [0, 0, 0, 0, 0, 0, 0, 0];
+  const put = (A, B, C, D) => { if (near) q.quad(M.roof, A, B, C, D); else quadFar(q, A, B, C, D, 3, uv0, tint); };
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    if (slope(i) || !any) {
+      put([O[j][0], yo, O[j][1]], [O[i][0], yo, O[i][1]], [I[i][0], yi, I[i][1]], [I[j][0], yi, I[j][1]]);
+      if (near) {
+        const e = 0.13; q.quad(M.roof, [O[j][0], yo - e, O[j][1]], [O[i][0], yo - e, O[i][1]], [O[i][0], yo, O[i][1]], [O[j][0], yo, O[j][1]]);
+        q.quad(M.planks, [O[i][0], yo - e, O[i][1]], [O[j][0], yo - e, O[j][1]], [p[j][0], y - 0.03, p[j][1]], [p[i][0], y - 0.03, p[i][1]], { cast: false });
+      }
+    } else if (d > 0.05) { const A = [p[j][0], y, p[j][1]], B = [p[i][0], y, p[i][1]], C = [I[i][0], yi, I[i][1]], D = [I[j][0], yi, I[j][1]]; if (near) q.quad(M.wall, A, B, C, D, { color: [0.5, 0.46, 0.4] }); else quadFar(q, A, B, C, D, 0, uv0, [0.5, 0.46, 0.4]); }
+  }
+  if (Math.abs(size(I)) > 0.8) {
+    const t = earcut(I.flat());
+    for (let i = 0; i < t.length; i += 3) { let [a, c, e] = [I[t[i]], I[t[i + 1]], I[t[i + 2]]]; if ((c[0] - a[0]) * (e[1] - a[1]) - (c[1] - a[1]) * (e[0] - a[0]) > 0) [c, e] = [e, c]; const v = (s) => [s[0], yi, s[1]]; put(v(a), v(c), v(e), v(e)); }
+  }
+  if (flat || r() < 0.25) return;
+  // chimneys on the party wall, where the hearths are
+  for (let c = r() < 0.3 ? 2 : 1; c > 0; c--) {
+    const i = Math.floor(r() * n), j = (i + 1) % n, t = 0.3 + r() * 0.4, x0 = p[i][0] + (p[j][0] - p[i][0]) * t, z0 = p[i][1] + (p[j][1] - p[i][1]) * t, x = x0 + (b.cx - x0) * 0.25, z = z0 + (b.cz - z0) * 0.25, l = Math.hypot(p[j][0] - p[i][0], p[j][1] - p[i][1]) || 1;
+    box(q, near ? M.wall : M.far, x, z, (p[j][0] - p[i][0]) / l, (p[j][1] - p[i][1]) / l, 0.36 + r() * 0.3, 0.27, y - 0.3, y + d * k + 0.75 + r() * 0.6, [0.62, 0.57, 0.49], near);
+  }
+}
+
+function box(q, mt, x, z, ux, uz, hu, hv, y1, y2, color, near) {
+  const P = (a, b, y) => [x + ux * a * hu - uz * b * hv, y, z + uz * a * hu + ux * b * hv], c = [[-1, 1], [1, 1], [1, -1], [-1, -1]], uv = [0, 0, 0, 0, 0, 0, 0, 0];
+  const put = (...v) => { if (mt === M.far) quadFar(q, ...v, 0, uv, color); else q.quad(mt, ...v, { color }); };
+  for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; put(P(...a, y1), P(...b, y1), P(...b, y2), P(...a, y2)); }
+  put(P(-1, 1, y2), P(1, 1, y2), P(1, -1, y2), P(-1, -1, y2));
+  if (near && mt === M.wall) q.quad(M.dark, P(-0.7, 0.7, y2 + 0.01), P(0.7, 0.7, y2 + 0.01), P(0.7, -0.7, y2 + 0.01), P(-0.7, -0.7, y2 + 0.01));
+}
+
+// a house with its roof gone: broken wall heads, the inside of the walls, a black floor
+function shell(q, b, near, r) {
+  const { p, y, H } = b, n = p.length, sg = Math.sign(size(p)) || 1, I = inset(p, () => 0.45 * sg), ok = fits(p, I), yf = y + H * 0.45;
+  const t = earcut(p.flat()), floor = near ? M.dark : M.far;
+  for (let i = 0; i < t.length; i += 3) { let [a, c, e] = [p[t[i]], p[t[i + 1]], p[t[i + 2]]]; if ((c[0] - a[0]) * (e[1] - a[1]) - (c[1] - a[1]) * (e[0] - a[0]) > 0) [c, e] = [e, c]; const v = (s) => [s[0], yf, s[1]]; if (near) q.quad(floor, v(a), v(c), v(e), v(e)); else quadFar(q, v(a), v(c), v(e), v(e), 0, [0, 0, 0, 0, 0, 0, 0, 0], [0.06, 0.055, 0.05]); }
+  if (!ok) return;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, L = Math.hypot(p[j][0] - p[i][0], p[j][1] - p[i][1]); if (L < 0.3) continue;
+    for (let u = 0; u < L;) {
+      const w = Math.min(L - u, near ? 0.5 + r() * 1.1 : 2.5 + r() * 2), h = y + H + r() * r() * 2.4, a = u / L, c = (u + w) / L; u += w;
+      const X = (P, s) => [P[i][0] + (P[j][0] - P[i][0]) * s, P[i][1] + (P[j][1] - P[i][1]) * s], A = X(p, c), B = X(p, a), C = X(I, a), D = X(I, c), v = (s, yy) => [s[0], yy, s[1]], cl = [0.42, 0.40, 0.36], z = [0, 0, 0, 0, 0, 0, 0, 0];
+      const put = (...k) => { if (near) q.quad(M.plinth, ...k); else quadFar(q, ...k, 0, z, cl); };
+      put(v(A, y + H), v(B, y + H), v(B, h), v(A, h)); put(v(A, h), v(B, h), v(C, h), v(D, h)); put(v(C, yf), v(D, yf), v(D, h), v(C, h)); if (near) { put(v(B, y + H), v(C, y + H), v(C, h), v(B, h)); put(v(D, y + H), v(A, y + H), v(A, h), v(D, h)); }
+    }
+  }
+}
+
+// ------------------------------------------------------------------ what stands about
+function wall(q, w, near) {
+  const ux = (w.x2 - w.x1) / w.L, uz = (w.z2 - w.z1) / w.L, x = (w.x1 + w.x2) / 2, z = (w.z1 + w.z2) / 2;
+  if (w.kind === 'fence') { if (!near) return; const v = 1.15, a = [w.x1, w.y2 - v, w.z1], b = [w.x2, w.y2 - v, w.z2]; q.quad(M.rail, a, b, [b[0], w.y2, b[2]], [a[0], w.y2, a[2]], { us: w.L / 0.6, vs: 1 }); return; }
+  if (!near) { box(q, M.far, x, z, ux, uz, w.L / 2 + 0.02, w.t / 2, w.y1, w.y2, [0.36, 0.34, 0.30]); return; }
+  const big = w.kind === 'city_wall';
+  box(q, big ? M.slabs : M.rubble, x, z, ux, uz, w.L / 2 + 0.02, w.t / 2, w.y1, w.y2 - 0.12); box(q, M.stone, x, z, ux, uz, w.L / 2 + 0.02, w.t / 2 + 0.06, w.y2 - 0.12, w.y2);
+}
+
+function steps(q, [x1, z1, x2, z2, w]) {
+  let a = land.at(x1, z1), b = land.at(x2, z2); if (a > b) { [x1, x2, z1, z2, a, b] = [x2, x1, z2, z1, b, a]; }
+  const L = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.round((b - a) / 0.165)); if (L < 0.4 || b - a < 0.15) return;
+  const ux = (x2 - x1) / L, uz = (z2 - z1) / L, hw = w / 2;
+  for (let i = 0; i < n; i++) {
+    const t0 = (i / n) * L, t1 = ((i + 1) / n) * L, P = (t, s) => [x1 + ux * t - uz * s * hw, z1 + uz * t + ux * s * hw];
+    let y = 0; for (const s of [-1, 0, 1]) { const p = P(t1, s); y = Math.max(y, land.at(p[0], p[1])); } y += 0.012;
+    const A = P(t0, 1), B = P(t0, -1), C = P(t1, -1), D = P(t1, 1), v = (p, yy) => [p[0], yy, p[1]], y0 = y - 0.42;
+    q.quad(M.steps, v(A, y), v(D, y), v(C, y), v(B, y)); q.quad(M.steps, v(B, y0), v(A, y0), v(A, y), v(B, y));
+    q.quad(M.steps, v(A, y0), v(D, y0), v(D, y), v(A, y)); q.quad(M.steps, v(C, y0), v(B, y0), v(B, y), v(C, y));
+  }
+}
+
+// what grows where a wall meets the street
+function weeds(q, F, L, r, g) {
+  for (let i = 0, n = Math.round(L * 1.1); i < n; i++) {
+    if (r() < 0.45) continue;
+    const u = r() * L, d = 0.06 + r() * r() * 0.7, y = g(u, d) - 0.03 - F.o[1], h = 0.16 + r() * r() * 0.5, w = 0.18 + r() * 0.3, t = r() * 3.14, k = 0.55 + r() * 0.5, dry = r(), c = [(0.42 + dry * 0.4) * k, (0.55 + dry * 0.12) * k, (0.24 + dry * 0.1) * k];
+    for (const s of [t, t + 1.57]) { const a = Math.cos(s) * w, b = Math.sin(s) * w, A = F.at(u - a, y, d - b), B = F.at(u + a, y, d + b); q.quad(M.tuft, A, B, [B[0], B[1] + h, B[2]], [A[0], A[1] + h, A[2]], { color: c }); }
+  }
+}
+
+function tree(q, [x, z], near) {
+  const r = rng(x * 3.1 + z * 1.7), y = land.at(x, z) - 0.1, H = 6.5 + r() * 5.5, trunk = H * (0.32 + r() * 0.08), lean = [(r() - 0.5) * 0.12, (r() - 0.5) * 0.12];
+  const limb = (a, b, r1, r2, sides) => {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, w = d.map((v) => v / l), s = Math.abs(w[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    let e = [w[1] * s[2] - w[2] * s[1], w[2] * s[0] - w[0] * s[2], w[0] * s[1] - w[1] * s[0]]; const el = Math.hypot(...e); e = e.map((v) => v / el); const f = [w[1] * e[2] - w[2] * e[1], w[2] * e[0] - w[0] * e[2], w[0] * e[1] - w[1] * e[0]];
+    const P = (o, R, t) => { const c = Math.cos(t) * R, n = Math.sin(t) * R; return [o[0] + e[0] * c + f[0] * n, o[1] + e[1] * c + f[1] * n, o[2] + e[2] * c + f[2] * n]; };
+    for (let i = 0; i < sides; i++) { const t0 = (i / sides) * 6.2832, t1 = ((i + 1) / sides) * 6.2832; q.quad(M.bark, P(a, r1, t0), P(a, r1, t1), P(b, r2, t1), P(b, r2, t0)); }
+  };
+  const top = [x + lean[0] * trunk, y + trunk, z + lean[1] * trunk], R = 0.14 + H * 0.016; limb([x, y - 0.2, z], top, R * 1.25, R * 0.85, near ? 8 : 4);
+  const tone = 0.75 + r() * 0.4, dry = r(), tips = [], arms = near ? 6 : 4;
+  for (let i = 0; i < arms; i++) {
+    const t = (i / arms) * 6.28 + r(), out = H * (0.17 + r() * 0.11), up = H * (0.24 + r() * 0.28), b = [top[0] + Math.cos(t) * out, top[1] + up, top[2] + Math.sin(t) * out]; limb(top, b, R * 0.6, R * 0.26, near ? 5 : 3); tips.push([b, 1]);
+    if (near) for (let j = 0; j < 3; j++) { const m = 0.45 + r() * 0.5, c = [top[0] + (b[0] - top[0]) * m, top[1] + (b[1] - top[1]) * m, top[2] + (b[2] - top[2]) * m], a2 = t + (r() - 0.5) * 2.4, l = H * (0.1 + r() * 0.1), e = [c[0] + Math.cos(a2) * l, c[1] + l * (0.3 + r() * 0.6), c[2] + Math.sin(a2) * l]; limb(c, e, R * 0.26, R * 0.09, 3); tips.push([e, 0.8]); }
+  }
+  tips.push([[top[0], top[1] + H * 0.42, top[2]], 1.1]);
+  const cards = near ? 9 : 5, S = near ? 1.15 : 2.6;
+  for (const [p, k] of tips) for (let i = 0; i < cards; i++) {
+    const a = r() * 6.28, el = (r() - 0.35) * 1.6, d = r() * H * 0.085 * k * (near ? 1.35 : 1), c = [p[0] + Math.cos(a) * Math.cos(el) * d, p[1] + Math.sin(el) * d, p[2] + Math.sin(a) * Math.cos(el) * d], s = S * (0.75 + r() * 0.5), t = r() * 3.14, tilt = (r() - 0.5) * 1.3;
+    const u = [Math.cos(t) * s, 0, Math.sin(t) * s], v = [-Math.sin(t) * Math.sin(tilt) * s, Math.cos(tilt) * s, Math.cos(t) * Math.sin(tilt) * s], g = tone * (0.7 + 0.5 * Math.max(0, (c[1] - top[1]) / (H * 0.5))) * (0.85 + r() * 0.3), cl = [(0.26 + dry * 0.25) * g, (0.34 + dry * 0.05) * g, 0.13 * g];
+    q.quad(M.leaf, [c[0] - u[0] - v[0], c[1] - u[1] - v[1], c[2] - u[2] - v[2]], [c[0] + u[0] - v[0], c[1] + u[1] - v[1], c[2] + u[2] - v[2]], [c[0] + u[0] + v[0], c[1] + u[1] + v[1], c[2] + u[2] + v[2]], [c[0] - u[0] + v[0], c[1] - u[1] + v[1], c[2] - u[2] + v[2]], { color: cl });
+  }
+}
+
+// ------------------------------------------------------------------ handing it over
+// Everything solid shares one set of corners; each material, and the plain shape that casts
+// the shadows, is a list of which corners it uses.
+function pack(q) {
+  const all = [...q.buckets.values()], solid = all.filter((b) => !SOLID.has(b.mat.uuid)), cards = all.filter((b) => SOLID.has(b.mat.uuid)), move = [], parts = [];
+  const n = solid.reduce((s, b) => s + b.p.length / 3, 0), p = new Float32Array(n * 3), nr = new Float32Array(n * 3), c = new Float32Array(n * 3).fill(1); let uv = null, look = null, at = 0;
+  const ni = solid.reduce((s, b) => s + (b.cast ? b.i.length : 0), 0), shape = new Uint32Array(ni), rest = []; let si = 0;
+  for (const b of solid) {
+    p.set(b.p, at * 3); nr.set(b.n, at * 3); if (b.c.length) c.set(b.c, at * 3);
+    if (b.mat.uuid === 'far') { uv ||= new Float32Array(n * 2); look ||= new Float32Array(n * 2); uv.set(b.uv, at * 2); look.set(b.look, at * 2); }
+    const i = new Uint32Array(b.i.length); for (let k = 0; k < i.length; k++) i[k] = b.i[k] + at; if (b.cast) { shape.set(i, si); si += i.length; } else for (const k of i) rest.push(k);
+    parts.push({ mat: b.mat.uuid, i }); move.push(i.buffer); at += b.p.length / 3;
+  }
+  const flat = new Uint32Array(rest); move.push(p.buffer, nr.buffer, c.buffer, shape.buffer, flat.buffer); if (uv) move.push(uv.buffer, look.buffer);
+  const loose = cards.map((b) => { const o = { mat: b.mat.uuid, p: new Float32Array(b.p), n: new Float32Array(b.n), uv: new Float32Array(b.uv), c: b.c.length ? new Float32Array(b.c) : null, i: new Uint32Array(b.i) }; move.push(o.p.buffer, o.n.buffer, o.uv.buffer, o.i.buffer); if (o.c) move.push(o.c.buffer); return o; });
+  return { p, n: nr, c, uv, look, shape, flat, parts, loose, move };
+}

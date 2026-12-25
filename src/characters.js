@@ -235,9 +235,12 @@ export class Enemy {
     }
   }
 
+  // Out of play is out of the scene altogether: a body two kilometres of story away has no
+  // business having its matrices worked out sixty times a second.
   setActive(on) {
     this.active = on;
     this.group.visible = on;
+    if (on && !this.group.parent) this.world.scene.add(this.group); else if (!on && this.group.parent) this.group.removeFromParent();
     if (!on && this.ghost) this.ghost.visible = false;
   }
 
@@ -270,6 +273,9 @@ export class Enemy {
     this.looted = true;
     if (this.lootGlow) this.lootGlow.visible = false;
   }
+
+  // killed in an earlier sitting: not here any more
+  gone() { this.dead = this.looted = true; this.state = 'dead'; this.deathT = 99; this.figure.s.fall = 1; this.setActive(false); }
 
   reset() {
     if (this.dead) return; // the dead stay dead across checkpoints
@@ -306,6 +312,7 @@ export class Enemy {
   // `sharp` sounds (glass, stone on stone) carry through rain; the rest is dulled by it
   hearNoise(pos, radius = 18, sharp = false) {
     if (!this.active || this.dead || this.stunT > 0) return;
+    if (this.cfg.march) radius = Math.min(radius * 0.25, 9);      // nothing but the bell gets through to them
     if (!sharp) radius *= this.world.hush ?? 1;
     if (this.group.position.distanceTo(pos) < radius) {
       if (this.state !== 'chase') {
@@ -369,6 +376,7 @@ export class Enemy {
 
   takeHit(dmg, fromDir, { stun = 0.4, melee = false, silent = false } = {}) {
     if (this.dead) return false;
+    if (this.idle) return false;
     this.hp -= dmg;
     this.stunT = Math.max(this.stunT, stun);
     const back = melee ? 0.32 : (silent ? 0.12 : 0.45);
@@ -377,6 +385,7 @@ export class Enemy {
     this.hitPunch = 1;            // squash on contact — impact you can see, not just hear
     this.releaseCover?.();
     if (!silent) this.audio?.play(melee ? 'meleeHit' : 'hitFlesh', this.group.position);
+    if (this.hp <= 0 && this.cfg.boss) { this.hp = 1; this.downed = this.idle = true; this.cancelAttack(); return false; }
     if (this.hp <= 0) {
       this.dead = true;
       this.state = 'dead';
@@ -399,6 +408,7 @@ export class Enemy {
   // silent stealth takedown — no death shout, no noise
   silentKill() {
     if (this.dead) return;
+    if (this.cfg.boss) { this.takeHit(120, { x: 0, z: 0 }, { melee: true }); return; }
     this.dead = true;
     this.state = 'dead';
     this.deathT = 0;
@@ -408,7 +418,7 @@ export class Enemy {
 
   // is the player positioned for a stealth takedown? (behind/beside an unaware enemy)
   takedownReady(playerPos) {
-    if (!this.active || this.dead || this.stunT > 0) return false;
+    if (!this.active || this.dead || this.idle || this.cfg.boss || this.stunT > 0) return false;
     if (this.state === 'chase' || this.suspicion > 0.85) return false; // forgiving: even a half-alert enemy can be taken
     const p = this.group.position;
     const dx = playerPos.x - p.x, dz = playerPos.z - p.z;
@@ -455,6 +465,9 @@ export class Enemy {
       if (S.fall < 1) { S.fall = Math.min(1, this.deathT / 0.95); S.reach = S.lunge = S.aim = 0; F.pose(dt); }
       return;
     }
+    if (this.idle) {              // somebody who is only standing there, watching you
+      this.faceToward(playerPos, dt, 3); F.walk(0, dt); S.look += (0 - S.look) * Math.min(1, dt * 4); F.detail(p.distanceTo(playerPos)); F.pose(dt); return;
+    }
     if (this.stunT > 0) {
       this.cancelAttack();          // a hit interrupts the swing
       this.stunT -= dt;
@@ -468,6 +481,7 @@ export class Enemy {
 
     // perception: sight
     const seen = this.canSee(playerPos);
+    if (this.cfg.relentless) { this.lastSeenT = 0; this.suspicion = 1; this.state = 'chase'; (this.noiseTarget ||= new THREE.Vector3()).copy(playerPos).y -= EYE; }
     if (seen > 0) {
       this.suspicion = Math.min(1, this.suspicion + (1.0 + seen * 2.4) * dt * (playerMoving ? 1.4 : 0.9));
       if (this.suspicion >= 1) {
@@ -500,6 +514,7 @@ export class Enemy {
         if (this.moveToward(this.waypoints[this.wpIndex], this.cfg.speed, dt)) {
           this.state = 'wait';
           this.waitT = 2 + Math.random() * 3;
+          if (this.cfg.march) { if (this.wpIndex < this.waypoints.length - 1) { this.wpIndex++; this.state = 'patrol'; } else this.waitT = 1e9; }
         }
       } else {
         this.group.rotation.y += Math.sin(t * 0.4 + this.home.x) * 0.003;

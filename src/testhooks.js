@@ -22,19 +22,13 @@ function mulberry32(a) {
 // Where each capture stands, and what it is meant to prove.
 // y is a hint only — the player is dropped onto real ground before the shot.
 const VIEWS = {
-  'active-play': { pos: [2, 12, -66], yaw: 0.1, pitch: -0.03, stage: 2, weapon: 'plank',
-    kit: ['plank'] },
-  combat:        { pos: [72, 28, -52], yaw: 4.05, pitch: -0.02, stage: 5, weapon: 'revolver',
-    kit: ['plank', 'revolver'] },
-  bolhao:        { pos: [16, 22, -178], yaw: 3.14, pitch: 0.03, stage: 3, weapon: 'revolver',
-    kit: ['plank', 'revolver'] },
-  bridge:        { pos: [114, 6, 24], yaw: 3.14, pitch: -0.01, stage: 6, weapon: 'shotgun',
-    kit: ['plank', 'revolver', 'shotgun'] },
-  shelter:       { pos: [-52, 0, 10], yaw: 2.1, pitch: -0.05, stage: 0, weapon: 'plank',
-    kit: ['plank'] },
+  'active-play': { pos: [-93, 34, -214], yaw: 0.9, pitch: 0.0, stage: 2, weapon: 'plank', kit: ['plank'] },
+  combat:        { pos: [101, 76, -238], yaw: 3.6, pitch: 0.0, stage: 8, weapon: 'revolver', kit: ['plank', 'revolver'] },
+  bolhao:        { pos: [472, 80, -905], yaw: 0.2, pitch: 0.03, stage: 6, weapon: 'revolver', kit: ['plank', 'revolver'] },
+  bridge:        { pos: [262, 62, -60], yaw: 3.37, pitch: 0.0, stage: 9, weapon: 'shotgun', kit: ['plank', 'revolver', 'shotgun'] },
+  shelter:       { pos: [-51.4, 10, 34.6], yaw: 2.2, pitch: -0.05, stage: 0, weapon: 'plank', kit: ['plank'] },
   // close on a figure in real gameplay lighting — a body is not judged from 30m
-  figures:       { pos: [2, 12, -76], yaw: 3.16, pitch: -0.04, stage: 5, weapon: 'plank',
-    kit: ['plank'] },
+  figures:       { pos: [146, 70, -640], yaw: 3.2, pitch: -0.04, stage: 5, weapon: 'plank', kit: ['plank'] },
 };
 
 export function installTestHooks(ctx) {

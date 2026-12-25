@@ -398,7 +398,13 @@ export class UI {
   }
 
   // ---- 3D objective marker --------------------------------------------------
-  updateMarker(camera, worldPos, playerPos) {
+  // the name of the street you have just turned into, on an enamel plate like the ones on
+  // the corners
+  streetPlate(name) {
+    const el = $('street'); if (!el) return; el.firstElementChild.textContent = name; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  }
+
+  updateMarker(camera, worldPos, playerPos, left = null) {
     const el = $('marker');
     if (!worldPos) { el.classList.remove('on'); return; }
     this._proj.set(worldPos.x, worldPos.y + 1.7, worldPos.z);
@@ -413,7 +419,7 @@ export class UI {
       el.style.top = `${(-this._proj.y * 0.5 + 0.5) * 100}%`;
     }
     el.classList.add('on');
-    const d = Math.round(Math.hypot(worldPos.x - playerPos.x, worldPos.z - playerPos.z));
+    const d = Math.round(left ?? Math.hypot(worldPos.x - playerPos.x, worldPos.z - playerPos.z));
     el.querySelector('.dist').textContent = `${d}m`;
   }
 }

@@ -1,0 +1,128 @@
+// CINZA — the city itself: six thousand real buildings, raised by workers in the background.
+//
+// All of it stands from the start, drawn plainly. The streets round the player are drawn
+// again with their doors, balconies, broken panes and weeds, a square at a time, and put
+// back when the player has gone.
+import * as THREE from 'three';
+import { mats } from '../houses.js';
+import { surface, farCity, foliage, card } from '../engine/materials.js';
+import { LAYER } from '../engine/shadows.js';
+import { building, wallRuns, TILE } from './shape.js';
+import { Batch } from './batch.js';
+import { BODY, SHOT, SIGHT, ALL } from '../engine/physics.js';
+
+const NEAR = 66, KEEP = 92;          // metres from the player to the edge of a detailed square
+
+export class City {
+  constructor(scene, land, world, { batched = true } = {}) {
+    this.batched = batched;
+    this.land = land; this.world = world; this.root = new THREE.Group(); this.root.name = 'city'; this.root.matrixAutoUpdate = false;
+    this.root.userData.city = this.root.userData.dynamic = this.root.userData.baked = true; scene.add(this.root);
+    const m = mats(world);
+    this.mats = {
+      wall: m.wall, tiles0: m.tiles[0], tiles1: m.tiles[1], tiles2: m.tiles[2], tiles3: m.tiles[3], slabs: m.slabs, stone: m.stone, plinth: m.plinth, roof: m.roof, iron: m.iron, planks: m.planks, zinc: m.zinc, paint: m.paint, glass: m.glass, dark: m.dark, rail: m.rail,
+      far: farCity(), rubble: world.mats.retaining, steps: surface({ scan: 'white_plaster_02', size: 2.2, name: 'steps', tint: '#8d877b', speckle: 0.5, moss: 0.45, wet: 0.35, bump: 1.4, gray: 0.6 }),
+      bark: surface({ scan: 'wood_planks_grey', size: 0.9, name: 'bark', tint: '#6b6054', moss: 0.5 }), leaf: foliage(), tuft: card(world.grassTexture()),
+    };
+    this.shape = new THREE.MeshBasicNodeMaterial({ fog: false }); this.shape.name = 'city shape';
+    this.tiles = new Map(); this.jobs = new Map(); this.next = 0; this.ready = []; this.queue = []; this.detail = 1;
+    this.stats = { near: 0, far: 0, built: 0 };
+  }
+
+  // Start the builders and raise the whole city once, plainly.
+  async raise(count = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2))) {
+    const { map, land } = { map: this.land.map, land: this.land };
+    this.workers = Array.from({ length: count }, () => { const w = new Worker(new URL('./build.js', import.meta.url), { type: 'module' }); w.onmessage = (e) => this._done(w, e.data); w.onerror = (e) => { console.error('city builder', e.message); }; w.postMessage({ map: { buildings: map.buildings, walls: map.walls, trees: map.trees, streets: map.streets }, heights: { h: land.h, W: land.W, D: land.D, G: land.G, box: land.box } }); w.busy = 0; return w; });
+    const all = [];
+    for (let x = Math.floor(land.box.x1 / TILE); x <= Math.floor(land.box.x2 / TILE); x++) for (let z = Math.floor(land.box.z1 / TILE); z <= Math.floor(land.box.z2 / TILE); z++) {
+      const t = { x, z, cx: (x + 0.5) * TILE, cz: (z + 0.5) * TILE, far: null, near: null, want: false, asked: false }; this.tiles.set(`${x}|${z}`, t);
+      all.push(this._ask(t, false).then((d) => { if (this.batched) return { t, d }; t.far = this._mesh(d, t, false); if (t.far) this.root.add(t.far); }));
+    }
+    const got = await Promise.all(all); if (this.batched) this._pack(got);
+  }
+
+  // Every square's plain version, laid end to end.
+  _pack(got) {
+    const B = this.batch = new Batch(), join = (list, key, k) => { let n = 0; for (const d of list) n += d[key].length; const a = new Float32Array(n); let o = 0; for (const d of list) { a.set(d[key], o); o += d[key].length; } return new THREE.BufferAttribute(a, k); };
+    const put = (attrs, items, mat, layer, cast) => { if (!items.length) return; const o = B.mesh(attrs, items, mat); o.userData.own = o.userData.baked = o.userData.city = true; if (layer !== null) o.layers.set(layer); o.castShadow = cast; o.receiveShadow = true; o.renderOrder = 4; this.root.add(o); return o; };
+    for (const { d } of got) if (d.p.length && !d.uv) { d.uv = new Float32Array((d.p.length / 3) * 2); d.look = new Float32Array((d.p.length / 3) * 2); }
+    const L = got.filter((g) => g.d.p.length), D = L.map((g) => g.d), P = join(D, 'p', 3), N = join(D, 'n', 3), full = { position: P, normal: N, color: join(D, 'c', 3), uv: join(D, 'uv', 2), look: join(D, 'look', 2) }, lists = new Map(); let base = 0;
+    const move = (i, b) => { const o = new Uint32Array(i.length); for (let k = 0; k < i.length; k++) o[k] = i[k] + b; return o; };
+    for (const { t, d } of L) { const box = Batch.box(d.p), to = (k, i) => { if (!i.length) return; if (!lists.has(k)) lists.set(k, []); lists.get(k).push({ t, box, i: move(i, base) }); }; for (const p of d.parts) to(p.mat, p.i); to('#shape', d.shape); to('#flat', d.flat); base += d.p.length / 3; }
+    for (const [k, items] of lists) if (k === '#shape') put({ position: P, normal: N }, items, this.shape, LAYER.CITY, true); else if (k === '#flat') put({ position: P, normal: N }, items, this.shape, LAYER.FLAT, false); else put(full, items, this.mats[k], null, false);
+    const loose = new Map(); for (const { t, d } of got) for (const c of d.loose) { if (!loose.has(c.mat)) loose.set(c.mat, []); loose.get(c.mat).push({ t, c }); }
+    for (const [mat, l] of loose) { const C = l.map((x) => x.c); let b = 0; const items = l.map(({ t, c }) => { const it = { t, box: Batch.box(c.p), i: move(c.i, b) }; b += c.p.length / 3; return it; }), cast = mat !== 'tuft'; put({ position: join(C, 'p', 3), normal: join(C, 'n', 3), uv: join(C, 'uv', 2), color: C.every((c) => c.c) ? join(C, 'c', 3) : null }, items, this.mats[mat], null, cast).layers.enable(cast ? LAYER.CITY : LAYER.FLAT); }
+    this.stats.verts = base;
+  }
+
+  _plain(t, on) { t.hidden = !on; if (t.far) t.far.visible = on; }
+
+  _ask(t, near) {
+    const id = ++this.next, w = this.workers.reduce((a, b) => (b.busy < a.busy ? b : a)); w.busy++;
+    return new Promise((ok) => { this.jobs.set(id, ok); w.postMessage({ id, x: t.x, z: t.z, near }); });
+  }
+  _done(w, d) { w.busy--; const ok = this.jobs.get(d.id); this.jobs.delete(d.id); ok(d); }
+
+  _mesh(d, t, near) {
+    if (!d.p.length && !d.loose.length) return null;
+    const g = new THREE.Group(); g.matrixAutoUpdate = false; g.userData.geos = [];
+    const add = (geo, mat, layer, cast) => { const o = new THREE.Mesh(geo, mat); o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; o.userData.own = o.userData.baked = o.userData.city = true; if (layer !== null) o.layers.set(layer); o.castShadow = cast; o.receiveShadow = true; g.userData.geos.push(geo); g.add(o); return o; };
+    if (d.p.length) {
+      const P = new THREE.BufferAttribute(d.p, 3), N = new THREE.BufferAttribute(d.n, 3), C = new THREE.BufferAttribute(d.c, 3), UV = d.uv && new THREE.BufferAttribute(d.uv, 2), L = d.look && new THREE.BufferAttribute(d.look, 2);
+      const base = new THREE.BufferGeometry(); base.setAttribute('position', P); base.computeBoundingSphere(); base.computeBoundingBox();
+      const cut = (i, extra) => { const o = new THREE.BufferGeometry(); o.setAttribute('position', P); o.setAttribute('normal', N); if (extra) { o.setAttribute('color', C); if (UV) { o.setAttribute('uv', UV); o.setAttribute('look', L); } } o.setIndex(new THREE.BufferAttribute(i, 1)); o.boundingSphere = base.boundingSphere; o.boundingBox = base.boundingBox; return o; };
+      for (const p of d.parts) add(cut(p.i, true), this.mats[p.mat], null, false);
+      if (d.shape.length) add(cut(d.shape, false), this.shape, LAYER.CITY, true);
+      if (d.flat.length) add(cut(d.flat, false), this.shape, LAYER.FLAT, false);
+    }
+    for (const c of d.loose) {
+      const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(c.p, 3)); o.setAttribute('normal', new THREE.BufferAttribute(c.n, 3)); o.setAttribute('uv', new THREE.BufferAttribute(c.uv, 2)); if (c.c) o.setAttribute('color', new THREE.BufferAttribute(c.c, 3)); o.setIndex(new THREE.BufferAttribute(c.i, 1));
+      const cast = c.mat !== 'tuft'; add(o, this.mats[c.mat], null, cast).layers.enable(cast ? LAYER.CITY : LAYER.FLAT);
+    }
+    if (near) this.stats.built++;
+    return g;
+  }
+
+  _drop(g) { g.removeFromParent(); for (const o of g.userData.geos) o.dispose(); }
+
+  _far(t, p) { const h = TILE / 2; return Math.hypot(Math.max(0, Math.abs(p.x - t.cx) - h), Math.max(0, Math.abs(p.z - t.cz) - h)); }
+
+  // Keep the detailed squares round the player. One is put up or taken down per frame.
+  update(p, shadows) {
+    this.batch?.sort(p); this.land.batch?.sort(p);
+    for (const t of this.tiles.values()) {
+      const d = this._far(t, p);
+      if (d < NEAR * this.detail && !t.want) { t.want = true; this.queue.push(t); }
+      else if (d > KEEP * this.detail && t.want) { t.want = false; if (t.near) this.ready.push([t, null]); }
+    }
+    if (this.queue.length) {
+      this.queue = this.queue.filter((t) => t.want && !t.near && !t.asked); this.queue.sort((a, b) => this._far(a, p) - this._far(b, p));
+      while (this.queue.length && this.jobs.size < this.workers.length) { const t = this.queue.shift(); t.asked = true; this._ask(t, true).then((d) => { t.asked = false; this.ready.push([t, d]); }); }
+    }
+    const next = this.ready.shift(); if (!next) return;
+    const [t, d] = next;
+    if (d && t.want) { t.near = this._mesh(d, t, true); if (t.near) { this.root.add(t.near); this._plain(t, false); } }
+    else if (t.near && !t.want) { this._drop(t.near); t.near = null; this._plain(t, true); }
+    if (shadows) for (const r of shadows.rings.slice(2)) r.seen.set(1e6, 0, 0);
+  }
+
+  // Everything round a point in full, now: for loading, and for pictures.
+  async settle(p, engine) { for (let i = 0; i < 2000; i++) { this.update(p, engine?.shadows); if (!this.queue.length && !this.jobs.size && !this.ready.length) return; await new Promise((ok) => setTimeout(ok, this.ready.length ? 0 : 4)); } }
+
+  // What stops a body, a bullet or a glance.
+  solids(physics) {
+    const { map } = this.land;
+    map.buildings.forEach((raw, i) => { const b = building(raw, i, this.land); physics.addPrism(b.p.flat(), b.y - 1, b.y + b.H + 0.4, ALL); });
+    for (const w of map.walls) for (const r of wallRuns(w, this.land)) physics.addBox((r.x1 + r.x2) / 2, (r.z1 + r.z2) / 2, r.L / 2, r.t / 2, r.y1, r.y2, -Math.atan2(r.z2 - r.z1, r.x2 - r.x1), r.kind === 'fence' ? BODY : ALL);
+    for (let i = 0; i < map.trees.length; i += 2) { const x = map.trees[i] / 20, z = map.trees[i + 1] / 20, y = this.land.at(x, z); physics.addCylinder(x, z, 0.26, y - 0.5, y + 3); }
+  }
+}
+
+// Several scans in one texture, so one material can choose between them pixel by pixel.
+export async function stackOf(names, base) {
+  const size = 1024, load = async (n) => { const i = await createImageBitmap(await (await fetch(`${base}tex/${n}.webp`)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' }); const c = new OffscreenCanvas(size, size), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(i, 0, 0, size, size); return x.getImageData(0, 0, size, size).data; };
+  return Promise.all(['d', 'n', 'a'].map(async (k) => {
+    const L = await Promise.all(names.map((n) => load(`${n}_${k}`))), all = new Uint8Array(size * size * 4 * L.length); L.forEach((l, i) => all.set(l, i * size * size * 4));
+    const t = new THREE.DataArrayTexture(all, size, size, L.length); t.format = THREE.RGBAFormat; t.colorSpace = k === 'd' ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.generateMipmaps = true; t.needsUpdate = true; return t;
+  }));
+}
