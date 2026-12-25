@@ -86,7 +86,7 @@ def misheard(a, b):
     return d[-1] / max(1, len(a))
 
 def speak(line, c, slow=1.0):
-    r = 2 ** (c.get('pitch', 0) / 12); st = line['style']; p = pack(c['voice']); speed = c.get('speed', 1) * slow; gap = c.get('gap', 0.26); shout = st in ('alert', 'fight', 'hurt', 'down') or bool(re.search(r'\b[A-ZÁÉÊÃ]{4,}\b', line['text']))
+    r = 2 ** (c.get('pitch', 0) / 12); st = line['style']; p = pack(c['voice']); speed = c.get('speed', 1) * slow; gap = c.get('gap', 0.26); shout = st in ('alert', 'fight', 'hurt', 'down', 'found') or bool(re.search(r'\b[A-ZÁÉÊÃ]{4,}\b', line['text']))
     if shout: r *= 1.09; speed *= 1.06; gap *= 0.5
     parts = [];
     for s in split(words(line['text'], LANG)): a = trim(mouth(s, p, speed / r, c.get('accent', 'b'))); parts += [stretch(a, r) if abs(r - 1) > 0.004 else a, np.zeros(int(gap * SR))]

@@ -226,6 +226,11 @@ for (const e of enemies) e.onSpotted = (pos, type) => {
     if (o !== e && o.type === type && !o.dead && !o.cfg.march) o.hearNoise(pos, radius);
   }
 };
+// one of theirs has been found: the others come to it from where they are, and fan out
+for (const e of enemies) e.onFound = (pos) => {
+  for (const o of enemies) if (o !== e && o.type === 'corvo' && o.active && !o.dead && !o.cfg.boss && !o.idle && o.group.position.distanceTo(pos) < 26) o.searchFor(pos, 3 + Math.random() * 5);
+  if (player.position.distanceTo(pos) < 34) after(3.2, () => company.say('found'));
+};
 // keep the shelter safe: nothing hunts you until you step out into the city (stage 1)
 let combatArmed = false;
 

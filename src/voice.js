@@ -61,7 +61,7 @@ export class Voices {
 
   // An enemy opens its mouth. Two at a time at most, and nobody talks over themselves.
   bark(e, kind, { gain = 1, chance = 1 } = {}) {
-    const ctx = this.audio.ctx; if (!ctx || !this.list || this.now && !this.now.over) return false; const t = ctx.currentTime, corvo = e.type === 'corvo', urgent = kind === 'alert' || kind === 'hurt' || kind === 'down';
+    const ctx = this.audio.ctx; if (!ctx || !this.list || this.now && !this.now.over) return false; const t = ctx.currentTime, corvo = e.type === 'corvo', urgent = kind === 'alert' || kind === 'hurt' || kind === 'down' || kind === 'found';
     if (Math.random() > chance || (e.saidT || 0) > t || this.talkers() > (urgent ? 1 : 0) || !urgent && t < this.hush) return false;
     const v = (e.voice ??= Math.floor(Math.abs(e.home.x * 7.3 + e.home.z * 3.1)) % VOICES[corvo ? 'corvo' : 'errante']), pool = corvo ? CORVO[kind] : ERRANTE, line = pool[this.pick(corvo ? kind : 'errante', pool.length)], who = (corvo ? 'corvo' : 'errante') + v;
     const id = voiceId(corvo ? Lang.cur : 'pt', who, corvo ? tr(line) : line.pt), reach = corvo ? (kind === 'idle' ? 34 : 60) : 17; if (!this.kept.get(id)?.buffer) { this.load(id); return false; }

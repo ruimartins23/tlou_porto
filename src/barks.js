@@ -38,6 +38,19 @@ export const CORVO = {
     tx('Ah! She got me!', 'Ai! Acertou-me!'),
     tx('Damn you!', 'Raios te partam!'),
   ],
+  // one of their own, on the ground, and nobody had said a word
+  found: [
+    tx('Manel? Manel! He\'s dead.', 'Manel? Manel! Está morto.'),
+    tx('One of ours. He\'s still warm.', 'É um dos nossos. Ainda está quente.'),
+    tx('Nuno\'s down! Somebody\'s in here with us!', 'O Nuno está no chão! Está aqui alguém connosco!'),
+    tx('She was here. Spread out!', 'Ela esteve aqui. Espalhem-se!'),
+  ],
+  search: [
+    tx('Check the doorways.', 'Vejam as portas.'),
+    tx('Two and two. Nobody goes alone.', 'Dois a dois. Ninguém vai sozinho.'),
+    tx('I know you\'re there.', 'Eu sei que estás aí.'),
+    tx('He had a daughter. Did you know that?', 'Ele tinha uma filha. Sabias?'),
+  ],
   down: [
     tx('Man down! Man down!', 'Homem no chão! Homem no chão!'),
     tx('They killed him!', 'Mataram-no!'),
@@ -58,6 +71,7 @@ export const HER = {
   behind: [tx('Behind you!', 'Atrás de ti!'), tx('Inês, look out!', 'Inês, cuidado!'), tx('Turn round! Turn round!', 'Vira-te! Vira-te!')],
   hush: [tx('Shh. There\'s one over there.', 'Chiu. Está ali um.'), tx('Slowly. It hasn\'t seen us.', 'Devagar. Ainda não nos viu.')],
   blind: [tx('Don\'t step on anything. It listens.', 'Não pises nada. Ele ouve.'), tx('That one can\'t see. It doesn\'t need to.', 'Aquele não vê. Nem precisa.')],
+  found: [tx('They found him. They know we\'re here.', 'Encontraram-no. Já sabem que estamos aqui.')],
   men: [tx('Those aren\'t sick. Those are people.', 'Aqueles não estão doentes. São pessoas.')],
   bleeding: [tx('You\'re bleeding. Stop for a second.', 'Estás a sangrar. Para um bocado.'), tx('Inês, your arm. Please.', 'Inês, o teu braço. Por favor.')],
   clear: [tx('Is that all of them?', 'Eram todos?'), tx('Are you okay? Say something.', 'Estás bem? Diz alguma coisa.'), tx('Breathe. Dad always says that.', 'Respira. O pai diz sempre isso.')],

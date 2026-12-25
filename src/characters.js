@@ -285,6 +285,7 @@ export class Enemy {
     Object.assign(this.figure.s, { amp: 0, run: 0, lunge: 0, reach: 0, crouch: 0, flinch: 0, fall: 0, look: 0, aim: 0 });
     this.crouch = 0;
     this.crouchWanted = false;
+    this.hunting = 0;
     this.state = 'patrol';
     this.wpIndex = this.waypoints.length > 1 ? 1 : 0;
     this.suspicion = 0;
@@ -301,8 +302,40 @@ export class Enemy {
   // Corvos talk. Until their voices have arrived, they make the noise they used to.
   call(kind, old, how) { const V = this.audio?.voices; if (!V?.list) { if (old) this.audio?.play(old, this.group.position); return false; } return V.bark(this, kind, how); }
 
+  // One of their own lying in plain view. Whoever sees it first says so, and from then on
+  // nobody in earshot walks a beat: they come and look, and they look for a good while.
+  // Where you leave a body matters.
+  noticeFallen(dt) {
+    if ((this.glanceT = (this.glanceT ?? Math.random() * 0.4) - dt) > 0) return;
+    this.glanceT = 0.4;
+    const p = this.group.position, range = 17 * (this.world.murk ?? 1);
+    for (const o of this.world.bodies || []) {
+      if (!o.dead || !o.active || o.found || o.type !== 'corvo' || o.deathT < 1.2) continue;
+      const q = o.group.position, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
+      if (d > range || Math.abs(q.y - p.y) > 4) continue;
+      if (d > 2.2 && (dx * Math.sin(this.group.rotation.y) + dz * Math.cos(this.group.rotation.y)) / d < this.cfg.fovCos) continue;
+      if (!this.world.physics.clear(p.x, p.y + 1.6, p.z, q.x, q.y + 0.45, q.z, SIGHT, 0.3)) continue;
+      o.found = true;
+      this.searchFor(q, 0);
+      this.call('found', 'corvo');
+      this.onFound?.(q, this);
+      return;
+    }
+  }
+
+  // Look for whoever did it, starting `spread` metres either side of a spot.
+  searchFor(pos, spread) {
+    if (this.dead || this.state === 'chase') return;
+    const a = Math.random() * Math.PI * 2;
+    this.hunting = 30;
+    this.suspicion = Math.max(this.suspicion, 0.5);
+    this.state = 'investigate';
+    this.noiseTarget = new THREE.Vector3(pos.x + Math.cos(a) * spread, pos.y, pos.z + Math.sin(a) * spread);
+    this.investigateT = this.searchHops = this.searchLookT = this.hopT = 0;
+  }
+
   startInvestigate(pos) {
-    if (this.type === 'corvo' && (this.state === 'patrol' || this.state === 'wait')) this.call('wary', 'corvo');
+    if (this.type === 'corvo' && !(this.hunting > 0) && (this.state === 'patrol' || this.state === 'wait')) this.call('wary', 'corvo');
     this.noiseTarget = pos ? pos.clone() : this.group.position.clone();
     if (this.state !== 'chase') {
       this.state = 'investigate';
@@ -483,12 +516,15 @@ export class Enemy {
     this.attackT -= dt;
     this.updateWindup(dt, playerPos);
     this.lastSeenT += dt;
+    const uneasy = this.hunting > 0;            // they have found one of their dead
+    if (uneasy) this.hunting -= dt;
+    if (this.type === 'corvo' && this.state !== 'chase' && !this.cfg.boss) this.noticeFallen(dt);
 
     // perception: sight
     const seen = this.canSee(playerPos);
     if (this.cfg.relentless) { this.lastSeenT = 0; this.suspicion = 1; this.state = 'chase'; (this.noiseTarget ||= new THREE.Vector3()).copy(playerPos).y -= EYE; }
     if (seen > 0) {
-      this.suspicion = Math.min(1, this.suspicion + (1.0 + seen * 2.4) * dt * (playerMoving ? 1.4 : 0.9));
+      this.suspicion = Math.min(1, this.suspicion + (1.0 + seen * 2.4) * dt * (playerMoving ? 1.4 : 0.9) * (uneasy ? 1.35 : 1));
       if (this.suspicion >= 1) {
         if (this.state !== 'chase') {  // just locked on — roar/shout and rally the others
           if (this.type === 'corvo') this.call('alert', 'corvoAlert'); else this.audio?.play('chaseRoar', p);
@@ -510,7 +546,7 @@ export class Enemy {
       const d = p.distanceTo(playerPos);
       const chasing = this.state === 'chase';
       this.growlT = chasing ? (0.9 + Math.random() * 1.3) : (2.5 + Math.random() * 5);
-      if (this.type === 'corvo') { if (d < 44 && this.call(chasing ? 'fight' : this.state === 'investigate' ? 'wary' : 'idle', 'corvo', { chance: chasing ? 0.5 : 0.6 }) && !chasing) this.growlT = 9 + Math.random() * 11; }
+      if (this.type === 'corvo') { if (d < 44 && this.call(chasing ? 'fight' : this.state === 'investigate' ? (uneasy ? 'search' : 'wary') : 'idle', 'corvo', { chance: chasing ? 0.5 : 0.6 }) && !chasing) this.growlT = 9 + Math.random() * 11; }
       else if (d < 44) {
         if (this.type === 'errante' && !chasing && d < 16 && this.audio?.voices?.bark(this, 'lost', { chance: 0.4 })) this.growlT += 5;
         else { this.audio?.play(chasing && this.type === 'errante' && Math.random() < 0.6 ? 'attackSnarl' : this.cfg.growl, p); if (this.type === 'eco' && Math.random() < 0.3) this.audio?.play('errante', p); }
@@ -539,16 +575,19 @@ export class Enemy {
       // walk to the last-known spot, then sweep a couple of nearby points before giving up
       this.investigateT += dt;
       const target = this.noiseTarget || p;
-      const arrived = this.moveToward(target, this.cfg.speed * 2.0, dt);
+      this.hopT = (this.hopT || 0) + dt;
+      // a spot picked at random can be the wrong side of a wall: look from here, then go on
+      const arrived = this.moveToward(target, this.cfg.speed * 2.0, dt) || (uneasy && this.searchHops > 0 && this.hopT > 5);
       if (arrived) {
         this.searchLookT = (this.searchLookT || 0) + dt;
         this.group.rotation.y += dt * 1.5;   // scan the area
         if (this.searchLookT > 1.5) {
           this.searchLookT = 0;
           this.searchHops = (this.searchHops || 0) + 1;
-          if (this.searchHops <= 2) {
+          this.hopT = 0;
+          if (this.searchHops <= 2 || uneasy) {
             // step to a fresh nearby point — the search widens
-            const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * 3;
+            const a = Math.random() * Math.PI * 2, r = uneasy ? 4 + Math.random() * 6 : 3 + Math.random() * 3;
             this.noiseTarget = new THREE.Vector3(target.x + Math.cos(a) * r, target.y, target.z + Math.sin(a) * r);
           } else {
             this.suspicion = 0; this.state = 'patrol'; this.searchHops = 0;   // lost the trail
@@ -556,7 +595,7 @@ export class Enemy {
           }
         }
       }
-      if (this.investigateT > 15) { this.suspicion = 0; this.state = 'patrol'; this.searchHops = 0; }
+      if (this.investigateT > 15 && !uneasy) { this.suspicion = 0; this.state = 'patrol'; this.searchHops = 0; if (this.type === 'corvo') this.call('lost'); }
     } else if (this.state === 'chase') {
       // horizontal distance — the player's eye height must not inflate melee range
       const d = Math.hypot(p.x - playerPos.x, p.z - playerPos.z);

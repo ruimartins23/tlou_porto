@@ -1,6 +1,6 @@
 // CINZA — Beatriz, between conversations. She keeps an eye on what is behind you, she says
 // when she has seen something, and when nothing at all is happening she thinks out loud.
-const EVERY = { behind: 14, hush: 55, blind: 70, men: 140, bleeding: 50, clear: 45, wait: 45 };
+const EVERY = { behind: 14, hush: 55, blind: 70, men: 140, bleeding: 50, clear: 45, wait: 45, found: 60 };
 
 export class Company {
   constructor({ audio, follower, player, world }) { Object.assign(this, { audio, follower, player, world }); this.next = {}; this.t = 0; this.still = 0; this.fight = 0; this.over = 0; this.along = 70; }
