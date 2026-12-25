@@ -5,6 +5,7 @@
 import { chromium } from '@playwright/test';
 const b = await chromium.launch({ channel: 'chromium' }), p = await b.newPage({ viewport: { width: 640, height: 400 } }), errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 200)));
 await p.addInitScript(() => { window.WebSocket = class { constructor() { this.readyState = 0; } addEventListener() {} removeEventListener() {} send() {} close() {} }; });
+await p.addInitScript(() => { window.__cold = true; });    // no need to rehearse the picture
 await p.goto('http://127.0.0.1:5188/'); await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 40000 });
 const r = await p.evaluate(async () => {
   const g = window.__game, S = g.story, W = g.world, M = await import('/src/script.js'), G = S.guide, list = [], bad = []; S.setGate(S.gateN, false);

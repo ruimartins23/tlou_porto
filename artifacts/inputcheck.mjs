@@ -7,6 +7,7 @@ const b = await chromium.launch({ channel: 'chromium' });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 p.on('pageerror', (e) => errors.push(String(e).split('\n')[0]));
+await p.addInitScript(() => { window.__cold = true; });    // no need to rehearse the picture
 await p.goto('http://127.0.0.1:5188', { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 40000 });
 await p.evaluate(() => window.__THREE_GAME_TEST_HOOKS__.setState('combat'));

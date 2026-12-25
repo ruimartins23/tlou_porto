@@ -5,6 +5,7 @@
 // Fails when more than a hand's breadth of that is anywhere a player could see it.
 import { chromium } from '@playwright/test';
 const b = await chromium.launch({ channel: 'chromium' }), p = await b.newPage();
+await p.addInitScript(() => { window.__cold = true; });    // no need to rehearse the picture
 await p.goto('http://127.0.0.1:5188', { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 20000 });
 const r = await p.evaluate(() => {

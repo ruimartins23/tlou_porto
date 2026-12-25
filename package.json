@@ -29,7 +29,8 @@
     "perfprobe": "node artifacts/perfprobe.mjs",
     "mechtest": "node artifacts/mechcheck.mjs",
     "stucktest": "node artifacts/stuckcheck.mjs",
-    "chasetest": "node artifacts/chasecheck.mjs"
+    "chasetest": "node artifacts/chasecheck.mjs",
+    "maptest": "node artifacts/mapcheck.mjs"
   },
   "keywords": [],
   "author": "",

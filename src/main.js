@@ -22,6 +22,7 @@ import { Weather } from './weather.js';
 import { Navigator } from './engine/nav.js';
 import { light, groundMaterial, clock as gameClock } from './engine/materials.js';
 import { stage } from './engine/stage.js';
+import { rehearse } from './engine/rehearse.js';
 import { loadCast } from './bodies.js';
 import { loadRooms, skyAt, enterRoom } from './engine/skylight.js';
 import { Land } from './city/land.js';
@@ -959,6 +960,10 @@ light(scene);
 const staged = stage(scene);
 engine.shadows.reset();
 engine.render();
+// every light placed at build time also lights the weapon layer (lights added later go
+// through world.addCullableLight, which does the same)
+scene.traverse((o) => { if (o.isLight) o.layers.enable(VIEWMODEL_LAYER); });
+if (!window.__simOnly && !window.__cold) await rehearse(engine, { water: world.water.mesh, extra: [...world.city.samples(), ...enemies.filter((e) => !e.group.parent).map((e) => e.group)], progress: (k) => { const bar = $('loading-bar'); if (bar) bar.style.transform = `scaleX(${(0.8 + k * 0.2).toFixed(3)})`; } });
 // the world is built and the shaders are warm — drop the loading veil
 {
   const bar = $('loading-bar');
@@ -980,9 +985,6 @@ function setFpsShown(on) {
   try { localStorage.setItem('cinza.fps', on ? '1' : '0'); } catch (e) { /* private mode */ }
 }
 try { if (localStorage.getItem('cinza.fps') === '1') setFpsShown(true); } catch (e) { /* ignore */ }
-// every light placed at build time also lights the weapon layer (lights added later go
-// through world.addCullableLight, which does the same)
-scene.traverse((o) => { if (o.isLight) o.layers.enable(VIEWMODEL_LAYER); });
 frame();
 
 // Debug/testing hooks. Present in dev, and in a production build only when the URL asks

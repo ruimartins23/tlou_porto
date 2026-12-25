@@ -225,5 +225,9 @@ function pack(q) {
   }
   const flat = new Uint32Array(rest); move.push(p.buffer, nr.buffer, c.buffer, shape.buffer, flat.buffer); if (uv) move.push(uv.buffer, look.buffer);
   const loose = cards.map((b) => { const o = { mat: b.mat.uuid, p: new Float32Array(b.p), n: new Float32Array(b.n), uv: new Float32Array(b.uv), c: b.c.length ? new Float32Array(b.c) : null, i: new Uint32Array(b.i) }; move.push(o.p.buffer, o.n.buffer, o.uv.buffer, o.i.buffer); if (o.c) move.push(o.c.buffer); return o; });
-  return { p, n: nr, c, uv, look, shape, flat, parts, loose, move };
+  // how big it is, measured here so the picture never has to wait for it
+  const box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
+  for (let k = 0; k < p.length; k += 3) for (let a = 0; a < 3; a++) { const v = p[k + a]; if (v < box[a]) box[a] = v; if (v > box[a + 3]) box[a + 3] = v; }
+  for (const o of loose) { const b = o.box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let k = 0; k < o.p.length; k += 3) for (let a = 0; a < 3; a++) { const v = o.p[k + a]; if (v < b[a]) b[a] = v; if (v > b[a + 3]) b[a + 3] = v; } }
+  return { p, n: nr, c, uv, look, shape, flat, parts, loose, box, move };
 }

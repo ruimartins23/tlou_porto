@@ -13,6 +13,8 @@ import { BODY, SHOT, SIGHT, ALL } from '../engine/physics.js';
 
 const NEAR = 66, KEEP = 92;          // metres from the player to the edge of a detailed square
 
+const bound = (g, b) => { g.boundingBox = new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5])); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere()); };
+
 export class City {
   constructor(scene, land, world, { batched = true } = {}) {
     this.batched = batched;
@@ -69,14 +71,14 @@ export class City {
     const add = (geo, mat, layer, cast) => { const o = new THREE.Mesh(geo, mat); o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; o.userData.own = o.userData.baked = o.userData.city = true; if (layer !== null) o.layers.set(layer); o.castShadow = cast; o.receiveShadow = true; g.userData.geos.push(geo); g.add(o); return o; };
     if (d.p.length) {
       const P = new THREE.BufferAttribute(d.p, 3), N = new THREE.BufferAttribute(d.n, 3), C = new THREE.BufferAttribute(d.c, 3), UV = d.uv && new THREE.BufferAttribute(d.uv, 2), L = d.look && new THREE.BufferAttribute(d.look, 2);
-      const base = new THREE.BufferGeometry(); base.setAttribute('position', P); base.computeBoundingSphere(); base.computeBoundingBox();
+      const base = new THREE.BufferGeometry(); base.setAttribute('position', P); bound(base, d.box);
       const cut = (i, extra) => { const o = new THREE.BufferGeometry(); o.setAttribute('position', P); o.setAttribute('normal', N); if (extra) { o.setAttribute('color', C); if (UV) { o.setAttribute('uv', UV); o.setAttribute('look', L); } } o.setIndex(new THREE.BufferAttribute(i, 1)); o.boundingSphere = base.boundingSphere; o.boundingBox = base.boundingBox; return o; };
       for (const p of d.parts) add(cut(p.i, true), this.mats[p.mat], null, false);
       if (d.shape.length) add(cut(d.shape, false), this.shape, LAYER.CITY, true);
       if (d.flat.length) add(cut(d.flat, false), this.shape, LAYER.FLAT, false);
     }
     for (const c of d.loose) {
-      const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(c.p, 3)); o.setAttribute('normal', new THREE.BufferAttribute(c.n, 3)); o.setAttribute('uv', new THREE.BufferAttribute(c.uv, 2)); if (c.c) o.setAttribute('color', new THREE.BufferAttribute(c.c, 3)); o.setIndex(new THREE.BufferAttribute(c.i, 1));
+      const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(c.p, 3)); o.setAttribute('normal', new THREE.BufferAttribute(c.n, 3)); o.setAttribute('uv', new THREE.BufferAttribute(c.uv, 2)); if (c.c) o.setAttribute('color', new THREE.BufferAttribute(c.c, 3)); o.setIndex(new THREE.BufferAttribute(c.i, 1)); bound(o, c.box);
       const cast = c.mat !== 'tuft'; add(o, this.mats[c.mat], null, cast).layers.enable(cast ? LAYER.CITY : LAYER.FLAT);
     }
     if (near) this.stats.built++;
@@ -110,6 +112,14 @@ export class City {
 
   // Everything round a point in full, now: for loading, and for pictures.
   async settle(p, engine) { for (let i = 0; i < 2000; i++) { this.update(p, engine?.shadows); if (!this.queue.length && !this.jobs.size && !this.ready.length) return; await new Promise((ok) => setTimeout(ok, this.ready.length ? 0 : 4)); } }
+
+  // One scrap of everything a detailed square can be made of, for the rehearsal.
+  samples() {
+    const made = (mat, keys) => { const g = new THREE.BufferGeometry(); for (const [k, n] of keys) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(9 / 3 * n), n)); g.setIndex([0, 1, 2]); const o = new THREE.Mesh(g, mat); o.receiveShadow = true; o.frustumCulled = false; return o; };
+    const P = ['position', 3], N = ['normal', 3], C = ['color', 3], U = ['uv', 2], out = [];
+    for (const [k, m] of Object.entries(this.mats)) if (k === 'rail' || k === 'leaf' || k === 'tuft') { const o = made(m, [P, N, U, C]); o.layers.enable(k === 'tuft' ? LAYER.FLAT : LAYER.CITY); o.castShadow = k !== 'tuft'; out.push(o); } else if (k !== 'far') out.push(made(m, [P, N, C]));
+    return out;
+  }
 
   // What stops a body, a bullet or a glance.
   solids(physics) {

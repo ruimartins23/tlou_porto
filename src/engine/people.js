@@ -52,10 +52,14 @@ function coarse(g, cell = 0.034) {
 
 // ---------------------------------------------------------------- how a body looks
 // rot: how far gone (0 alive, 1 long dead on its feet). dirt: weather and years. tint: cloth.
-function dress(id, { rot = 0, dirt = 0.4, tint = '#ffffff', seed = 0, blood = 0 }) {
-  const m = new THREE.MeshStandardNodeMaterial();
+// Everyone cast from the same model wears one material; what differs is read off the body.
+const WEAR = new Map();
+function dress(id) {
+  if (WEAR.has(id)) return WEAR.get(id);
+  const m = new THREE.MeshStandardNodeMaterial(); m.name = `body ${id}`;
   const D = texture(tex(`people/${id}_d`, true)), uvw = uv();
-  const U = { rot: uniform(rot), dirt: uniform(dirt), blood: uniform(blood), seed: uniform(seed), tint: uniform(new THREE.Color(tint)) };
+  const own = (k, v) => uniform(v).onObjectUpdate(({ object }) => object.userData.look?.[k]);
+  const U = { rot: own('rot', 0), dirt: own('dirt', 0.4), blood: own('blood', 0), seed: own('seed', 0), tint: own('tint', new THREE.Color('#ffffff')) };
   const left = step(uvw.x, 0.5), high = step(uvw.y, 0.5);
   const skin = left.mul(high), hair = left.mul(float(1).sub(high));
   // the eyes have a corner of the atlas to themselves
@@ -95,7 +99,8 @@ function dress(id, { rot = 0, dirt = 0.4, tint = '#ffffff', seed = 0, blood = 0 
   m.normalNode = normalMap(texture(tex(`people/${id}_n`)), vec2(1, 1));
   m.aoNode = skySeen(positionWorld, normalize(normalWorldGeometry));
   m.side = THREE.DoubleSide;               // hair and hems are single sheets
-  return { m, U };
+  WEAR.set(id, m);
+  return m;
 }
 
 // ---------------------------------------------------------------- how a body moves
@@ -119,9 +124,9 @@ export class Body {
       if (b.parent >= 0) list[b.parent].add(list[i]);
     });
     this.hipY = list[0].position.y; this.hipZ = list[0].position.z;
-    const { m, U } = dress(id, look);
-    this.look = U;
-    const mesh = this.mesh = new THREE.SkinnedMesh(g, m);
+    const { rot = 0, dirt = 0.4, tint = '#ffffff', seed = 0, blood = 0 } = look;
+    const mesh = this.mesh = new THREE.SkinnedMesh(g, dress(id));
+    mesh.userData.look = { rot, dirt, blood, seed, tint: new THREE.Color(tint) };
     mesh.add(list[0]);
     mesh.updateMatrixWorld(true);
     mesh.bind(new THREE.Skeleton(list));

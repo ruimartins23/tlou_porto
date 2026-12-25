@@ -16,6 +16,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e).split('\n')[0]));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 180)); });
 
+await page.addInitScript(() => { window.__cold = true; });    // no need to rehearse the picture
 await page.goto(URL, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 40000 });
 await page.evaluate(async () => window.__THREE_GAME_TEST_HOOKS__.setState('active-play'));

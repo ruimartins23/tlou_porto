@@ -4,7 +4,7 @@
 // walk: nothing can kill you, so it answers "can it be finished on foot, and how far is
 // it?"; fight: it aims, reloads, bandages, dies and comes back like anyone else.
 import { chromium } from '@playwright/test';
-const from = +(process.argv[2] ?? -1), to = +(process.argv[3] ?? 13), mode = process.argv[4] || 'walk', diff = process.env.DIFF || 'normal', cap = +(process.env.CAP || 900);
+const from = +(process.argv[2] ?? -1), to = +(process.argv[3] ?? 13), mode = process.argv[4] || 'walk', diff = process.env.DIFF || 'normal', cap = +(process.env.CAP || 1300);
 const b = await chromium.launch({ channel: 'chromium' }), p = await b.newPage({ viewport: { width: 640, height: 400 } }), errs = []; p.on('pageerror', (e) => errs.push(String(e.stack || e).slice(0, 300)));
 await p.addInitScript(() => { window.WebSocket = class { constructor() { this.readyState = 0; } addEventListener() {} removeEventListener() {} send() {} close() {} }; });
 await p.addInitScript((d) => localStorage.setItem('cinza.settings', JSON.stringify({ difficulty: d })), diff);

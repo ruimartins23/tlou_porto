@@ -65,6 +65,14 @@ export class Engine {
 
   async init() {
     await this.renderer.init();
+    // A shader once made is kept. Left alone, three drops each one the moment nothing on
+    // screen wears it, and makes it again, in the middle of a frame, when you turn back.
+    this.renderer._nodes.nodeBuilderCache.delete = () => false;
+    this.renderer._pipelines._releaseProgram = this.renderer._pipelines._releasePipeline = () => {};
+    // The river's mirror is drawn from inside another pass. What follows it in that pass would
+    // be taken for lit the way the mirror was, and get a second shader made for nothing.
+    const lights = this.renderer.lighting, done = lights.finishRender.bind(lights);
+    lights.finishRender = (scene) => { done(scene); this.renderer.info.calls++; };
     this.webgpu = !!this.renderer.backend.isWebGPUBackend;
     const dev = this.renderer.backend.device;
     if (dev) {
