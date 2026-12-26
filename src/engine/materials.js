@@ -8,10 +8,7 @@
 // pools where noise says the ground is low, moss on what faces up, grime, and plaster that
 // has fallen away to the masonry behind it.
 import * as THREE from 'three';
-import {
-  Fn, vec2, vec3, vec4, float, step, texture, texture3D, positionWorld, positionGeometry, normalGeometry, normalWorldGeometry,
-  cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, cameraPosition, fwidth, If, Loop, Break, int, ivec2, min, atan,
-} from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, step, texture, texture3D, positionWorld, positionGeometry, normalGeometry, normalWorldGeometry, cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, log2, cross, dFdx, dFdy, cameraPosition, fwidth, If, Loop, Break, int, ivec2, min, atan, uv } from 'three/tsl';
 import { tex } from './assets.js';
 
 // Four octaves of tiling value noise per channel, each channel its own field.
@@ -109,10 +106,10 @@ export const skySeen = Fn(([P, N]) => {
 
 // What a puddle at P mirrors: follow the ray it sends up over a map of how high the city
 // stands. Returns how much of the sky is hidden behind houses, and the light on them.
-const mirrored = Fn(([P, V, pool]) => {
+const mirrored = Fn(([P, V, pool, N]) => {
   const out = vec2(0, 0).toVar();
   If(pool.greaterThan(0.02), () => {
-    const R = reflect(V, vec3(0, 1, 0)).toVar(), t = float(0.9).toVar(), was = float(0).toVar(), a = float(0).toVar(), b = float(0).toVar();
+    const R = reflect(V, N).toVar(), t = float(0.9).toVar(), was = float(0).toVar(), a = float(0).toVar(), b = float(0).toVar();
     Loop({ start: int(0), end: int(11), type: 'int', condition: '<' }, () => {
       const q = P.add(R.mul(t)).toVar(), h = tallOver(q.xz);
       const k = smoothstep(t.mul(-0.10).sub(0.5), t.mul(0.10).add(0.5), h.sub(q.y)).toVar();
@@ -210,10 +207,10 @@ export function surface(o) {
     color = color.mul(hashOf(cell.add(o.courses[0])).sub(0.5).mul(0.26).add(1)).mul(mix(vec3(1), vec3(deep).mul(vec3(1.02, 1, 0.94)), j)); ao = ao.mul(mix(float(1), float(0.55), j));
     n = n.add(vec3(select(d.x.lessThan(d.y), f.x.sub(0.5).sign(), float(0)), select(d.y.lessThanEqual(d.x), f.y.sub(0.5).sign(), float(0)), 0).mul(j.mul(0.7)));
   }
-  if (o.speckle) {
-    const s = texture(NOISE, g.uv.mul(4.3)).r.sub(0.5).add(texture(NOISE, g.uv.mul(11)).g.sub(0.5));
-    color = color.mul(s.mul(o.speckle).add(1));
-  }
+  // Granite is grains: grey feldspar, clear quartz, black mica, each a few millimetres across.
+  // The scan of a cut face is kept as a multiplier, half grey for "as it was". From further off
+  // it averages itself away, as the stone does.
+  if (o.speckle) color = color.mul(mix(vec3(1), texture(tex('granite_grain_d'), turn(g.uv, 1.1).div(0.86)).rgb.mul(2), Math.min(1, o.speckle * 1.25)));
   if (o.grime) {
     const streak = texture(NOISE, vec2(g.uv.x.div(2.1), g.uv.y.div(17))).b;
     const k = smoothstep(0.5, 0.86, streak).mul(o.grime).mul(select(g.up, float(0.3), float(1)));
@@ -243,7 +240,7 @@ export function surface(o) {
   const w = normalize(g.T.mul(n.x).add(g.B.mul(n.y)).add(g.N.mul(n.z))).toVar();
   m.colorNode = color;
   if (mirror) {
-    const V = normalize(positionWorld.sub(cameraPosition)), M = mirrored(positionWorld, V, mirror).toVar();
+    const V = normalize(positionWorld.sub(cameraPosition)), M = mirrored(positionWorld, V, mirror, vec3(0, 1, 0)).toVar();
     const f = pow(float(1).sub(abs(V.y)), 5).mul(0.96).add(0.03);
     ao = ao.mul(mix(float(1), float(0.45), M.x.mul(mirror)));
     m.emissiveNode = mix(vec3(0.40, 0.36, 0.32), vec3(0.10, 0.115, 0.13), overcast).mul(M.y).mul(M.x).mul(f).mul(mirror);
@@ -322,21 +319,33 @@ export function bark() {
   return m;
 }
 
-// Leaves as cards: lit from both sides, and the light that comes through is yellower.
-function leafTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); let s = 77; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 95; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 104, l = 11 + r() * 13, v = 110 + r() * 130; x.save(); x.translate(128 + Math.cos(a) * d, 128 + Math.sin(a) * d); x.rotate(r() * 6.28); x.fillStyle = `rgb(${v * 0.95},${v},${v * 0.8})`; x.beginPath(); x.moveTo(-l, 0); x.quadraticCurveTo(0, -l * 0.62, l, 0); x.quadraticCurveTo(0, l * 0.62, -l, 0); x.fill(); x.strokeStyle = `rgba(40,40,30,.5)`; x.lineWidth = 1; x.beginPath(); x.moveTo(-l, 0); x.lineTo(l, 0); x.stroke(); x.restore(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+// Thin ironwork drawn on a flat sheet. Close by, a bar is cut out of it, hard. Once a bar is
+// thinner than a pixel, cutting gives all of it or none and the railing blinks as you walk:
+// from there it is laid over what is behind it, as much as it covers. `map`: 0.6 m by 1 m.
+export function ironwork(map, o) {
+  const t = texture(map, uv()).r, fine = max(fwidth(uv().x).mul(0.6), fwidth(uv().y)), make = (extra) => { const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, ...o, ...extra }); m.aoNode = skySeen(positionWorld, normalize(normalWorldGeometry)); return m; };
+  const cut = make({}), soft = make({ transparent: true, depthWrite: false, forceSinglePass: true }); cut.name = 'railing'; soft.name = 'railing, far';
+  cut.maskNode = t.greaterThan(mix(0.45, 1.01, smoothstep(0.007, 0.014, fine))); cut.maskShadowNode = t.greaterThan(0.35); soft.opacityNode = t; return { cut, soft };
 }
+
+// Leaves as cards: lit from both sides, and the light that comes through is yellower.
 export function card(map, cut = 0.35) {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 1, alphaTest: cut }), t = texture(map, attribute('uv', 'vec2'));
   m.colorNode = vec4(t.rgb.mul(attribute('color', 'vec3')), t.a); m.normalNode = normalize(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz); m.aoNode = skySeen(positionWorld, vec3(0, 1, 0)); m.userData.painted = true; return m;
 }
+// Leaves: sprays laid out from scanned ones (tools/leaves.py). Each carries the normal of the
+// crown it belongs to, so a tree is lit as one round thing and not as a hundred flat cards.
 export function foliage() {
-  const m = card(leafTexture(), 0.4), L = normalize(vec3(-160, 76, 95)), V = normalize(positionWorld.sub(cameraPosition)); m.name = 'leaves';
-  m.normalNode = normalize(cameraViewMatrix.mul(vec4(normalize(vec3(0, 0.75, 0).add(L.mul(0.5))), 0)).xyz);
-  m.emissiveNode = attribute('color', 'vec3').mul(vec3(0.95, 1.05, 0.34)).mul(pow(max(dot(V, L), 0), 4)).mul(sunAt(positionWorld, vec3(0, 1, 0))).mul(float(1).sub(overcast)).mul(0.42);
-  return m;
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.88, alphaTest: 0.42 }), at = attribute('uv', 'vec2'), t = texture(tex('leaves', true), at), shade = attribute('color', 'vec3');
+  const L = normalize(vec3(-160, 76, 95)), V = normalize(positionWorld.sub(cameraPosition)), N = normalize(attribute('normal', 'vec3')); m.name = 'leaves';
+  // smaller copies of the picture average the gaps in, and a far tree would go bald
+  const less = max(log2(min(fwidth(at.x), fwidth(at.y)).mul(1024)), 0);
+  // and a spray seen from its edge is only a smear: leave it out, there are others behind it
+  const flat = normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), a = t.a.mul(less.mul(0.28).add(1)).mul(smoothstep(0.10, 0.34, abs(dot(flat, V))));
+  m.colorNode = vec4(t.rgb.mul(shade), a); m.normalNode = normalize(cameraViewMatrix.mul(vec4(N, 0)).xyz); m.aoNode = skySeen(positionWorld, normalize(N.add(vec3(0, 0.8, 0)))).mul(shade.g.mul(0.6).add(0.4));
+  // the sun behind a leaf comes through it, yellower than it went in
+  m.emissiveNode = t.rgb.mul(shade).mul(vec3(1.35, 1.2, 0.42)).mul(pow(max(dot(V, L), 0), 3).mul(0.75).add(0.10)).mul(sunAt(positionWorld, vec3(0, 1, 0))).mul(float(1).sub(overcast));
+  m.userData.painted = true; return m;
 }
 
 // Everything that is not a scan still stands in the same light: give it the sky it sees.
@@ -364,7 +373,7 @@ export function corrugated(o) {
 // Glazed tiles: a pattern repeated in metres, each tile a slightly different firing and a
 // slightly different angle to the light, with some of them fallen off.
 export function tiled({ map, size = 0.6, across = 4, lost = 0.3 }) {
-  const m = new THREE.MeshStandardNodeMaterial();
+  const m = new THREE.MeshPhysicalNodeMaterial();
   const g = project({});
   const uv = g.uv.div(size);
   const cell = uv.mul(across).floor(), f = uv.mul(across).fract();
@@ -374,17 +383,26 @@ export function tiled({ map, size = 0.6, across = 4, lost = 0.3 }) {
   const e = 0.045;
   const joint = smoothstep(0, e, f.x).mul(smoothstep(0, e, f.y)).mul(smoothstep(0, e, float(1).sub(f.x))).mul(smoothstep(0, e, float(1).sub(f.y)));
   const streak = texture(NOISE, vec2(g.uv.x.div(2.1), g.uv.y.div(17))).b;
-  const glaze = texture(map, uv).rgb.mul(h1.mul(0.16).add(0.8)).mul(mix(vec3(1), vec3(0.6, 0.56, 0.48), smoothstep(0.42, 0.85, streak)));
+  const glaze = texture(map, uv).rgb.mul(h1.mul(0.12).add(0.44)).mul(mix(vec3(1), vec3(0.6, 0.56, 0.48), smoothstep(0.42, 0.85, streak)));
   const D2 = texture(tex('white_plaster_02_d', true), g.uv.div(1.4)).rgb.mul(vec3(0.50, 0.44, 0.36));
   m.colorNode = mix(mix(vec3(0.33, 0.31, 0.28), glaze, joint), D2, gone);
-  m.roughnessNode = mix(mix(float(0.85), h2.mul(0.12).add(0.1), joint), float(0.95), gone);
+  m.roughnessNode = mix(mix(float(0.85), h2.mul(0.2).add(0.2), joint), float(0.95), gone);
   const n = vec2(h1.sub(0.5), h2.sub(0.5)).mul(0.055).mul(float(1).sub(gone));
   const w = normalize(g.N.add(g.T.mul(n.x)).add(g.B.mul(n.y)));
   m.normalNode = normalize(cameraViewMatrix.mul(vec3(w).toVec4(0)).xyz);
   m.aoNode = skySeen(positionWorld, w).mul(mix(float(0.7), float(1), joint));
+  polished(m, w, joint.mul(float(1).sub(gone)), 0.04, 0.3);      // thirty winters have taken the shine off
   return m;
 }
 const hashOf = (p) => sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453).fract();
+
+// Polished things in a narrow street mirror the houses over the way, not the open sky that
+// the picture of the surroundings is made of. `shine`: how much of the surface is polished.
+function polished(m, w, shine, f0, most = 1) {
+  const V = normalize(positionWorld.sub(cameraPosition)).toVar(), M = mirrored(positionWorld.add(normalize(normalWorldGeometry).mul(1.5)), V, shine, w).toVar(), f = pow(float(1).sub(clamp(dot(V, w).negate(), 0, 1)), 5).mul(1 - f0).add(f0);
+  m.specularIntensityNode = float(1).sub(M.x.mul(0.94)).mul(most);
+  m.emissiveNode = mix(vec3(0.34, 0.30, 0.26), vec3(0.09, 0.105, 0.12), overcast).mul(M.y).mul(M.x).mul(f).mul(shine).mul(most);
+}
 
 // Old window glass: almost black behind, never quite flat, so each pane catches its own sky.
 export function glazing() {
@@ -399,5 +417,6 @@ export function glazing() {
   m.ior = 1.9;
   m.normalNode = normalize(cameraViewMatrix.mul(vec3(w).toVec4(0)).xyz);
   m.aoNode = skySeen(positionWorld, w);
+  polished(m, w, float(1), 0.096);
   return m;
 }

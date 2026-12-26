@@ -6,6 +6,8 @@ import { surface } from '../engine/materials.js';
 import { BODY, SHOT, SIGHT, ALL } from '../engine/physics.js';
 
 let MATS = null;
+const metal = (w) => ({ addBox: (...a) => w.physics.made('metal', () => w.physics.addBox(...a)) });
+
 export function coachwork(world) {
   return MATS || (MATS = {
     paint: surface({ scan: 'white_plaster_02', name: 'coachwork', size: 1.7, painted: true, gain: 1.0, rough: 0.55, bump: 0.35, vary: 0.35, grime: 0.7, under: { scan: 'rusty_metal_04', size: 1.3, amount: 0.34 } }),
@@ -55,7 +57,7 @@ export function hatchback(world, x, y, z, yaw, { color = '#8a8f86', burnt = fals
   const slope = (x1, y1, x2, y2, w, off) => { const a = Math.atan2(y2 - y1, x2 - x1), L = Math.hypot(x2 - x1, y2 - y1); K.box(G, (x1 + x2) / 2 + off, (y1 + y2) / 2 + 0.03, 0, L * 0.86, 0.02, w, null, 0, 0, a); }; slope(0.92, 0.91, 0.22, 1.38, W * 0.80, 0.03); slope(-1.62, 0.95, -1.36, 1.40, W * 0.78, -0.03);
   for (const e of [-1, 1]) { K.box(mat, e * 1.84, 0.42, 0, 0.12, 0.17, W + 0.06, '#2d2c28'); for (const sd of [-1, 1]) K.box(burnt ? 'dark' : 'glass', e * (e > 0 ? 1.775 : 1.805), 0.66, sd * 0.55, 0.06, 0.15, 0.26); }
   WX.forEach((wx, i) => { for (const sd of [-1, 1]) if (!burnt || (i + (sd > 0 ? 1 : 0)) % 3) K.wheel(wx, R, sd * (W / 2 - 0.09), R, 0.17, burnt ? 0.12 : 0.05); });
-  K.put(x, y, z, yaw, { pitch, roll }); world.physics.addBox(x, z, 1.86, 0.80, y - 0.4, y + 0.93, yaw); world.physics.addBox(x - 0.33 * Math.cos(yaw), z + 0.33 * Math.sin(yaw), 1.12, 0.68, y + 0.9, y + 1.42, yaw);
+  K.put(x, y, z, yaw, { pitch, roll }); metal(world).addBox(x, z, 1.86, 0.80, y - 0.4, y + 0.93, yaw); metal(world).addBox(x - 0.33 * Math.cos(yaw), z + 0.33 * Math.sin(yaw), 1.12, 0.68, y + 0.9, y + 1.42, yaw);
 }
 
 // ---- anything long with a row of windows: bus, tram, metro. Nose towards +x.
@@ -69,7 +71,7 @@ export function coach(world, x, y, z, yaw, o) {
   for (let i = 0; i < bays; i++) if ((i * 5) % 3) for (const sd of [-1, 1]) K.box('paint', -L / 2 + 0.6 + i * w, sill + 0.1, sd * (W / 2 - 0.42), 0.1, 0.72, 0.62, '#4d3a2a');
   for (const [wx, rr] of wheels) for (const sd of [-1, 1]) K.wheel(wx, rr, sd * (W / 2 - 0.16), rr, 0.26, 0.04);
   fill?.(K); const g = K.put(x, y, z, yaw, { pitch, roll });
-  world.physics.addBox(x, z, L / 2 + 0.06, W / 2 + 0.03, y - 0.6, y + sill + 0.05, yaw); world.physics.addBox(x, z, L / 2, W / 2, y + sill, y + H, yaw, BODY); world.physics.addBox(x, z, L / 2, W / 2, y + head, y + H, yaw, SHOT | SIGHT); for (const e of [-1, 1]) world.physics.addBox(x + e * Math.cos(yaw) * L * 0.25, z - e * Math.sin(yaw) * L * 0.25, 0.1, W / 2, y + sill, y + head, yaw, SIGHT); return g;
+  metal(world).addBox(x, z, L / 2 + 0.06, W / 2 + 0.03, y - 0.6, y + sill + 0.05, yaw); metal(world).addBox(x, z, L / 2, W / 2, y + sill, y + H, yaw, BODY); metal(world).addBox(x, z, L / 2, W / 2, y + head, y + H, yaw, SHOT | SIGHT); for (const e of [-1, 1]) metal(world).addBox(x + e * Math.cos(yaw) * L * 0.25, z - e * Math.sin(yaw) * L * 0.25, 0.1, W / 2, y + sill, y + head, yaw, SIGHT); return g;
 }
 export const bus = (world, x, y, z, yaw, o = {}) => coach(world, x, y, z, yaw, { L: 11.6, W: 2.5, H: 3.0, base: 0.34, sill: 1.12, head: 2.32, low: '#d9d6cc', high: '#e2dfd5', trim: '#2f5f95', bays: 8, doors: [0, 4, 7], wheels: [[-3.4, 0.48], [3.7, 0.48]], r: 0.22, fill: (K) => { for (const sd of [-1, 1]) K.box('paint', 0, 0.62, sd * 1.256, 11.0, 0.34, 0.012, '#2f5f95'); K.box('iron', -2, 3.05, 0, 2.2, 0.22, 1.5); }, ...o });
 export const tram = (world, x, y, z, yaw, o = {}) => coach(world, x, y, z, yaw, { L: 8.6, W: 2.25, H: 3.12, base: 0.46, sill: 1.32, head: 2.42, low: '#c9942c', high: '#e0d3ae', trim: '#5b2f1c', bays: 7, doors: [0, 6], wheels: [[-1.1, 0.36], [1.1, 0.36]], r: 0.3, roof: '#8b8676', fill: (K) => {

@@ -1,4 +1,6 @@
 // CINZA — people, infected, and companion AI.
+import { Ragdoll } from './engine/ragdoll.js';
+import { UPPER } from './engine/motion.js';
 import * as THREE from 'three';
 import { person, infected, corvo } from './bodies.js';
 import { SIGHT, SHOT } from './engine/physics.js';
@@ -213,6 +215,8 @@ export class Enemy {
     this.looted = false;   // bodies can be searched once
     this.walker = new Walker(world, this.group.position, 0.32);
     this.body = this.walker.body;
+    this.away = 99; this.claw = null; this.feel = (x, z) => world.physics.support(x, z, this.group.position.y, 0.5, 0.04);
+    this.figure.onStep = () => { if (!this.dead && this.away < 32) this.audio?.play(this.type === 'corvo' ? 'stepBoot' : 'stepInfected', this.group.position); };
     this.preyLow = false;   // set by main: the player is crouched
 
     // cover-combat state (Corvos)
@@ -282,7 +286,7 @@ export class Enemy {
     this.releaseCover();
     this.group.position.copy(this.home);
     this.group.rotation.set(0, 0, 0);
-    Object.assign(this.figure.s, { amp: 0, run: 0, lunge: 0, reach: 0, crouch: 0, flinch: 0, fall: 0, look: 0, aim: 0 });
+    Object.assign(this.figure.s, { amp: 0, run: 0, lunge: 0, reach: 0, crouch: 0, flinch: 0, fall: 0, look: 0, aim: 0 }); this.figure.doll = this.figure.jolt = null; this.figure.over.length = 0; this.claw = null;
     this.crouch = 0;
     this.crouchWanted = false;
     this.hunting = 0;
@@ -411,7 +415,14 @@ export class Enemy {
     return false;
   }
 
-  takeHit(dmg, fromDir, { stun = 0.4, melee = false, silent = false } = {}) {
+  // what is left when the life goes out of it falls where the blow sends it
+  drop(dir, force, part = 'body', side = 1) {
+    const F = this.figure, S = F.s; S.reach = S.lunge = S.aim = 0; F.over.length = 0; this.claw = null; if (this.away > 45 || !this.group.visible || !this.group.parent) return;
+    const h = part === 'leg' ? -0.2 : 0.12, at = { head: 'head', arm: side > 0 ? 'arm.L' : 'arm.R', leg: side > 0 ? 'shin.L' : 'shin.R' }[part] || 'chest';
+    F.doll = new Ragdoll(F, this.world.physics, { x: this.goX || 0, z: this.goZ || 0 }, { x: dir.x * force, y: force * h, z: dir.z * force, at }); F.doll.thud = (k) => this.audio?.play('bodyFall', this.group.position, { loud: k });
+  }
+
+  takeHit(dmg, fromDir, { stun = 0.4, melee = false, silent = false, part = 'body', force = 2.2, side = Math.random() < 0.5 ? 1 : -1 } = {}) {
     if (this.dead) return false;
     if (this.idle) return false;
     this.hp -= dmg;
@@ -420,6 +431,7 @@ export class Enemy {
     this.walker.shove(fromDir.x * back, fromDir.z * back);
     this.flinchT = 0.18;          // visible recoil (read in update)
     this.hitPunch = 1;            // squash on contact — impact you can see, not just hear
+    { const r = this.group.rotation.y, c = Math.cos(r), n = Math.sin(r); this.figure.jolt = { part, side, k: silent ? 0.35 : Math.min(1.25, 0.55 + force * 0.12), x: fromDir.x * c - fromDir.z * n + (melee ? side * 0.7 : 0), z: fromDir.x * n + fromDir.z * c }; }
     this.releaseCover?.();
     if (!silent) this.audio?.play(melee ? 'meleeHit' : 'hitFlesh', this.group.position);
     if (this.hp <= 0 && this.cfg.boss) { this.hp = 1; this.downed = this.idle = true; this.cancelAttack(); return false; }
@@ -431,6 +443,7 @@ export class Enemy {
       const at = this.group.position.clone(); at.y += 1.0;
       this.world.burst?.(this.type === 'corvo' ? 'blood' : 'spore', at, null, 2.4);
       this.audio?.play(this.type === 'corvo' ? 'manDown' : 'infectedDown', this.group.position);
+      this.drop(fromDir, silent ? 0.4 : force, part, side);
       return true;
     } else {
       if (this.type === 'corvo') this.call('hurt', null, { chance: 0.7 });
@@ -451,7 +464,7 @@ export class Enemy {
     this.state = 'dead';
     this.deathT = 0;
     this.hp = 0;
-    this.audio?.play('takedown');
+    this.audio?.play('takedown'); { const r = this.group.rotation.y; this.drop({ x: -Math.sin(r), z: -Math.cos(r) }, 0.9); }     // let down backwards, onto whoever has hold of it
   }
 
   // is the player positioned for a stealth takedown? (behind/beside an unaware enemy)
@@ -500,14 +513,14 @@ export class Enemy {
       }
       this.deathT += dt;
       // the knees go, then the rest; once it is lying still there is nothing left to work out
-      if (S.fall < 1) { S.fall = Math.min(1, this.deathT / 0.95); S.reach = S.lunge = S.aim = 0; F.pose(dt); }
+      if (F.doll) { if (!F.doll.asleep) F.pose(dt); S.fall = 1; } else if (S.fall < 1) { S.fall = Math.min(1, this.deathT / 0.95); S.reach = S.lunge = S.aim = 0; F.pose(dt); }
       return;
     }
     if (this.idle) {              // somebody who is only standing there, watching you
       this.faceToward(playerPos, dt, 3); F.walk(0, dt); S.look += (0 - S.look) * Math.min(1, dt * 4); F.detail(p.distanceTo(playerPos)); F.pose(dt); return;
     }
     if (this.stunT > 0) {
-      this.cancelAttack();          // a hit interrupts the swing
+      this.cancelAttack(); this.claw = null; this.figure.over.length = 0;          // a hit interrupts the swing
       this.stunT -= dt;
       if (this.flinchT > 0) this.flinchT -= dt;
       F.walk(0, dt); S.lunge = 0; F.pose(dt);
@@ -635,8 +648,8 @@ export class Enemy {
     // the body, from what it is doing: ground covered, what it wants, what it is afraid of
     const walking = this.state === 'patrol' || this.state === 'investigate' || this.state === 'chase';
     const went = Math.hypot(p.x - sx, p.z - sz), away = Math.hypot(p.x - playerPos.x, p.z - playerPos.z);
-    const soft = Math.min(1, dt * 7), hunting = this.state === 'chase';
-    F.walk(went, dt);
+    const soft = Math.min(1, dt * 7), hunting = this.state === 'chase'; this.away = away; this.goX = (p.x - sx) / Math.max(dt, 1e-3); this.goZ = (p.z - sz) / Math.max(dt, 1e-3);
+    F.terrain = away < 18 ? this.feel : null; this.follow(dt); F.walk(went, dt);
     if (this.type === 'corvo') {
       S.crouch = this.crouch;
       S.aim += ((hunting && (this.peekT > 0 || away < this.cfg.shootRange * 0.6 && !this.crouchWanted) && this.windT <= 0 ? 1 : 0) - S.aim) * soft;
@@ -651,13 +664,12 @@ export class Enemy {
     this.poseT = (this.poseT || 0) + dt; this.poseN = (this.poseN || 0) + 1;
     F.detail(away);
     if (this.group.visible && (away < 26 || this.poseN % 3 === 0)) { F.pose(this.poseT); this.poseT = 0; }
-    if (walking) {
-      this.stepD = (this.stepD || 0) + went;
-      if (this.stepD > (hunting ? 1.5 : 0.95)) {
-        this.stepD = 0;
-        if (away < 42) this.audio?.play(this.type === 'corvo' ? 'stepBoot' : 'stepInfected', p);
-      }
-    }
+  }
+
+  // The blow itself, from drawing back to following through. It outlives the moment it lands.
+  follow(dt) {
+    const c = this.claw, O = this.figure.over; O.length = 0; if (!c) return; c.t += dt; const [a, hit, end] = c.beat, on = c.t < c.wind ? c.t / c.wind : 1 + (c.t - c.wind) / 0.46;
+    if (on >= 2) { this.claw = null; return; } O.push({ name: c.name, u: on < 1 ? a + (hit - a) * on ** 1.5 : hit + (end - hit) * (on - 1), k: Math.min(1, c.t / 0.09, (2 - on) / 0.45), only: UPPER });
   }
 
   // how much of its height is showing, for anything aimed at it
@@ -685,7 +697,7 @@ export class Enemy {
     this.world.windups++;
     this.attackT = this.cfg.attackCooldown;
     this.windMax = this.windT = this.cfg.windup ?? 0.36;
-    this._pendingAttack = onAttack;
+    this._pendingAttack = onAttack; this.claw = { t: 0, wind: this.windMax, ...(this.type === 'corvo' ? { name: 'hook', beat: [0, 0.58, 1] } : { name: 'zclaw', beat: [0, 0.36, 0.95] }) };
     this.audio?.play('attackSnarl', this.group.position);
   }
 
@@ -818,7 +830,8 @@ export class Enemy {
 export class Follower {
   constructor(scene, world) {
     this.world = world;
-    this.figure = person('beatriz', { dirt: 0.3 });
+    this.figure = person('beatriz', { dirt: 0.3 }); this.figure.terrain = (x, z) => world.physics.support(x, z, this.group.position.y, 0.5, 0.04);
+    this.figure.onStep = () => { if (this.figure.v > 0.5) this.audio?.play(this.figure.v > 4 ? 'stepRun' : 'step', this.group.position, { loud: 0.45 }); };
     this.group = this.figure.group;
     this.group.visible = false;
     scene.add(this.group);
@@ -842,7 +855,8 @@ export class Follower {
   // Somewhere behind the player that she could have been standing all along.
   catchUp(playerPos, playerYaw) {
     const nav = this.world.nav, feet = playerPos.y - EYE;
-    for (const [back, side] of [[2.2, 0.8], [2.2, -0.8], [1.6, 0], [1, 0]]) {
+    // (behind the lens, that is, which hangs a good two metres back, and on its far side)
+    for (const [back, side] of [[3.3, -0.9], [3.3, 0.5], [2.4, -1.4], [1.2, -1.4], [2.2, -0.8], [1.6, 0], [1, 0]]) {
       const x = playerPos.x + Math.sin(playerYaw) * back + Math.cos(playerYaw) * side;
       const z = playerPos.z + Math.cos(playerYaw) * back - Math.sin(playerYaw) * side;
       const n = nav ? nav.near(x, feet, z, 1, 2) : -1;    // a flight of stairs drops a metre in two
@@ -861,6 +875,19 @@ export class Follower {
     }
   }
 
+  // Her place is at your left hand: the lens hangs over the right shoulder.
+  // The other side will do, or in front, if a wall is there. It does not swing round with every
+  // glance, only when you move off or when she would be standing in the picture.
+  place(playerPos, yaw, feet, moving, inWay) {
+    const s = this.slot ||= { x: 0, z: 0, yaw: 99, ok: false, t: 0 }; let turn = yaw - s.yaw; turn = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
+    if (s.ok && !(moving && turn > 0.35) && !inWay && Math.hypot(playerPos.x - s.px, playerPos.z - s.pz) < 0.5 && s.t++ < 20) return s;
+    if (!moving && !inWay && s.ok) yaw = s.yaw; const c = Math.cos(yaw), n = Math.sin(yaw), P = this.world.physics; s.ok = false; s.t = 0; s.yaw = yaw; s.px = playerPos.x; s.pz = playerPos.z;
+    for (const [back, side] of [[-0.1, -1.35], [0.5, -1.3], [-0.7, -1.25], [-1.3, -0.9], [-0.9, 1.35], [-1.7, 0.7]]) {
+      const x = playerPos.x + n * back + c * side, z = playerPos.z + c * back - n * side, y = this.world.groundNear(x, z, feet, 0.6, 0.9); if (y === null || P.blocked(x, z, y, 0.26, 1.4, 0.35) || !P.clear(playerPos.x, playerPos.y - 0.6, playerPos.z, x, y + 1.05, z, 1, 0.1)) continue;
+      s.x = x; s.z = z; s.y = y; s.ok = true; break;
+    } return s;
+  }
+
   update(dt, t, playerPos, playerYaw, playerMoving) {
     if (!this.active) return;
     const p = this.group.position, x0 = p.x, z0 = p.z;
@@ -875,12 +902,17 @@ export class Follower {
     this.lostT = far || this.walker.stillT > 1.6 ? this.lostT + dt : 0;
     if (this.lostT > (d > 26 ? 0 : 0.8)) { this.catchUp(playerPos, playerYaw); return; }
 
-    this.walking = this.walking ? d > 1.9 : d > 2.6;      // no dithering on the threshold
+    const L = this.lens, near = L ? Math.hypot(L.x - p.x, L.z - p.z) : 9, inWay = near < 1.15 && Math.abs(L.y - p.y - 1.2) < 1.3; this.group.visible = !(near < 0.42 && L.y - p.y < 1.75);
+    const s = d < 6 ? this.place(playerPos, playerYaw, feet, playerMoving, inWay) : null, e = s?.ok ? Math.hypot(s.x - p.x, s.z - p.z) : Infinity;
+    this.walking = s?.ok ? (this.walking ? e > 0.35 : e > (inWay ? 0.4 : 1.1)) : (this.walking ? d > 1.9 : d > 2.6);      // no dithering on the threshold
     if (this.walking) {
-      const speed = d > 8 ? 7.4 : d > 4.5 ? 5.8 : 3.6;
+      const speed = d > 8 ? 7.4 : s?.ok ? Math.min(7.3, 1.6 + e * 1.9) : d > 4.5 ? 5.8 : 3.8;
       const to = this._to || (this._to = { x: 0, y: 0, z: 0 });
-      to.x = playerPos.x; to.y = feet; to.z = playerPos.z;
+      if (s?.ok) { to.x = s.x; to.y = s.y; to.z = s.z; } else { to.x = playerPos.x; to.y = feet; to.z = playerPos.z; }
+      // round you, not through you: aim off to whichever side is shorter
+      if (s?.ok && d < 1.5) { const ux = to.x - p.x, uz = to.z - p.z, l = Math.hypot(ux, uz) || 1, along = (dx * ux + dz * uz) / l, off = (dx * uz - dz * ux) / l; if (along > 0 && along < l && Math.abs(off) < 0.75) { const k = this.round ||= off > 0 ? -1 : 1, m = 1.0 - Math.abs(off) * 0.5; to.x = playerPos.x + (uz / l) * k * m; to.z = playerPos.z - (ux / l) * k * m; } else this.round = 0; } else this.round = 0;      // one side or the other, and stay with it
       turnTo(this.group, this.walker.walk(to, speed, dt), dt * 8);
+      if (d < 0.7) this.walker.shove(((-dx / (d || 1)) || 0.7) * dt * 2.4, ((-dz / (d || 1)) || 0.7) * dt * 2.4);
     } else {
       this.walker.vx = this.walker.vz = 0;
       if (d > 0.8) turnTo(this.group, Math.atan2(dx, dz), dt * 3);

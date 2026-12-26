@@ -29,7 +29,7 @@ export const UI_TEXT = {
     'Relevo: Copernicus DEM, © DLR e.V. 2010–2014 e © Airbus Defence and Space GmbH 2014–2018, fornecido no âmbito do COPERNICUS pela União Europeia e pela ESA'),
   soundCredit: L('Voices synthesised with Kokoro and its European Portuguese fine-tune by logus2k; the infected from CC0 recordings by artisticdude and Darsycho',
     'Vozes sintetizadas com o Kokoro e a sua afinação para português europeu por logus2k; os infetados a partir de gravações CC0 de artisticdude e Darsycho'),
-  scanCredit: L('Scans by Poly Haven and bodies by MakeHuman, CC0', 'Digitalizações da Poly Haven e corpos do MakeHuman, CC0'),
+  scanCredit: L('Scans by Poly Haven and ambientCG, bodies by MakeHuman, CC0', 'Digitalizações da Poly Haven e da ambientCG, corpos do MakeHuman, CC0'),
   paused: L('Paused', 'Em pausa'),
   resume: L('Resume', 'Continuar'),
   tryAgain: L('Try Again', 'Tentar de novo'),

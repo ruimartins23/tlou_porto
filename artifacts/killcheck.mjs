@@ -36,8 +36,7 @@ const r = await p.evaluate(async () => {
       await frame();
       for (let i = 0; i < 160 && !e.dead; i++) {
         if (!e.active) e.setActive(true);                 // the festival crowd sleeps until its chapter
-        P.yaw = Math.atan2(-(ep.x - P.position.x), -(ep.z - P.position.z));
-        P.pitch = Math.atan2(ep.y + 1.15 - P.position.y, Math.hypot(ep.x - P.position.x, ep.z - P.position.z));
+        P.aimAt(ep.x, ep.y + 1.15, ep.z);
         const W = g.weapons;
         if (W.ammoInMag[W.active] === 0 && W.canReload()) W.reload();
         W.fire();

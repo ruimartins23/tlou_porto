@@ -85,6 +85,12 @@ export class UI {
     if (this._aiming !== aiming) { this._aiming = aiming; c.classList.toggle('aim', !!aiming); }
   }
 
+  // a gun carried low is not pointed at anything: the reticle steps back until it is raised,
+  // and warms when what is under it is alive
+  setTarget(on, rest) {
+    const c = $('crosshair'); if (this._onT !== on) { this._onT = on; c.classList.toggle('on', !!on); } if (this._rest !== rest) { this._rest = rest; c.classList.toggle('rest', !!rest); }
+  }
+
   setCrosshairVisible(on) {
     $('crosshair').classList.toggle('hidden', !on);
   }

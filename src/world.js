@@ -472,7 +472,7 @@ export class World {
     post.position.set(x, groundY - (broken ? 0.05 : 0), z);
     post.rotation.set(0, (x * 1.7 + z) % 3, broken ? 0.13 : 0, 'ZYX');
     this.scene.add(post);
-    this.physics.addCylinder(x, z, 0.17, groundY, groundY + 4.6, BODY | SHOT);
+    this.physics.made('metal', () => this.physics.addCylinder(x, z, 0.17, groundY, groundY + 4.6, BODY | SHOT));
     if (!broken && light) {
       const top = groundY + 3.3 * K;
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(5.2, 3.0, 1.2) }));
@@ -556,8 +556,7 @@ export class World {
     grp.rotation.y = rotY;
     this.scene.add(grp);
     // turned with the car: the body, then the roof set in from its ends
-    this.physics.addBox(x, z, 2.16, 0.88, groundY, groundY + 0.95, rotY);
-    this.physics.addBox(x, z, 1.15, 0.74, groundY + 0.9, groundY + 1.36, rotY);
+    this.physics.made('metal', () => { this.physics.addBox(x, z, 2.16, 0.88, groundY, groundY + 0.95, rotY); this.physics.addBox(x, z, 1.15, 0.74, groundY + 0.9, groundY + 1.36, rotY); });
     this.occluders.push(car);
     return grp;
   }

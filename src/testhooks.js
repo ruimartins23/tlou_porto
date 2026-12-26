@@ -50,7 +50,7 @@ export function installTestHooks(ctx) {
     ctx.player.teleport(v.pos[0], (y === null ? v.pos[1] : y) + 0.1, v.pos[2], v.yaw);
     ctx.player.pitch = v.pitch;
     const fy = y === null ? v.pos[1] : y;
-    ctx.follower.teleportTo(new THREE.Vector3(v.pos[0] + 1.4, fy, v.pos[2] + 1.2));
+    { const c = Math.cos(v.yaw), n = Math.sin(v.yaw), x = v.pos[0] - n * 0.1 - c * 1.35, z = v.pos[2] - c * 0.1 + n * 1.35; ctx.follower.teleportTo(new THREE.Vector3(x, ctx.world.groundNear(x, z, fy, 1, 1.5) ?? fy, z)); }
     if (ctx.story.stage < v.stage) ctx.story.setStage(v.stage);
     ctx.weather.setStage(ctx.story.stage, true);
     // a capture at stage N should carry the kit the player would actually have by then
@@ -143,7 +143,7 @@ export function installTestHooks(ctx) {
       // nobody else in the portrait: a passer-by stands somewhere new every time
       for (const e of ctx.enemies) if (!cast.includes(e) && e.group.position.distanceTo(p) < 40) e.group.position.y -= 60;
       cast.forEach((e, i) => {
-        const x = p.x + 0.35 + i * 1.05, z = p.z + 3.2;
+        const x = p.x - 0.55 - i * 1.1, z = p.z + 3.4;     // to the right of her, where the lens looks past
         e.group.position.set(x, ctx.world.groundAt(x, z, p.y + 1) ?? p.y - 1.68, z);
         e.group.rotation.set(0, Math.PI, 0);   // face the camera
         still(e.figure, { phase: 1.0 + i * 0.8, amp: 0.6, t: 3 + i });
@@ -151,7 +151,7 @@ export function installTestHooks(ctx) {
       });
       // Beatriz stands for the portrait too: left to herself she is caught mid-breath, turning
       // to look at somebody, and the picture differs by a head's width from one run to the next
-      const b = ctx.follower, bx = p.x + 1.4, bz = p.z + 1.45;
+      const b = ctx.follower, bx = p.x + 1.15, bz = p.z + 2.3;
       b.teleportTo(new THREE.Vector3(bx, ctx.world.groundAt(bx, bz, p.y + 1) ?? p.y - 1.68, bz));
       b.group.rotation.set(0, Math.PI + 0.45, 0);
       still(b.figure, { phase: 0.4, t: 5 });
@@ -185,6 +185,16 @@ export function installTestHooks(ctx) {
 
     // Stops simulation on the next frame boundary while rendering continues, so a
     // capture cannot drift into a different state while the shot is being set up.
+    advance: (sec) => ctx.advance(sec),
+    // For a portrait: everybody holds their breath and the lens stops easing, so that the same
+    // scene is the same picture every time. Call it once the clock has been stopped.
+    compose() {
+      const P = ctx.player, I = ctx.ines, F = ctx.follower, W = ctx.weapons, gun = W.activeWeapon?.kind === 'gun'; P.vel.x = P.vel.z = 0; P.stepOff = 0; P.landDip = 0; P.shakeMag = 0; P.trauma = 0;
+      ctx.follow.fresh = true; ctx.follow.update(0, P, W.aiming ? 'aim' : 'walk', { baseFov: 72, calm: true });
+      Object.assign(I, { front: 0, turnRate: 0, gain: 0, wasV: 0, air: 0, guarding: 0, kick: 0, pitch: P.pitch, fresh: true }); I.acts.length = 0; const B = I.body; Object.assign(B, { v: 0, way: 0, aloft: false }); Object.assign(B.tilt, { x: 0, z: 0 });
+      Object.assign(B.s, { phase: 0, amp: 0, run: 0, crouch: 0, flinch: 0, fall: 0, look: 0, nod: 0, aim: W.aiming && gun ? 1 : 0, t: 5 }); I.face = P.yaw + Math.PI; I.update(0);
+      if (F.active && F.group.position.distanceTo(P.position) < 6) { F.figure.v = 0; F.figure.way = 0; const q = F.group.position; F.group.rotation.set(0, Math.atan2(P.position.x - q.x, P.position.z - q.z), 0); still(F.figure, { phase: 0.4, t: 5 }); }
+    },
     setPausedForScreenshot(on) {
       ctx.setFrozen(!!on);
       return { paused: !!on };

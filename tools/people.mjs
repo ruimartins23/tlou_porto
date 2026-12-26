@@ -24,6 +24,8 @@ export const CAST = {
   woman2:  { body: { 'female-young': 0.6, 'female-old': 0.4 }, tall: 1.63, skin: 'middleage_caucasian_female', wear: ['male_casualsuit03', 'shoes03'], hair: 'bob01', brow: 'eyebrow001' },
   amelia:  { body: { 'female-old': 0.9, 'female-young': 0.1 }, tall: 1.62, skin: 'old_caucasian_female', wear: ['male_casualsuit06', 'shoes02'], hair: 'short02', brow: 'eyebrow001', dye: '#dcd7ce', lift: 3, plain: { color: '#5d6a63', boxes: [[0, 0, 1024, 435]] } },
   amparo:  { body: { 'female-old': 1 }, tall: 1.55, skin: 'old_caucasian_female', wear: ['male_casualsuit03', 'shoes02'], hair: 'braid01', brow: 'eyebrow001', dye: '#d6d1c8', lift: 5.5 },
+  // the one you see most of, and mostly from behind
+  ines:    { body: { 'female-young': 1 }, tall: 1.72, skin: 'young_caucasian_female', wear: ['male_casualsuit05', 'shoes04'], hair: 'ponytail01', brow: 'eyebrow001', dye: '#6a5142' },
   beatriz: { body: { 'female-child': 0.75, 'female-young': 0.25 }, tall: 1.42, skin: 'young_caucasian_female', wear: ['male_casualsuit05', 'shoes04'], hair: 'braid01', brow: 'eyebrow001', dye: '#8b6a50', lift: 3.4 },
 };
 
@@ -175,41 +177,6 @@ function build(id, c) {
   return { meta: { verts: n, indices: ind.length, tall: c.tall, bones }, tex };
 }
 
-// ---------------------------------------------------------------- the player's own hands
-// Both forearms and hands with every finger joint, in the field jacket's sleeves, and their
-// textures cropped out of the full-size originals: they are always half a metre away.
-function hands(c) {
-  const P = BASE.v.map((v) => [...v]);
-  for (const [t, k] of Object.entries(c.body)) for (const [i, x, y, z] of target(t)) { P[i][0] += x * k; P[i][1] += y * k; P[i][2] += z * k; }
-  const names = []; for (const s of ['L', 'R']) { names.push([`fore.${s}`, null, `lowerarm01.${s}`], [`hand.${s}`, `fore.${s}`, `wrist.${s}`]); for (let f = 1; f <= 5; f++) for (let j = 1; j <= 3; j++) names.push([`f${f}${j}.${s}`, j === 1 ? `hand.${s}` : `f${f}${j - 1}.${s}`, `finger${f}-${j}.${s}`]); }
-  const id2 = Object.fromEntries(names.map(([n], i) => [n, i]));
-  const own = (bone) => { for (let b = bone; b; b = skel.bones[b]?.parent) { const i = names.findIndex((k) => k[2] === b); if (i >= 0) return i; } return -1; };
-  const W2 = Array.from({ length: P.length }, () => new Map());
-  for (const [bone, list] of Object.entries(weights)) { const o = own(bone); for (const [v, w] of list) W2[v].set(o, (W2[v].get(o) || 0) + w); }
-  const keepW = W.splice(0, W.length, ...W2), d = path.join(A, 'clothes', 'male_casualsuit05'), g = garment(d, 'male_casualsuit05', P); W.splice(0, W.length, ...keepW);
-  const mine = (m) => (m.get(-1) || 0) < 0.35;
-  const layers = [{ v: P, w: W2, t: BASE.t, f: BASE.f.filter((f) => f.every(([v]) => mine(W2[v])) && f.some(([v]) => !g.gone.has(v))) }, { ...g, f: g.f.filter((f) => f.every(([v]) => mine(g.w[v]))) }];
-  const joint = (n) => { const l = skel.joints[n]; return [0, 1, 2].map((a) => l.reduce((s, i) => s + P[i][a], 0) / l.length * 0.1); };
-  const bones = names.map(([name, parent, from]) => ({ name, parent: parent ? id2[parent] : -1, at: joint(skel.bones[from].head).map((x) => +x.toFixed(5)) }));
-  const pos = [], nor = [], uv = [], si = [], sw = [], ind = [], crops = [];
-  layers.forEach((l, li) => {
-    const box = [1, 1, 0, 0]; for (const f of l.f) for (const [, t] of f) { const [u, v] = l.t[t]; box[0] = Math.min(box[0], u); box[1] = Math.min(box[1], v); box[2] = Math.max(box[2], u); box[3] = Math.max(box[3], v); }
-    const m = 0.004; box[0] -= m; box[1] -= m; box[2] += m; box[3] += m; crops.push(box);
-    const N = l.v.map(() => [0, 0, 0]);
-    for (const f of l.f) { const q = f.map(([i]) => l.v[i]), e = [0, 1, 2].map((i) => q[2][i] - q[0][i]), h = [0, 1, 2].map((i) => (q[3] || q[1])[i] - q[1][i]), k = q[3] ? h : [0, 1, 2].map((i) => q[2][i] - q[1][i]); const n = [e[1] * k[2] - e[2] * k[1], e[2] * k[0] - e[0] * k[2], e[0] * k[1] - e[1] * k[0]]; for (const [i] of f) for (let a = 0; a < 3; a++) N[i][a] += n[a]; }
-    const seen = new Map();
-    const vert = ([i, t]) => { const key = i * 131072 + t; let n = seen.get(key); if (n !== undefined) return n; n = pos.length / 3; seen.set(key, n);
-      pos.push(...l.v[i].map((x) => x * 0.1)); const k = Math.hypot(...N[i]) || 1; nor.push(...N[i].map((x) => x / k));
-      const [u, v] = l.t[t]; uv.push((li + (u - box[0]) / (box[2] - box[0])) / 2, 1 - (v - box[1]) / (box[3] - box[1]));
-      const top = [...l.w[i]].filter(([b]) => b >= 0).sort((p, q) => q[1] - p[1]).slice(0, 4), s = top.reduce((p, q) => p + q[1], 0) || 1;
-      for (let j = 0; j < 4; j++) { si.push(top[j]?.[0] ?? 0); sw.push((top[j]?.[1] ?? 0) / s); } return n; };
-    for (const f of l.f) { const q = f.map(vert); ind.push(q[0], q[1], q[2]); if (q[3] !== undefined) ind.push(q[0], q[2], q[3]); }
-  });
-  const n = pos.length / 3; fs.writeFileSync(path.join(OUT, 'hands.bin'), Buffer.concat([Buffer.from(new Float32Array([...pos, ...nor, ...uv, ...sw]).buffer), Buffer.from(new Uint16Array(ind).buffer), Buffer.from(new Uint8Array(si).buffer)]));
-  const skin = png(path.join(A, 'skins', c.skin), /diffuse.*\.png$/), wd = png(d, /diffuse.*\.png$/), wn = png(d, /normal.*\.png$/, /ao/);
-  return { meta: { verts: n, indices: ind.length, bones }, crops, skin, wd, wn };
-}
-
 const b = await chromium.launch({ channel: 'chromium' });
 const page = await b.newPage();
 const url = (f) => (f ? `data:image/png;base64,${fs.readFileSync(f).toString('base64')}` : null);
@@ -254,18 +221,6 @@ for (const [id, c] of Object.entries(CAST)) {
   const { meta, tex } = build(id, c); all[id] = meta; await atlas(id, tex, c);
   const kb = ['.bin', '_d.webp', '_n.webp'].reduce((s, e) => s + fs.statSync(path.join(OUT, id + e)).size, 0) / 1024;
   console.log(id.padEnd(8), `${meta.verts} vertices`, `${meta.indices / 3} triangles`, `${kb.toFixed(0)} KB`);
-}
-if (!only.length || only.includes('hands')) {
-  const h = hands(CAST.man5); all.hands = h.meta;
-  const out = await page.evaluate(async ({ skin, wd, wn, crops }) => {
-    const load = (u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = u; });
-    const [s, d, n] = await Promise.all([skin, wd, wn].map(load)); const res = [];
-    for (const pair of [[s, d], [null, n]]) { const c = document.createElement('canvas'); c.width = 2048; c.height = 1024; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = 'rgb(128,128,255)'; x.fillRect(0, 0, 2048, 1024);
-      pair.forEach((im, i) => { if (!im) return; const [a, b0, a2, b2] = crops[i]; x.drawImage(im, a * im.width, (1 - b2) * im.height, (a2 - a) * im.width, (b2 - b0) * im.height, i * 1024, 0, 1024, 1024); }); res.push(c.toDataURL('image/webp', 0.9)); }
-    return [...res, [s.width, d.width]];
-  }, { skin: url(h.skin), wd: url(h.wd), wn: url(h.wn), crops: h.crops });
-  ['d', 'n'].forEach((k, i) => fs.writeFileSync(path.join(OUT, `hands_${k}.webp`), Buffer.from(out[i].split(',')[1], 'base64')));
-  console.log('hands', h.meta.verts, 'vertices', h.meta.indices / 3, 'triangles, originals', out[2].join(' and '), 'crops', JSON.stringify(h.crops.map((c) => c.map((x) => +x.toFixed(2)))));
 }
 fs.writeFileSync(list, JSON.stringify(all));
 await b.close();

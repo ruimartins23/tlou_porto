@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Body, loadPeople } from './engine/people.js';
 import { surface } from './engine/materials.js';
 
-export const loadCast = () => loadPeople(['man1', 'man2', 'man3', 'man4', 'man5', 'man6', 'woman1', 'woman2', 'amelia', 'amparo', 'beatriz']);
+export const loadCast = () => loadPeople(['man1', 'man2', 'man3', 'man4', 'man5', 'man6', 'woman1', 'woman2', 'amelia', 'amparo', 'beatriz', 'ines']);
 
 // Per-body variation is drawn from where a body stands, never from Math.random, so the
 // same street holds the same dead every time.

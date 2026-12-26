@@ -1,6 +1,8 @@
 // CINZA — bootstrap and game loop.
 import * as THREE from 'three';
 import { Engine, VIEW_LAYER } from './engine/render.js';
+import { Follow } from './engine/follow.js';
+import { Ines } from './ines.js';
 import { loadSky, texturesReady, setProgress, BASE } from './engine/assets.js';
 import { World } from './world.js';
 import { buildDistricts } from './districts.js';
@@ -31,7 +33,6 @@ import { Land } from './city/land.js';
 import { City, stackOf } from './city/city.js';
 import { LAYER } from './engine/shadows.js';
 import { Near } from './engine/near.js';
-import { loadHands } from './engine/hands.js';
 import { SIGHT } from './engine/physics.js';
 import { installTestHooks, installDiagnostics } from './testhooks.js';
 
@@ -111,7 +112,7 @@ const GRAIN_BASE = engine.u.grain.value;          // restored when reduced motio
 let seen = 1;                                     // how much sky there is where we stand
 const near = new Near(scene);
 const _eyeAt = new THREE.Vector3(1e5, 0, 0);
-const eye = (v) => Math.min(3.1, 0.98 / (0.17 + 0.88 * Math.pow(Math.max(0, v), 0.6)));
+const iris = (v) => Math.min(3.1, 0.98 / (0.17 + 0.88 * Math.pow(Math.max(0, v), 0.6)));
 let resScale = 1;                                 // stepped down when frames run long
 function resize() { engine.setSize(window.innerWidth, window.innerHeight, pixelRatioFor(Settings.quality)); }
 window.addEventListener('resize', resize);
@@ -136,7 +137,7 @@ const bakeStats = _q.has('nobake') ? null : world.bakeStatic({ cell: +(_q.get('c
 for (const o of scene.children) o.userData.city = true;
 engine.setSun(world.sun);
 engine.setSky(await loadSky(Math.atan2(world.toSun.z, world.toSun.x)), world.toSun);
-await Promise.all([loadCast(), loadHands(), loadRooms(world)]);
+await Promise.all([loadCast(), loadRooms(world)]);
 // Everywhere a body can walk, grown out from the shelter door.
 const _navT = performance.now();
 { const s = world.locations.shelter; world.nav = new Navigator(world.physics).settle(s.x, s.y, s.z); }
@@ -148,12 +149,14 @@ const player = new Player(camera, world, audio);
 player.nav = world.nav;
 const follower = new Follower(scene, world);
 const weapons = new WeaponSystem(camera, world, audio, player);
+const follow = new Follow(camera, world.physics), ines = new Ines(scene, world, player, weapons, audio);
+player.view = weapons.view = ines.view = follow; follower.audio = audio; follower.lens = camera.position; player.weapons = weapons; player.show = weapons.ines = ines;
 const story = new Story(scene, world, ui, audio, player, follower, weapons);
 const weather = new Weather(scene, engine, world, audio);
 const company = new Company({ audio, follower, player, world });
 audio.voices.caption = (who, line, ms) => { if (!ui.dialogueActive) ui.caption(who, line, ms); };
 // A browser will not make a sound until it has been touched: the first touch starts the tune.
-const wake = () => { removeEventListener('pointerdown', wake, true); removeEventListener('keydown', wake, true); if (started) return; audio.init(); audio.resume(); audio.listener = camera; applySettings({ engine, audio }); audio.music.moment('title', 3); };
+const wake = () => { removeEventListener('pointerdown', wake, true); removeEventListener('keydown', wake, true); if (started) return; audio.init(); audio.resume(); audio.listener = follow.ears; applySettings({ engine, audio }); audio.music.moment('title', 3); };
 addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true);
 
 // ---------------------------------------------------------------- settings
@@ -412,6 +415,7 @@ function findLootTarget() {
 
 function doLoot(target) {
   target.markLooted();   // also puts out the unsearched-body glow
+  ines.pick();
   audio.play('pickup');
   const got = [];
   const roll = () => Math.random();
@@ -442,7 +446,7 @@ function doLoot(target) {
 }
 
 function doTakedown(target) {
-  target.silentKill();
+  ines.kill(target); target.silentKill();
   player.frozen = true;
   ui.toast(target.type === 'corvo'
     ? { en: 'You take him from behind — a hand over the mouth, and it is done. No shot, no shout.', pt: 'Apanha-lo por trás — uma mão na boca, e está feito. Sem tiro, sem grito.' }
@@ -452,7 +456,7 @@ function doTakedown(target) {
 
 function doShivKill(target) {
   player.shivs--;
-  target.silentKill();
+  ines.kill(target); target.silentKill();
   ui.setShivs(player.shivs);
   player.frozen = true;
   ui.toast(target.type === 'eco'
@@ -639,7 +643,8 @@ $('btn-start').addEventListener('click', (e) => {
   audio.resume();
   audio.music.stop('title', 5);
   applyAll();               // the audio context exists now — honour the saved volume
-  audio.listener = camera; // positional audio: pan/attenuate by enemy world position
+  audio.sounds.land = world.land; audio.sounds.inside = (p) => world.land.skyAt(p.x, p.y + 1, p.z) < 0.12; audio.sounds.blocked = (p) => { const e = follow.ears.position; return !world.physics.clear(e.x, e.y, e.z, p.x, (p.y ?? 0) + 0.9, p.z, 2, 0.4); };
+  audio.listener = follow.ears; // positional audio: from where she stands, turned the way you look
   $('title-screen').classList.add('hidden');
   ui.showHud();
   ui.setHealth(player.health, player.maxHealth);
@@ -691,7 +696,7 @@ $('btn-quit').addEventListener('click', () => window.location.reload());
 $('btn-restart').addEventListener('click', () => window.location.reload());
 $('btn-respawn').addEventListener('click', (e) => {
   e.currentTarget.blur();
-  dead = false;
+  dead = false; ines.wake(); follow.fresh = true;
   syncOverlay();
   $('death-screen').classList.add('hidden');
   story.respawn();
@@ -704,7 +709,7 @@ $('btn-respawn').addEventListener('click', (e) => {
 
 function onPlayerDeath() {
   if (dead || !started || ended) return;
-  dead = true;
+  dead = true; ines.die();
   syncOverlay();
   weapons.aiming = false;
   // drop focus mode cleanly
@@ -765,6 +770,8 @@ function adaptResolution(delta) {
 const pending = [];
 function after(sec, fn) { pending.push({ t: sec, fn }); }
 
+const _lie = new THREE.Vector3(), viewNow = () => (weapons.aiming ? 'aim' : ui.holding || (player.regard && !player.moving) ? 'talk' : player.crouching ? 'low' : player.running ? 'run' : 'walk');
+
 // One step of the world. No drawing in here: the loop runs it once or twice a frame, and
 // the test harness can run a minute of play in a second.
 function tick(dt) {
@@ -791,13 +798,14 @@ function tick(dt) {
       const pulse = 0.5 + 0.5 * Math.sin(t * 5);
 
       player.regard = story.regard(); player.update(dt, scene, enemies);
-      weapons.atEase = ui.holding || (ui.dialogueActive && !ui.hushed && !weapons.busy && !player.running); weapons.update(dt, player.moving, player.running);
+      weapons.atEase = ui.holding || (ui.dialogueActive && !ui.hushed && !weapons.busy && !player.running);
+      follow.update(dt, player, viewNow(), { baseFov: Settings.fov, calm: Settings.reducedMotion }); weapons.update(dt); ines.sight = weapons.aiming || ines.front > 0 ? weapons.sight : null; ines.update(dt);
       story.update(t, dt, player.position);
       follower.low = player.crouching;
       follower.update(dt, t, player.position, player.yaw, player.moving);
       story.mouths(dt); ui.tickDialogue(dt);
       audio.tick(dt);
-      audio.setZone(zoneFor(player.position), weather.outdoors);
+      audio.setZone(zoneFor(player.position), weather.outdoors); audio.sounds.wet = weather.fall ?? 0;
       ui.setWeapon(weapons); // keep reload/ammo readout live
       audio.setHeartbeat(player.health > 0 && player.health <= 30);
 
@@ -858,7 +866,7 @@ function tick(dt) {
       // second, holds story beats back. Any chase within 46m was too wide: a corvo
       // across the terrace could keep a beat suppressed forever and the stage could
       // never advance.
-      story.combatHot = (!!hunter && hunterD < 14) || player.hurtT > 0;
+      story.combatHot = (!!hunter && hunterD < 14) || player.hurtT > 0; weapons.alarmed = !!hunter && hunterD < 22;
       audio.music.danger = hunter ? 1 : maxSuspicion;
       if (!holdEnemies) company.update(dt, { enemies, hunter, hunterD, rel: hunter ? bearingTo(hunter.group.position) : 0 });
       // Point at the nearest hunter while it is off screen. Something sprinting at your
@@ -873,11 +881,6 @@ function tick(dt) {
 
       // aim-down-sights only makes sense with a gun and full control
       if (!player.canControl || !weapons.activeWeapon || weapons.activeWeapon.kind !== 'gun') weapons.aiming = false;
-      const targetFov = Settings.fov * (weapons.aiming ? 0.72 : 1);
-      if (Math.abs(camera.fov - targetFov) > 0.05) {
-        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 12);
-        camera.updateProjectionMatrix();
-      }
 
       // prompt: stealth takedown takes priority over story interactions
       const td = findTakedownTarget();
@@ -899,9 +902,9 @@ function tick(dt) {
       if (aw && aw.kind === 'gun') {
         const cone = aw.spread * (weapons.aiming ? 0.28 : 1);
         const move = player.running ? 9 : (player.moving ? 4 : 0);
-        ui.setSpread(5 + cone * 620 + move, weapons.aiming);
+        ui.setSpread(5 + cone * 620 + move, weapons.aiming); ui.setTarget(weapons.aiming && !!weapons.onTarget, !weapons.aiming);
       } else {
-        ui.setSpread(7, false);
+        ui.setSpread(7, false); ui.setTarget(false, !weapons.meleeReady());
       }
       ui.setCrouched(player.crouching);
       ui.setListening(listening);
@@ -914,6 +917,9 @@ function tick(dt) {
       const st = story.stage >= 1 && seen > 0.3 ? story.guide.turned(player.position.x, player.position.z, player.position.y, dt) : null;
       if (st) ui.streetPlate(st);
     }
+  } else if (started && dead && !paused && !frozen) {
+    // she goes down, and the city goes on without her for a moment
+    ines.update(dt); player.pitch += (-0.62 - player.pitch) * Math.min(1, dt * 1.6); player.trauma = Math.max(0, (player.trauma || 0) - dt * 1.7); follow.update(dt, player, 'fall', { baseFov: Settings.fov, calm: Settings.reducedMotion, spot: ines.body.bones.chest.getWorldPosition(_lie) });
   } else if (!started) {
     // title screen drift over the rooftops
     // out over the river, looking back at the Ribeira with the bridge coming in on the right
@@ -952,12 +958,13 @@ function frame() {
   engine.u.time.value = propTime.value = gameClock.value = t;
   near.update(camera.position, dt);
   city.update(camera.position, engine.shadows);
-  enterRoom(camera.position);
+  const eye = started ? player.position : camera.position;
+  enterRoom(eye);
   engine.u.floor.value = land.at(camera.position.x, camera.position.z) - 4;
   // the eye opens up in the dark and the haze stays out of doors
-  seen += (skyAt(camera.position) - seen) * (_eyeAt.distanceToSquared(camera.position) > 36 ? 1 : Math.min(1, dt * 1.6));     // at once after a jump
-  _eyeAt.copy(camera.position);
-  engine.u.exposure.value = eye(seen) * Settings.brightness;
+  seen += (skyAt(eye) - seen) * (_eyeAt.distanceToSquared(eye) > 36 ? 1 : Math.min(1, dt * 1.6));     // at once after a jump
+  _eyeAt.copy(eye);
+  engine.u.exposure.value = iris(seen) * Settings.brightness;
   engine.u.haze.value = 0.10 + 0.90 * Math.min(1, seen * 2.2);
   weather.calm = Settings.reducedMotion;
   weather.update(dt, camera.position, Math.min(1, seen * 1.8));
@@ -1033,7 +1040,7 @@ if (QA_HOOKS) installQaHooks();
 
 function installQaHooks() {
 window.__settings = Settings;
-window.__game = { THREE, weather, player, story, world, enemies, follower, weapons, ui, camera, scene, audio, engine, renderer, armEnemy, seenByPlayer, getFps: () => fpsValue };
+window.__game = { ines, follow, THREE, weather, player, story, world, enemies, follower, weapons, ui, camera, scene, audio, engine, renderer, armEnemy, seenByPlayer, getFps: () => fpsValue };
 
 // Canvas-inspector / visual-harness contract. Real implementations only: a no-op
 // hook captures a live animating scene and then every rerun diffs against noise.
@@ -1066,7 +1073,7 @@ installDiagnostics({
 window.__save = () => saveGame({ story, player, weapons, ui, enemies, trail });
 
 installTestHooks({
-  weather, player, story, world, enemies, follower, weapons, ui, camera, scene, audio,
+  ines, follow, weather, player, story, world, enemies, follower, weapons, ui, camera, scene, audio,
   start: async () => {
     if (!started) $('btn-start').click();
     // the title screen fades out over 1s; capturing through it measures the overlay

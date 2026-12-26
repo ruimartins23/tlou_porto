@@ -54,7 +54,7 @@ function temple(q, b, near) {
   const azul = BLUE.test(b.name), skin = !azul && (GRANITE.test(b.name) || r() < 0.25) ? 'ashlar' : 'wall', o = { skin, azul, color: WHITE, door: DOORS[Math.floor(r() * 3)] }, f = churchFront(b, land);
   for (let k = 0; k < n; k++) { const a = b.p[k], c = b.p[(k + 1) % n], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.05) continue; const N = [(c[1] - a[1]) / L, 0, -(c[0] - a[0]) / L], F = new Face(pen, [c[0], y, c[1]], [N[2], 0, -N[0]], N); if (b.edges[k] === '0') F.rect(skin, 0, -0.6, L, H, 0, skin === 'wall' ? { color: WHITE } : {}); else flank(F, L, (u) => { const p = F.at(u, 0, 0.7); return land.at(p[0], p[2]) - y; }, H, near, { ...o, azul: azul && b.edges[k] === '2' && /Almas|do Carmo|Ildefonso/.test(b.name) }); }
   roof(q, b, near, r);
-  if (f) { const N = [f.D[0], 0, f.D[1]], U = [N[2], 0, -N[0]], F = new Face(pen, [f.o[0], y, f.o[1]], U, N); front(F, f.w, f.door - y, Math.max(H, f.hi - y + 6), near, { ...o, low: f.lo - y - 0.5, spire: SPIRE.test(b.name), plainTop: r() < 0.3 && !azul }); }
+  if (f) { const N = [f.D[0], 0, f.D[1]], U = [N[2], 0, -N[0]], F = new Face(pen, [f.o[0] + N[0] * 0.02, y, f.o[1] + N[2] * 0.02], U, N); front(F, f.w, f.door - y, Math.max(H, f.hi - y + 6), near, { ...o, low: f.lo - y - 0.5, spire: SPIRE.test(b.name), plainTop: r() < 0.3 && !azul }); }
 }
 function house(q, b, near) {
   if (b.style === 'church') return temple(q, b, near);
@@ -141,7 +141,7 @@ function roof(q, b, near, r) {
     const j = (i + 1) % n;
     if (slope(i) || !any) {
       put([O[j][0], yo, O[j][1]], [O[i][0], yo, O[i][1]], [I[i][0], yi, I[i][1]], [I[j][0], yi, I[j][1]]);
-      if (near) {
+      if (near && slope(i) && Math.hypot(O[i][0] - p[i][0], O[i][1] - p[i][1]) > 0.1) {
         const e = 0.13; q.quad(M.roof, [O[j][0], yo - e, O[j][1]], [O[i][0], yo - e, O[i][1]], [O[i][0], yo, O[i][1]], [O[j][0], yo, O[j][1]]);
         q.quad(M.planks, [O[i][0], yo - e, O[i][1]], [O[j][0], yo - e, O[j][1]], [p[j][0], y - 0.03, p[j][1]], [p[i][0], y - 0.03, p[i][1]], { cast: false });
       }
@@ -187,7 +187,9 @@ function shell(q, b, near, r) {
 // ------------------------------------------------------------------ what stands about
 function wall(q, w, near) {
   const ux = (w.x2 - w.x1) / w.L, uz = (w.z2 - w.z1) / w.L, x = (w.x1 + w.x2) / 2, z = (w.z1 + w.z2) / 2;
-  if (w.kind === 'fence') { if (!near) return; const v = 1.15, a = [w.x1, w.y2 - v, w.z1], b = [w.x2, w.y2 - v, w.z2]; q.quad(M.rail, a, b, [b[0], w.y2, b[2]], [a[0], w.y2, a[2]], { us: w.L / 0.6, vs: 1 }); return; }
+  if (w.kind === 'fence') { if (!near) return; const a = [w.x1, w.b1, w.z1], b = [w.x2, w.b2, w.z2]; q.quad(M.rail, a, b, [b[0], b[1] + w.h, b[2]], [a[0], a[1] + w.h, a[2]], { us: Math.max(1, Math.round(w.L / 0.6)), vs: 1 });
+    for (const [is, x, y, z] of [[w.post, ...a], [w.last, ...b]]) if (is) box(q, M.iron, x, z, ux, uz, 0.028, 0.028, y, y + w.h + 0.07);      // the posts it hangs on
+    return; }
   if (!near) { box(q, M.far, x, z, ux, uz, w.L / 2 + 0.02, w.t / 2, w.y1, w.y2, [0.36, 0.34, 0.30]); return; }
   const big = w.kind === 'city_wall';
   box(q, big ? M.slabs : M.rubble, x, z, ux, uz, w.L / 2 + 0.02, w.t / 2, w.y1, w.y2 - 0.12); box(q, M.stone, x, z, ux, uz, w.L / 2 + 0.02, w.t / 2 + 0.06, w.y2 - 0.12, w.y2);
@@ -230,11 +232,15 @@ function tree(q, [x, z], near) {
     if (near) for (let j = 0; j < 3; j++) { const m = 0.45 + r() * 0.5, c = [top[0] + (b[0] - top[0]) * m, top[1] + (b[1] - top[1]) * m, top[2] + (b[2] - top[2]) * m], a2 = t + (r() - 0.5) * 2.4, l = H * (0.1 + r() * 0.1), e = [c[0] + Math.cos(a2) * l, c[1] + l * (0.3 + r() * 0.6), c[2] + Math.sin(a2) * l]; limb(c, e, R * 0.26, R * 0.09, 3); tips.push([e, 0.8]); }
   }
   tips.push([[top[0], top[1] + H * 0.42, top[2]], 1.1]);
-  const cards = near ? 9 : 5, S = near ? 1.15 : 2.6;
+  const cards = near ? 12 : 9, S = near ? 0.86 : 1.7, mid = [top[0], top[1] + H * 0.24, top[2]], reach = H * 0.42;
   for (const [p, k] of tips) for (let i = 0; i < cards; i++) {
-    const a = r() * 6.28, el = (r() - 0.35) * 1.6, d = r() * H * 0.085 * k * (near ? 1.35 : 1), c = [p[0] + Math.cos(a) * Math.cos(el) * d, p[1] + Math.sin(el) * d, p[2] + Math.sin(a) * Math.cos(el) * d], s = S * (0.75 + r() * 0.5), t = r() * 3.14, tilt = (r() - 0.5) * 1.3;
-    const u = [Math.cos(t) * s, 0, Math.sin(t) * s], v = [-Math.sin(t) * Math.sin(tilt) * s, Math.cos(tilt) * s, Math.cos(t) * Math.sin(tilt) * s], g = tone * (0.7 + 0.5 * Math.max(0, (c[1] - top[1]) / (H * 0.5))) * (0.85 + r() * 0.3), cl = [(0.26 + dry * 0.25) * g, (0.34 + dry * 0.05) * g, 0.13 * g];
-    q.quad(M.leaf, [c[0] - u[0] - v[0], c[1] - u[1] - v[1], c[2] - u[2] - v[2]], [c[0] + u[0] - v[0], c[1] + u[1] - v[1], c[2] + u[2] - v[2]], [c[0] + u[0] + v[0], c[1] + u[1] + v[1], c[2] + u[2] + v[2]], [c[0] - u[0] + v[0], c[1] - u[1] + v[1], c[2] - u[2] + v[2]], { color: cl });
+    const a = r() * 6.28, el = (r() - 0.35) * 1.6, d = r() ** 0.7 * H * (0.10 + 0.07 * ((Math.abs(p[0] * 7.3 + p[2] * 3.1)) % 1)) * k * (near ? 1.3 : 1), c = [p[0] + Math.cos(a) * Math.cos(el) * d, p[1] + Math.sin(el) * d, p[2] + Math.sin(a) * Math.cos(el) * d], s = S * (0.75 + r() * 0.5), t = r() * 3.14, tilt = (r() - 0.5) * 2.3;
+    const u = [Math.cos(t) * s, 0, Math.sin(t) * s], v = [-Math.sin(t) * Math.sin(tilt) * s, Math.cos(tilt) * s, Math.cos(t) * Math.sin(tilt) * s];
+    // how far out in the crown it hangs: the heart of a tree is dark
+    const o = [c[0] - mid[0], (c[1] - mid[1]) * 1.15, c[2] - mid[2]], out = Math.hypot(...o) || 1, g = tone * (0.34 + 0.72 * Math.min(1, out / reach) ** 1.4) * (0.88 + r() * 0.24), cl = [(0.86 + dry * 0.3) * g, 0.92 * g, 0.8 * g];
+    const turned = r() < dry * dry * 0.55, X = turned || r() < 0.5 ? 0.5 : 0, Y = turned ? 0 : X ? 0.5 : r() < 0.5 ? 0.5 : 0, n = [o[0] / out, o[1] / out + 0.35, o[2] / out], uv = [X, Y, X + 0.5, Y, X + 0.5, Y + 0.5, X, Y + 0.5];
+    const P = (i, j) => [c[0] + u[0] * i + v[0] * j, c[1] + u[1] * i + v[1] * j, c[2] + u[2] * i + v[2] * j], R = (i, j) => { const e = P(i, j), w = [(e[0] - mid[0]) / reach * 0.6 + n[0] * 0.6, (e[1] - mid[1]) / reach * 0.6 + n[1] * 0.6, (e[2] - mid[2]) / reach * 0.6 + n[2] * 0.6], l = Math.hypot(...w) || 1; return w.map((q) => q / l); };
+    q.quad(M.leaf, P(-1, -1), P(1, -1), P(1, 1), P(-1, 1), { color: cl, uv, round: [R(-1, -1), R(1, -1), R(1, 1), R(-1, 1)] });
   }
 }
 

@@ -4,6 +4,7 @@
 import { Echo } from './echo.js';
 import { Music } from './music.js';
 import { Voices } from './voice.js';
+import { Sounds } from './sounds.js';
 
 const MENU = new Set(['pickup', 'objective', 'dialogue', 'click', 'craft', 'success', 'focusIn', 'paper']);
 // what the infected used to be made of, and the recordings that have taken over from it
@@ -21,7 +22,7 @@ export class GameAudio {
     this.listener = null;     // camera, set by main — for positional audio
     this.maxAudible = 60;
     this._dest = null;        // temp routing target for the current play() call
-    this.levels = { voice: 1, music: 0.7 }; this.voices = new Voices(this); this.music = new Music(this);
+    this.levels = { voice: 1, music: 0.7 }; this.deaf = 0; this.voices = new Voices(this); this.sounds = new Sounds(this); this.music = new Music(this);
   }
 
   init() {
@@ -37,7 +38,7 @@ export class GameAudio {
     this.air = bus(); this.sfx = bus(); this.menu = bus(); this.speech = bus(); this.tune = bus(0);
     this.send = this.ctx.createGain(); this.sfx.connect(this.send); const near = this.ctx.createGain(); near.gain.value = 0.3; this.speech.connect(near).connect(this.send);
     this.echo = new Echo(this.ctx, this.send, this.master); this.echo.prepare();
-    this.startAmbience(); this.voices.init(); this.music.init(); this.mix();
+    this.startAmbience(); this.voices.init(); this.sounds.init(); this.music.init(); this.mix();
   }
 
   mix() { if (!this.ctx) return; const t = this.ctx.currentTime; this.speech.gain.setTargetAtTime(this.levels.voice, t, 0.03); this.tune.gain.setTargetAtTime(this.levels.music, t, 0.05); }
@@ -249,7 +250,8 @@ export class GameAudio {
     if (!this.ctx) return;
     this.tickBells(dt); this.voices.tick(dt); this.music.tick(dt);
     // everything else makes room for somebody talking
-    const hush = this.voices.now?.src ? 0.5 : 1; this._hush = (this._hush ?? 1) + (hush - (this._hush ?? 1)) * Math.min(1, dt * 4); if (Math.abs(this._hush - this.air.gain.value) > 0.002) this.air.gain.value = this._hush;
+    this.deaf = Math.max(0, this.deaf - dt * 0.9); const hush = Math.min(this.voices.now?.src ? 0.5 : 1, 1 - this.deaf * 0.75);      // and for a moment after a gun goes off there is nothing else
+    this._hush = (this._hush ?? 1) + (hush - (this._hush ?? 1)) * Math.min(1, dt * (hush < (this._hush ?? 1) && this.deaf ? 30 : 4)); if (Math.abs(this._hush - this.air.gain.value) > 0.002) this.air.gain.value = this._hush;
     // ease each bed toward its zone target
     if (this.beds) {
       for (const k in this.beds) {
@@ -275,8 +277,9 @@ export class GameAudio {
 
   setHeartbeat(on) { this.heartbeatOn = on; }
 
-  play(name, pos = null) {
+  play(name, pos = null, how = null) {
     if (!this.ctx) return;
+    if (this.sounds.play(name, pos, how)) return;
     const T = THROAT[name]; if (T && pos && this.voices.throat(T[0], pos, T[1])) return;
     const B = BLOWS[name]; if (B && this.voices.blow(B[0], pos || this.listener?.position, B[1])) return;
     if (MENU.has(name)) this._dest = this.menu;

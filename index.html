@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CINZA — uma história do Porto</title>
-<meta name="description" content="A first-person survival narrative set in a post-outbreak Porto. Escort Beatriz and a cure across the ruined city, from the Cais da Ribeira to the wine caves of Gaia.">
+<meta name="description" content="A third-person survival narrative set in a post-outbreak Porto. Escort Beatriz and a cure across the ruined city, from the Cais da Ribeira to the wine caves of Gaia.">
 <meta name="theme-color" content="#0b0b0d">
 <meta property="og:title" content="CINZA — uma história do Porto">
-<meta property="og:description" content="A first-person survival narrative set in a post-outbreak Porto. Built from scratch in Three.js — every building, texture and sound generated in code.">
+<meta property="og:description" content="A third-person survival narrative set in a post-outbreak Porto. Built from scratch in Three.js — every building, texture and sound generated in code.">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%230b0b0d'/><text x='16' y='23' font-family='Georgia,serif' font-size='20' fill='%23b8a05c' text-anchor='middle'>C</text></svg>">
@@ -98,6 +98,8 @@
   /* melee in range: the reticle turns and warms, so contact is felt before the swing */
   #crosshair.melee { --cross: rgba(255,158,70,0.95); --spread: 5px; --tick: 8px; transform: rotate(45deg); }
   #crosshair.aim { --spread: 4px; --tick: 5px; }
+  #crosshair.rest .tick { opacity: 0.32; }
+  #crosshair.on { --cross: rgba(255,128,92,0.98); }
   #crosshair.hit .dot { transform: scale(3); background: #f6f2e8; box-shadow: 0 1px 4px rgba(0,0,0,0.95); }
   #crosshair.head .dot { transform: scale(4); background: #ff5240; box-shadow: 0 1px 5px rgba(0,0,0,0.95); }
   #crosshair.kill .dot { transform: scale(3.4); background: #ffcf7a; box-shadow: 0 1px 4px rgba(0,0,0,0.95); }
@@ -898,7 +900,7 @@
     </button>
     <div id="controls-panel"><div class="controls-hint" id="controls-hint-title"></div></div>
     <div class="footnote" id="loading-note" data-i18n="loadingNote">Aim for the head. Take them silently from behind. Runners are loud; walkers live longer.</div>
-    <div class="credits"><span data-i18n="mapCredit">Map data © OpenStreetMap contributors (ODbL)</span> · <span data-i18n="hillCredit">Elevation: Copernicus DEM, © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA</span> · <span data-i18n="scanCredit">Scans by Poly Haven and bodies by MakeHuman, CC0</span> · <span data-i18n="soundCredit">Voices synthesised with Kokoro and its European Portuguese fine-tune by logus2k; the infected from CC0 recordings by artisticdude and Darsycho</span></div>
+    <div class="credits"><span data-i18n="mapCredit">Map data © OpenStreetMap contributors (ODbL)</span> · <span data-i18n="hillCredit">Elevation: Copernicus DEM, © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA</span> · <span data-i18n="scanCredit">Scans by Poly Haven and ambientCG, bodies by MakeHuman, CC0</span> · <span data-i18n="soundCredit">Voices synthesised with Kokoro and its European Portuguese fine-tune by logus2k; the infected from CC0 recordings by artisticdude and Darsycho</span></div>
   </div>
 
   <div id="pause-screen" class="screen hidden">

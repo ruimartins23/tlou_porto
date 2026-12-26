@@ -43,15 +43,15 @@ export function facade(m, F, W, H, o) {
       F.rect(wm, u0, row.v, a, top, 0, wo); F.rect(wm, z, row.v, u1, top, 0, wo);
       F.rect(wm, a, V1, z, top, 0, wo); if (lo > 0) F.rect(wm, a, row.v, z, V0, 0, wo);
       opening(m, F, a, V0, z, V1, { r, door, wood: o.wood, ground: row.kind === 'ground', S, gutted: o.gutted });
-      if (balconies && !long && !o.gutted) balcony(m, F, a - 0.3, z + 0.3, V0 - 0.06, r);
+      if (balconies && !long && !o.gutted) balcony(m, F, Math.max(0.05, a - 0.3), Math.min(W - 0.05, z + 0.3), V0 - 0.06, r);
     }
-    if (long && !o.gutted) balcony(m, F, 0.22, W - 0.22, row.v, r);
-    if (!o.plain && row.kind !== 'top' && row.v + row.h < H - 0.5 && r() < 0.7) F.block(S, 0, row.v + row.h - 0.16, W, row.v + row.h, 0, 0.07);
+    if (long && !o.gutted) { const e = Math.max(0.05, (pitch - Math.min(1.08, pitch - 0.62)) / 2 - 0.29); balcony(m, F, e, W - e, row.v, r); }
+    if (!o.plain && row.kind !== 'top' && row.v + row.h < H - 0.5 && r() < 0.7) F.block(S, 0, row.v + row.h - 0.17, W, row.v + row.h - 0.02, 0, 0.07);
   }
   if (o.plain) return;
   // corner stones and the pipe that drains the roof
-  F.block(S, 0, v, 0.24, H, 0, 0.035); F.block(S, W - 0.24, v, W, H, 0, 0.035);
-  if (!o.gutted && r() < 0.8) { const u = r() < 0.5 ? 0.33 : W - 0.42; F.block(m.iron, u, v + 0.15, u + 0.09, H, 0.03, 0.12); }
+  F.block(S, 0.01, v, 0.24, H, 0, 0.035); F.block(S, W - 0.24, v, W - 0.01, H, 0, 0.035);
+  if (!o.gutted && r() < 0.8) { const u = r() < 0.5 ? 0.02 : W - 0.09; F.block(m.iron, u, v + 0.15, u + 0.07, H - 0.02, 0.036, 0.11); }
 }
 
 function opening(m, F, a, lo, z, hi, { r, door, wood, ground, S, gutted }) {
@@ -120,7 +120,7 @@ function balcony(m, F, a, z, v, r) {
   const us = (z - a) / 0.6, A = (u, y, w) => F.at(u, y, w);
   const p = r() < 0.12 ? 0.18 : 0;                              // some have come away from the wall
   F.m.quad(m.rail, A(a, v, d - 0.03), A(z, v - p, d - 0.03), A(z, v + h - p, d + p - 0.03), A(a, v + h, d - 0.03), { us, vs: 1 });
-  F.m.quad(m.rail, A(a + 0.02, v, 0), A(a + 0.02, v, d - 0.03), A(a + 0.02, v + h, d - 0.03), A(a + 0.02, v + h, 0), { us: d / 0.6, vs: 1 });
-  F.m.quad(m.rail, A(z - 0.02, v - p, d - 0.03), A(z - 0.02, v - p, 0), A(z - 0.02, v + h - p, 0), A(z - 0.02, v + h - p, d - 0.03), { us: d / 0.6, vs: 1 });
+  F.m.quad(m.rail, A(a + 0.022, v, 0), A(a + 0.022, v, d - 0.03), A(a + 0.022, v + h, d - 0.03), A(a + 0.022, v + h, 0), { us: d / 0.6, vs: 1 });
+  F.m.quad(m.rail, A(z - 0.022, v - p, d - 0.03), A(z - 0.022, v - p, 0), A(z - 0.022, v + h - p, 0), A(z - 0.022, v + h - p, d - 0.03), { us: d / 0.6, vs: 1 });
   F.block(m.iron, a, v + h - 0.02 - p * 0.5, z, v + h + 0.025 - p * 0.5, d - 0.06, d);
 }

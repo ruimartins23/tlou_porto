@@ -1,5 +1,5 @@
 // CINZA — weapon system: melee plank, revolver, sawn-off shotgun.
-// Owns view-models, firing, hitscan, recoil, reload, ammo.
+// Owns the models, firing, hitscan, recoil, reload, ammo. How they are held is ines.js.
 import * as THREE from 'three';
 import { SHOT } from './engine/physics.js';
 import { plank, revolver, shotgun } from './arms.js';
@@ -52,7 +52,7 @@ const BONES = [
 const SKULL = 0.155;
 // a head is worth the risk; a leg will not kill, but it will stop them where they are
 const PARTS = { head: { dmg: 2.7, stun: 1.2 }, body: { dmg: 1, stun: 0.5 }, arm: { dmg: 0.6, stun: 0.45 }, leg: { dmg: 0.7, stun: 1.0 } };
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _u = new THREE.Vector3(), _w = new THREE.Vector3();
+const DIR = new THREE.Vector3(), FROM = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _u = new THREE.Vector3(), _w = new THREE.Vector3();
 
 // how far along the ray it meets the capsule a-b, or Infinity. A muzzle already inside
 // the body counts as touching it: something on top of you must not be safe there.
@@ -82,13 +82,7 @@ function strike(e, o, d, reach) {
   return t < reach ? { t, part } : null;
 }
 
-const REACH = new THREE.Vector3(), WAY = new THREE.Vector3();
-// The swing, as moments: when, then how far from rest the fist is and how far it has turned.
-const BLOW = [[0, 0, 0, 0, 0, 0, 0], [0.13, 0.05, 0.12, 0.05, 0.42, -0.38, -0.30], [0.34, -0.25, -0.03, -0.17, -0.72, 0.72, 0.42], [0.52, -0.33, -0.10, -0.12, -0.95, 0.98, 0.62], [1, 0, 0, 0, 0, 0, 0]], POSE = [0, 0, 0, 0, 0, 0];
-function SWING(t) {
-  let i = 0; while (i < BLOW.length - 2 && t > BLOW[i + 1][0]) i++; const a = BLOW[i], b = BLOW[i + 1]; let k = (t - a[0]) / (b[0] - a[0]);
-  k = i === 0 ? k * (2 - k) : i === 1 ? k * k * (1.6 - 0.6 * k) : i === 2 ? k * (2 - k) : k * k * (3 - 2 * k); for (let n = 0; n < 6; n++) POSE[n] = a[n + 1] + (b[n + 1] - a[n + 1]) * k; return POSE;
-}
+const RING = { metal: 'clang', wood: 'splinter' };      // what a bullet says about what it met
 
 export class WeaponSystem {
   constructor(camera, world, audio, player) {
@@ -107,33 +101,16 @@ export class WeaponSystem {
     this.recoilT = 0;        // gun anim 0..1 decaying
     this.reloadT = 0;
     this.reloadTarget = 0;
-    this.bobT = 0;
 
     this.flashTex = muzzleFlashTexture();
 
-    // view-models
-    this.models = {
-      plank: plank(),
-      revolver: revolver(),
-      shotgun: shotgun(),
-    };
-    for (const k in this.models) {
-      this.models[k].visible = false;
-      this.models[k].traverse((o) => {
-        if (o.isLight) o.layers.enable(1); else o.layers.set(1);
-      });
-      camera.add(this.models[k]);
-    }
+    this.models = { plank: plank(), revolver: revolver(), shotgun: shotgun() };
+    for (const k in this.models) this.models[k].visible = false;
 
-    // muzzle flash sprite + light (shared)
-    this.flash = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: this.flashTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0,
-    }));
-    this.flash.scale.set(0.5, 0.5, 1);
-    this.flash.visible = false;
-    this.flash.layers.set(1);   // drawn with the weapon, over the world
-    camera.add(this.flash);
-
+    // muzzle flash: a sprite out in the world, where the barrel ends
+    this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+    this.flash.visible = false; this.flash.userData.dynamic = true; this.scene.add(this.flash);
+    this.ines = null; this.view = null;                  // the body that holds them, and the camera behind it (set by main)
 
     this.aiming = false;      // aim-down-sights
 
@@ -170,12 +147,7 @@ export class WeaponSystem {
     if (!this.owned[key] || this.active === key) return;
     if (this.reloadT > 0) return;
     this.active = key; this.blow = null;
-    for (const k in this.models) this.models[k].visible = (k === key);
-    const rest = this.models[key].userData.rest;
-    this.models[key].position.copy(rest.pos);
-    this.models[key].rotation.copy(rest.rot);
     this.cooldown = Math.max(this.cooldown, 0.28);
-    this.equipT = 0;          // play the raise-from-hip animation
     this.audio?.play('weaponSwitch');
     this.onHudChange?.();
   }
@@ -206,8 +178,8 @@ export class WeaponSystem {
   reload() {
     if (!this.canReload()) return false;
     this.reloadTarget = this.active === 'shotgun' ? 1.1 : 1.5;
-    this.reloadT = this.reloadTarget;
-    this.audio?.play('reloadStart');
+    this.reloadT = this.reloadTarget; this.ines?.reload(this.reloadTarget);
+    this.audio?.play('reloadStart', null, { gun: this.active, n: Math.min(this.activeWeapon.mag - this.ammoInMag[this.active], this.ammoReserve[this.active]), dur: this.reloadTarget });
     return true;
   }
 
@@ -217,7 +189,7 @@ export class WeaponSystem {
     const take = Math.min(need, this.ammoReserve[this.active]);
     this.ammoInMag[this.active] += take;
     this.ammoReserve[this.active] -= take;
-    this.audio?.play('reloadDone');
+    this.audio?.play(this.active === 'shotgun' ? 'shotgunShut' : 'reloadDone');
     this.onHudChange?.();
   }
 
@@ -231,17 +203,29 @@ export class WeaponSystem {
 
   melee(w) {
     this.cooldown = w.cooldown;
-    this.swingT = 0; this.blow = w;
+    this.swingT = 0; this.blow = w; this.mark = this.nearest(w.range + 0.9); this.ines?.swing(this.mark);
+    if (this.mark) { const q = this.mark.group.position, p = this.player, d = Math.hypot(q.x - p.position.x, q.z - p.position.z); if (d > 1.2 && p.grounded) { p.vel.x += ((q.x - p.position.x) / d) * 2.6; p.vel.z += ((q.z - p.position.z) / d) * 2.6; } }      // a step into it
     this.audio?.play('swing');
     // melee is quiet — only a soft noise
     if (this.onNoise) this.onNoise(this.player.position.clone(), w.noise);
     return true;
   }
 
+  // Who the blow is meant for: whoever is nearest to where you are looking, or walking.
+  nearest(reach) {
+    const p = this.player, f = this.flat(); let best = null, least = Infinity;
+    for (const e of this.enemies) {
+      if (!e.active || e.dead) continue; const q = e.group.position, x = q.x - p.position.x, z = q.z - p.position.z, d = Math.hypot(x, z); if (d > reach || Math.abs(q.y + 1.68 - p.position.y) > 1.5) continue;
+      const turn = d < 0.4 ? 1 : (x * f.x + z * f.z) / d; if (turn < 0.25 && d > 1.1) continue; const cost = d + (1 - turn) * 1.6; if (cost < least) { least = cost; best = e; }
+    }
+    return best;
+  }
+  flat() { const p = this.player; return { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) }; }
+
   // The plank arrives a tenth of a second after the arm sets off, and everything about the
   // blow — the sound, the blood, the jolt — belongs to that moment and not to the click.
   land(w) {
-    const fwd = this.forwardVec();
+    const q = this.mark && !this.mark.dead ? this.mark.group.position : null, f = this.flat(), fwd = q ? new THREE.Vector3(q.x - this.player.position.x, 0, q.z - this.player.position.z).normalize() : new THREE.Vector3(f.x, 0, f.z);
     let hit = false, killed = false;
     for (const e of this.enemies) {
       if (!e.active || e.dead) continue;
@@ -250,8 +234,8 @@ export class WeaponSystem {
       if (d < w.range + 0.2) {                 // they had a tenth of a second to step back in
         const flat = new THREE.Vector3(to.x, 0, to.z).normalize();
         // generous arc so hits land where they look like they should
-        if (to.normalize().dot(fwd) > 0.3 || d < 1.2) {
-          const k = e.takeHit(w.dmg, flat, { stun: 0.42, melee: true });
+        if (flat.dot(fwd) > 0.3 || d < 1.0) {
+          const k = e.takeHit(w.dmg, flat, { stun: 0.42, melee: true, force: 4.2, side: this.ines?.side ? 1 : -1 });
           const impact = e.group.position.clone(); impact.y += 1.05;
           this.spawnImpact(impact, true, null, e.type);   // spores off the infected, blood off a Corvo
           hit = true; killed = killed || k;
@@ -263,6 +247,10 @@ export class WeaponSystem {
       this.player.shake(killed ? 0.17 : 0.1);    // felt impact
       this.swingHold = 0.05;                      // hit-stick: plank "connects" and holds a beat
     }
+    else {                                        // nobody there, but the wall was
+      const o = this.shoulder(new THREE.Vector3()), at = this.world.physics.raycast(o.x, o.y, o.z, fwd.x, -0.1, fwd.z, w.range * 0.72, SHOT);
+      if (at) { const p = new THREE.Vector3(at.x, at.y, at.z); this.audio?.play(at.collider?.of === 'metal' ? 'clang' : 'plankWall', p); this.world.burst('dust', p, new THREE.Vector3(at.nx, at.ny, at.nz), 0.5); this.player.shake(0.06); this.swingHold = 0.06; }
+    }
     return hit;
   }
 
@@ -273,14 +261,7 @@ export class WeaponSystem {
   meleeReady() {
     const w = this.activeWeapon;
     if (!w || w.kind !== 'melee') return false;
-    const fwd = this.forwardVec();
-    for (const e of this.enemies) {
-      if (!e.active || e.dead) continue;
-      const to = e.group.position.clone(); to.y += 1.1; to.sub(this.player.position);
-      const d = to.length();
-      if (d < w.range && (to.normalize().dot(fwd) > 0.28 || d < 1.2)) return true;
-    }
-    return false;
+    return !!this.nearest(w.range);
   }
 
   shoot(w) {
@@ -298,19 +279,20 @@ export class WeaponSystem {
 
     // Aim is sampled BEFORE recoil — the shot goes where you were pointing, not where the
     // gun kicked to. (Kicking first made every bullet land high by the full kick angle.)
-    const origin = this.camera.position.clone();
-    const baseFwd = this.forwardVec();
+    // It leaves from her, not from the lens: past her shoulder, at whatever the middle of the
+    // picture is on. So a corner that hides you from them also stops your bullets.
+    const target = this.aimPoint(true).clone(), origin = this.shoulder(new THREE.Vector3());
+    const baseFwd = target.sub(origin).normalize();
 
     // recoil kick to aim (applies to the *next* shot)
     this.player.pitch = Math.min(1.45, this.player.pitch + w.kick);
     this.player.yaw += (Math.random() - 0.5) * w.kick * 0.5;
 
-    // muzzle flash
-    this.showFlash(w);
+    this.ines?.shot(); this.showFlash(w);
 
     // hitscan pellets — aiming down sights tightens the spread sharply
     const spread = w.spread * (this.aiming ? 0.28 : 1);
-    for (let p = 0; p < w.pellets; p++) {
+    this.rang = false; for (let p = 0; p < w.pellets; p++) {
       const dir = baseFwd.clone();
       dir.x += (Math.random() - 0.5) * spread * 2;
       dir.y += (Math.random() - 0.5) * spread * 2;
@@ -343,11 +325,11 @@ export class WeaponSystem {
     }
     if (best) {
       const P = PARTS[part], dmg = w.dmg * P.dmg * (this.active === 'shotgun' ? (1 - Math.min(1, bestT / w.range) * 0.5) : 1);
-      best.takeHit(dmg, dir.clone().setY(0).normalize(), { stun: P.stun });
+      best.takeHit(dmg, dir.clone().setY(0).normalize(), { stun: P.stun, part, force: this.active === 'shotgun' ? 7.5 - Math.min(5, bestT * 0.35) : 3.0 });
       this.spawnImpact(origin.clone().addScaledVector(dir, bestT), true, dir.clone().negate(), best.type);
       this.onHit?.(part === 'head', best.dead);
     } else if (wall) {
-      this.spawnImpact(new THREE.Vector3(wall.x, wall.y, wall.z), false, new THREE.Vector3(wall.nx, wall.ny, wall.nz));
+      const at = new THREE.Vector3(wall.x, wall.y, wall.z); this.spawnImpact(at, false, new THREE.Vector3(wall.nx, wall.ny, wall.nz)); if (!this.rang) { this.rang = true; this.audio?.play(RING[wall.collider?.of] || 'chip', at); }
     }
   }
 
@@ -365,46 +347,34 @@ export class WeaponSystem {
     }
   }
 
-  showFlash(w) {
-    const muzzle = this.models[this.active].userData.muzzle || new THREE.Vector3(0, 0, -0.35);
-    const held = this.models[this.active];
-    held.updateMatrix();
-    this.flash.position.copy(muzzle).applyMatrix4(held.matrix);          // on the muzzle, wherever the gun is pointing
-    // at 0.35m from the eye a 0.5m sprite filled the frame; the world flash light carries
-    // the punch, the sprite only needs to sit on the muzzle
-    this.flash.scale.setScalar(this.active === 'shotgun' ? 0.11 : 0.075);
-    this.flash.material.opacity = 1;
-    this.flash.material.rotation = Math.random() * Math.PI;
-    this.flash.visible = true;
-    this.flash.getWorldPosition(this._flashWorld || (this._flashWorld = new THREE.Vector3()));
-    // 26 here, a third of a metre from the eye, whited out the whole frame for four
-    // frames on every shot; the flash should light the wall beside you, not blind you
-    this.world.flashAt(this._flashWorld, this.active === 'shotgun' ? 13 : 8);
-    this.flashDecay = 1;
+  shoulder(out) {
+    const p = this.player, f = this.flat(); return out.set(p.position.x - f.z * 0.2 + f.x * 0.1, p.position.y - 0.24 - p.crouchBlend * 0.42, p.position.z + f.x * 0.2 + f.z * 0.1);
   }
 
-  forwardVec() {
-    return new THREE.Vector3(
-      -Math.sin(this.player.yaw) * Math.cos(this.player.pitch),
-      Math.sin(this.player.pitch),
-      -Math.cos(this.player.yaw) * Math.cos(this.player.pitch)
-    ).normalize();
+  // What the middle of the picture is on, from her shoulder outwards. Somebody close enough to
+  // touch counts even when the line passes beside them: the lens looks past her, she does not.
+  aimPoint(firing = false) {
+    const c = this.camera, p = this.player, d = DIR.set(0, 0, -1).applyQuaternion(c.quaternion), out = this.sight ||= new THREE.Vector3(), skip = Math.max(0, (p.position.x - c.position.x) * d.x + (p.position.y - 0.2 - c.position.y) * d.y + (p.position.z - c.position.z) * d.z), from = FROM.copy(c.position).addScaledVector(d, skip);
+    const w = this.activeWeapon, far = w?.kind === 'gun' ? w.range : 40, wall = this.world.physics.raycast(from.x, from.y, from.z, d.x, d.y, d.z, far, SHOT); let t = wall ? wall.t : far, who = null;
+    for (const e of this.enemies) { if (!e.active || e.dead) continue; const h = strike(e, from, d, t); if (h) { t = h.t; who = e; } }
+    out.copy(from).addScaledVector(d, t); this.onTarget = who;
+    if (!who && firing) { const e = this.nearest(1.9); if (e) out.set(e.group.position.x, e.group.position.y + 1.2 * (e.tall ?? 1), e.group.position.z); }
+    return out;
   }
 
-  // The fist goes round with the plank; the elbow stays by her side, a little drawn along.
-  reach(model) {
-    const a = model.userData.arm; if (!a) return; const { pos, rot } = model.userData.rest;
-    a.home ||= a.way.clone().multiplyScalar(0.34).add(a.h.group.position).applyEuler(rot).add(pos);
-    const fist = REACH.copy(a.h.group.position).applyEuler(model.rotation).add(model.position), way = WAY.copy(a.home).sub(fist).applyQuaternion(model.quaternion.clone().invert()).normalize();
-    a.bent = true; a.h.elbow(way.x, way.y, way.z);
+  showFlash() {
+    const big = this.active === 'shotgun', at = this._flashWorld ||= new THREE.Vector3();
+    if (this.ines) this.ines.muzzle(at); else this.shoulder(at);
+    this.flash.position.copy(at).addScaledVector(DIR.set(0, 0, -1).applyQuaternion(this.camera.quaternion), big ? 0.12 : 0.08);
+    this.flash.scale.setScalar(big ? 0.62 : 0.40); this.flash.material.opacity = 1; this.flash.material.rotation = Math.random() * Math.PI; this.flash.visible = true;
+    this.world.flashAt(at, big ? 20 : 12); this.flashDecay = 1;
   }
 
   update(dt, moving, running) {
     this.cooldown = Math.max(0, this.cooldown - dt); this.restT = this.cooldown > 0 || this.aiming ? 0 : (this.restT ?? 9) + dt;
     if (this.swingHold > 0) this.swingHold -= dt;              // hit-stick: hold the plank on contact
-    else { const was = this.swingT; this.swingT = Math.min(1, was + dt * 3.4); if (this.blow && was < 0.3 && this.swingT >= 0.3) { const w = this.blow; this.blow = null; this.land(w); } }
+    else { const was = this.swingT; this.swingT = Math.min(1, was + dt * 2.6); if (this.blow && was < 0.4 && this.swingT >= 0.4) { const w = this.blow; this.blow = null; this.land(w); } }
     this.recoilT = Math.max(0, this.recoilT - dt * 6);
-    this.equipT = Math.min(1, (this.equipT ?? 1) + dt * 3.6);  // draw/raise animation
 
     // reload timing
     if (this.reloadT > 0) {
@@ -419,64 +389,6 @@ export class WeaponSystem {
       if (this.flashDecay <= 0) this.flash.visible = false;
     }
 
-    if (!this.active) return;
-    const model = this.models[this.active];
-    const rest = model.userData.rest;
-    const w = this.activeWeapon;
-
-    // view bob
-    if (moving) this.bobT += dt * (running ? 11 : 8);
-    const bobY = moving ? Math.sin(this.bobT) * 0.006 : 0;
-    const bobX = moving ? Math.cos(this.bobT * 0.5) * 0.004 : 0;
-
-    if (w.kind === 'melee') {
-      const s = this.swingT;
-      if (s < 1 || this.swingHold > 0) {
-        // up and back, across and down to the left, and home again
-        const at = SWING(Math.min(1, s)); model.position.set(rest.pos.x + at[0], rest.pos.y + at[1], rest.pos.z + at[2]); model.rotation.set(rest.rot.x + at[3], rest.rot.y + at[4], rest.rot.z + at[5]);
-        this.reach(model);
-      } else {
-        if (model.userData.arm?.bent) { const a = model.userData.arm; a.bent = false; a.h.elbow(a.way.x, a.way.y, a.way.z); }
-        model.position.set(rest.pos.x + bobX, rest.pos.y + bobY, rest.pos.z);
-        model.rotation.copy(rest.rot);
-      }
-    } else {
-      // ADS blend — ease the gun toward a centered, sighted pose
-      this.aimBlend = (this.aimBlend ?? 0) + ((this.aiming && this.reloadT <= 0 ? 1 : 0) - (this.aimBlend ?? 0)) * Math.min(1, dt * 12);
-      const ab = this.aimBlend;
-      // gun recoil: kick back + up, then settle (reduced while aiming)
-      const r = this.recoilT * this.recoilT;
-      let ry = rest.rot.x + r * 0.35;
-      let pz = rest.pos.z + r * 0.09;
-      let py = rest.pos.y + r * 0.02;
-      // reload dip
-      if (this.reloadT > 0) {
-        const phase = 1 - this.reloadT / this.reloadTarget;
-        const dip = Math.sin(phase * Math.PI);
-        py -= dip * 0.14;
-        ry += dip * 0.5;
-      }
-      // sighted pose: bring to centreline, pull in close, kill the bob
-      const { x: aimX, y: aimY, z: aimZ } = model.userData.aim;
-      const bob = 1 - ab;
-      model.position.set(
-        THREE.MathUtils.lerp(rest.pos.x + bobX * bob, aimX, ab),
-        THREE.MathUtils.lerp(py + bobY * bob, aimY + r * 0.012, ab),
-        THREE.MathUtils.lerp(pz, aimZ + r * 0.05, ab)
-      );
-      model.rotation.set(THREE.MathUtils.lerp(ry, r * 0.16, ab), THREE.MathUtils.lerp(rest.rot.y, 0, ab), rest.rot.z * (1 - ab));
-    }
-
-    // equip raise: the weapon swings up from the hip when first drawn
-    if (this.equipT < 1) {
-      const e = 1 - this.equipT;
-      const ease = e * e;
-      model.position.y -= ease * 0.42;
-      model.position.z += ease * 0.13;
-      model.rotation.x += ease * 1.0;
-    }
-    // nobody holds a plank in a dying man's face: it comes down while people are talking
-    this.down = (this.down ?? 0) + ((this.atEase ? 1 : 0) - (this.down ?? 0)) * Math.min(1, dt * (this.atEase ? 4 : 8));
-    if (this.down > 0.002) { const k = this.down * this.down * (3 - 2 * this.down); model.position.y -= k * 0.7; model.position.z += k * 0.13; model.rotation.x += k * 0.8; }
+    if (this.activeWeapon?.kind === 'gun') this.aimPoint();
   }
 }

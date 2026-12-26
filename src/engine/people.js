@@ -1,9 +1,9 @@
 // CINZA engine — people.
 //
-// A body is one skinned mesh over 28 bones, one colour atlas and one normal atlas. Nothing
-// is played back: every pose is worked out each frame from what the body is doing, so a
-// walk speeds up with the ground covered, a hit interrupts a lunge halfway, and no two
-// bodies in a crowd move together.
+// A body is one skinned mesh over 28 bones, one colour atlas and one normal atlas. How it
+// moves was recorded (motion.js); what it does with that is worked out each frame from what
+// the body is doing, so a walk speeds up with the ground covered, a hit interrupts a lunge
+// halfway, each foot finds its own stair, and no two bodies in a crowd move together.
 import * as THREE from 'three';
 import {
   texture, uv, uniform, mix, smoothstep, float, vec2, vec3, normalMap, positionWorld, normalWorldGeometry, normalize,
@@ -11,13 +11,16 @@ import {
 } from 'three/tsl';
 import { NOISE, skySeen } from './materials.js';
 import { track, tex, BASE } from './assets.js';
+import { loadMotion, sample, mix as blend, stretch, gait, fit, clip, poseBuffer, AT, BONES as MOVED, STILL, UPPER, ARMS, TRUNK, LEGS } from './motion.js';
 
 const R = 1.3;
 const DATA = {};
 
 export async function loadPeople(ids) {
+  const moves = loadMotion();
   const list = await track(fetch(`${BASE}people/people.json`).then((r) => r.json()));
   await Promise.all(ids.map((id) => track(fetch(`${BASE}people/${id}.bin`).then((r) => r.arrayBuffer()).then((b) => { DATA[id] = unpack(b, list[id]); }))));
+  await moves;
 }
 
 function unpack(buf, meta) {
@@ -108,6 +111,8 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new TH
 const _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _e = new THREE.Euler();
 // how far each joint is from the outside of the body, lying down
 const THICK = { hips: 0.11, chest: 0.11, head: 0.07, shin: 0.06, foot: 0.075, fore: 0.02, arm: 0.05 };
+const ONE = poseBuffer(), TWO = poseBuffer(), NONE = poseBuffer(), WAY = ['thigh', 'shin', 'foot', 'toe'], LIMB = ['clav', 'arm', 'fore', 'hand', 'grip', 'tips', 'thumb'], _w = new THREE.Quaternion(), v3 = () => new THREE.Vector3(), _u = v3(), _v = v3(), _g = v3(), _n = v3(), _t = v3(), _j0 = v3(), _j1 = v3(), _j2 = v3(), _j3 = v3();
+const FEET = { L: { hip: v3(), knee: v3(), ankle: v3(), ball: v3() }, R: { hip: v3(), knee: v3(), ankle: v3(), ball: v3() } };
 const lerp = (a, b, k) => a + (b - a) * k;
 const ease = (k) => k * k * (3 - 2 * k);
 
@@ -142,6 +147,10 @@ export class Body {
     this.hang = { L: f('L'), R: f('R') };
     this.leg = at['thigh.L'][1] - at['foot.L'][1];
     this.v = 0;
+    this.fit = fit(at); this.at = at; this.buf = poseBuffer(); this.gait = {}; this.low = {}; this.over = [];
+    this.way = 0;                           // where the feet are going, seen from where the chest is facing
+    this.tilt = { x: 0, z: 0 };             // leaning into it
+    this.duck = 0; this.up = { L: false, R: false }; this.onStep = null; this.terrain = null; this.rise = { L: 0, R: 0, hips: 0 }; this.lock = { L: { on: false, spent: false, x: 0, z: 0, ox: 0, oz: 0, px: 0, pz: 0, pace: 0 }, R: { on: false, spent: false, x: 0, z: 0, ox: 0, oz: 0, px: 0, pz: 0, pace: 0 } };   // (x, z) => height of the ground, for whoever is near enough to be looked at
     this.turn = {};                         // each bone's rotation in the body's own space
     for (const b of meta.bones) this.turn[b.name] = new THREE.Quaternion();
     this.s = { phase: Math.random() * 6, amp: 0, run: 0, lunge: 0, reach: 0, crouch: 0, flinch: 0, fall: 0, look: 0, nod: 0, aim: 0, sit: 0, t: Math.random() * 50 };
@@ -161,9 +170,9 @@ export class Body {
   set(name, q) { this.turn[name].copy(q); }
   euler(name, x, y, z, order = 'YXZ') { this.turn[name].setFromEuler(_e.set(x, y, z, order)); }
 
-  pose(dt) {
+  // Sitting, kneeling, lying against a wall: poses made for one place in the story.
+  _posed() {
     const s = this.s, dead = this.kind === 'infected' || this.kind === 'eco', b = this.bones;
-    s.t += dt;
     const ph = s.phase, a = s.amp, run = s.run, br = Math.sin(s.t * (dead ? 2.3 : 1.5)) * (dead ? 1.6 : 1);
     const lean = this.quirk.lean, limp = this.quirk.limp;
     const L = Math.sin(ph), C = Math.cos(ph);
@@ -235,7 +244,13 @@ export class Body {
     h.position.y = this.hipY - (this.leg - low);
     h.position.z = this.hipZ + (dead ? 0 : 0) - crouch * 0.12;
     h.position.x = C * 0.025 * a;
+  }
 
+  pose(dt) {
+    const s = this.s; s.t += dt;
+    if (this.doll) { this.doll.step(dt); this._apply(); return; }        // nobody is moving it any more
+    if (s.sit > 0.01 || s.fall > 0.3) this._posed(); else this._moved(dt);
+    const h = this.bones.hips;
     // ---- going down: the knees give, then the body follows
     if (s.fall > 0) this._fall(s.fall);
     if (s.fall > 0 || s.sit > 0) {
@@ -244,6 +259,128 @@ export class Body {
       if (s.fall > 0) this._restArms(floor, ease(Math.max(0, Math.min(1, (s.fall - 0.35) / 0.5))));
     }
     this._apply();
+  }
+
+  _moved(dt) {
+    const s = this.s, dead = this.kind === 'infected' || this.kind === 'eco', kind = dead ? 'dead' : 'alive', P = this.buf, T = this.turn, a = s.amp, u = s.phase / 6.283185, G = this.gait;
+    // ---- standing or going, upright or low
+    sample(P, STILL[kind], s.t / clip(STILL[kind]).len);
+    if (!dead) blend(P, NONE, 0.55, LEGS);        // recorded braced for a fight; people wait with their feet under them
+    if (a > 0.01) {
+      gait(kind, this.v, this, G); sample(ONE, G.a, u);
+      if (G.w > 0.01) { sample(TWO, G.b, u); if (dead && G.a === 'zwalk') { blend(TWO, ONE, G.w); blend(ONE, TWO, 1); blend(ONE, sample(TWO, 'zwalk', u), 0.7, TRUNK); } else blend(ONE, TWO, G.w); }
+      stretch(ONE, G.a, G.b, G.w, G.long); blend(P, ONE, a);
+    }
+    this.duck = 0; if (s.crouch > 0.01) {
+      sample(TWO, 'crouch', s.t / clip('crouch').len);
+      const L = this.low; if (a > 0.01) { gait('low', this.v, this, L); if (L.w < 0.99) { sample(ONE, 'creep', u); stretch(ONE, 'creep', 'creep', 0, Math.min(1.4, L.long)); blend(TWO, ONE, a * (1 - L.w)); } if (L.w > 0.01) { sample(ONE, 'jog', u); stretch(ONE, 'jog', 'jog', 0, L.long); blend(TWO, ONE, a * L.w, LEGS); blend(TWO, ONE, a * L.w * 0.45, ARMS); } }
+      this.duck = s.crouch * a * L.w * 0.19 * this.leg / 0.83;       // running low: the stride of a jog, under hips held down
+      blend(P, TWO, s.crouch * 0.86);
+    }
+    // ---- what the rest of the body is doing meanwhile
+    if (s.aim > 0.01) blend(P, sample(ONE, 'aim', 1), s.aim, UPPER);
+    for (const o of this.over) if (o.k > 0.005) blend(P, sample(ONE, o.name, o.u), o.k, o.only);
+    if (s.flinch > 0.01) blend(P, sample(ONE, 'hitChest', 0.25 + (1 - s.flinch) * 0.75), Math.min(1, s.flinch * (this.jolt ? 0.9 : 1.6)), TRUNK);
+    for (const b of MOVED) { const q = AT[b]; T[b].set(P[q], P[q + 1], P[q + 2], P[q + 3]).multiply(this.fit[b]); }
+    // the feet go one way while the chest looks another
+    if (Math.abs(this.way) > 0.01) { _w.setFromAxisAngle(Y, this.way); for (const S of ['L', 'R']) for (const b of WAY) T[`${b}.${S}`].premultiply(_w); T.hips.premultiply(_w.setFromAxisAngle(Y, this.way * 0.55)); T.spine.premultiply(_w.setFromAxisAngle(Y, this.way * 0.25)); }
+
+    // ---- what is this body's own
+    const br = Math.sin(s.t * (dead ? 2.3 : 1.5)), jerk = dead ? Math.sin(s.t * 7.1) * Math.sin(s.t * 1.3) * 0.07 : 0, { lean, limp, head } = this.quirk, bend = s.lunge * 0.42;
+    this._add('spine', bend * 0.5, 0, lean * 0.5); this._add('chest', bend * 0.9, s.look * 0.18 + jerk, lean * 0.9);
+    this._add('neck', bend * 0.4 + s.nod * 0.4, s.look * 0.5 + jerk, lean * 0.4 + head * 0.5); this._add('head', bend * 0.2 + s.nod, s.look + jerk * 2, head);
+    const low = dead ? 0 : s.crouch * (1 - s.aim); if (low > 0.01) { this._add('spine', -0.16 * low, 0, 0); this._add('chest', -0.34 * low, 0, 0); this._add('neck', -0.26 * low, 0, 0); this._add('head', -0.12 * low, 0, 0); for (const S of ['L', 'R']) for (const b of LIMB) this._add(`${b}.${S}`, -0.30 * low, 0, 0); }
+    // struck: away from the blow, and most of all the part it landed on
+    const J = this.jolt; if (J && s.flinch > 0.01) {
+      const f = s.flinch * (J.k ?? 1), hd = J.part === 'head' ? 1 : 0.25, arm = J.part === 'arm' ? J.side * 0.5 : 0; this._add('spine', J.z * 0.16 * f, 0, -J.x * 0.16 * f); this._add('chest', J.z * 0.36 * f, (arm + J.x * 0.22) * f, -J.x * 0.34 * f); this._add('neck', J.z * (0.36 + hd * 0.3) * f, J.x * 0.3 * f, -J.x * 0.4 * f); this._add('head', J.z * (0.36 + hd * 0.6) * f, J.x * 0.5 * f, -J.x * (0.4 + hd * 0.4) * f);
+      if (J.part === 'leg') { this.duck = Math.max(this.duck, 0.2 * f); this._add('hips', 0.1 * f, 0, J.side * 0.14 * f); }
+    }
+    if (limp) { this._add('thigh.L', limp * 0.12 * a, 0, 0); this._add('shin.L', -limp * 0.16 * a, 0, 0); }
+    const gape = dead ? 0.07 + 0.05 * Math.max(0, br) + s.lunge * 0.3 : s.jaw || 0; T.jaw.copy(T.head).multiply(_q.setFromAxisAngle(X, gape));
+    const reach = Math.max(s.reach, s.lunge); if (reach > 0.01) this._reach(reach);
+
+    // ---- the weight: hips as recorded, then as this stride and this ground want them
+    const h = this.bones.hips, leg = this.leg; h.position.set(P[0] * leg, this.hipY + P[1] * leg, this.hipZ + P[2] * leg);
+    if (this.way) { const c = Math.cos(this.way), n = Math.sin(this.way), x = h.position.x, z = P[2] * leg; h.position.x = x * c + z * n; h.position.z = this.hipZ + z * c - x * n; }
+    this._plant(dt); this.grasp?.(dt);
+    this.mesh.rotation.set(this.tilt.x, 0, this.tilt.z);
+  }
+
+  // one more turn on top of the recorded one, in the body's own space
+  _add(b, x, y, z) { if (x || y || z) this.turn[b].premultiply(_q.setFromEuler(_e.set(x, y, z, 'YXZ'))); }
+
+  // hands out for you
+  _reach(k) {
+    const s = this.s, T = this.turn;
+    for (const S of ['L', 'R']) {
+      const sg = S === 'L' ? 1 : -1, f = -1.42 + sg * 0.12 + Math.sin(s.t * 3.1 + sg) * 0.07, el = 0.42 + Math.sin(s.t * 2.3 + sg * 2) * 0.1 - s.lunge * 0.2, side = sg * (0.02 - s.lunge * 0.12);
+      T[`arm.${S}`].slerp(_p.setFromAxisAngle(X, f).multiply(_q.setFromAxisAngle(Z, this.drop[S] + side)).premultiply(T.chest), k);
+      T[`fore.${S}`].slerp(_p.setFromAxisAngle(X, f - el).multiply(_q.setFromAxisAngle(Z, this.dropF[S] + side * 0.5)).premultiply(T.chest), k);
+      _p.copy(T[`fore.${S}`]).multiply(_q.setFromAxisAngle(Z, sg * 0.14)); T[`hand.${S}`].slerp(_p, k); T[`thumb.${S}`].slerp(_p, k);
+      T[`grip.${S}`].slerp(_p.multiply(_q.setFromAxisAngle(Z, -sg * 0.5)), k); T[`tips.${S}`].slerp(_p.multiply(_q.setFromAxisAngle(Z, -sg * 0.75)), k);
+    }
+  }
+
+  // where a joint is, following the turns down from another whose place is known
+  _joint(out, from, a, b) { const p = this.at[a], q = this.at[b]; return out.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]).applyQuaternion(this.turn[a]).add(from); }
+
+  // Both feet on whatever is under them. The hips come down to the lower foot, the higher
+  // one folds its knee, and a foot that is down stays where it was put until it lifts.
+  _plant(dt) {
+    const h = this.bones.hips.position, r = this.rise, k = 1 - Math.exp(-dt * 16), near = this.terrain && !this.aloft;
+    let under = Infinity;
+    for (const S of ['L', 'R']) { const f = FEET[S]; this._joint(f.hip, h, 'hips', `thigh.${S}`); this._joint(f.knee, f.hip, `thigh.${S}`, `shin.${S}`); this._joint(f.ankle, f.knee, `shin.${S}`, `foot.${S}`); this._joint(f.ball, f.ankle, `foot.${S}`, `toe.${S}`); f.low = Math.min(f.ankle.y - this.at[`foot.${S}`][1], f.ball.y - this.at[`toe.${S}`][1]); under = Math.min(under, f.low); }
+    // a stride made longer, or a leg not quite the shape it was recorded on: never through the floor, never off it for no reason
+    const air = this.aloft ? Infinity : this.s.amp * Math.max(0, this.v - 2.5) * 0.03, fix = under < 0 ? -under : under > air ? air - under : 0; h.y += fix;
+    // How fast each foot is going over the ground says which is swinging and which is standing;
+    // how high it is does not, once a stride is short. One that swung and now stands is a step.
+    const c = Math.cos(this.group.rotation.y), n = Math.sin(this.group.rotation.y), g = this.group.position, z = this.group.scale.y;
+    for (const S of ['L', 'R']) {
+      const f = FEET[S], K = this.lock[S], x = f.ball.x * z, q = f.ball.z * z; f.wx = g.x + x * c + q * n; f.wz = g.z - x * n + q * c; f.up = f.low + fix;
+      const pace = Math.hypot(f.wx - K.px, f.wz - K.pz) / Math.max(dt, 1e-3); K.px = f.wx; K.pz = f.wz; K.pace += (pace - K.pace) * Math.min(1, dt * 45);
+      f.swings = K.pace > this.v * 0.62 + 0.3 || f.up > 0.075; f.stands = !f.swings && f.up < 0.045 && K.pace < this.v * 0.5 + 0.25;
+      if (f.swings) this.up[S] = true; else if (f.stands && this.up[S]) { this.up[S] = false; if (this.s.amp > 0.25 && !this.aloft) this.onStep?.(S); }
+    }
+    let L = 0, R = 0;
+    if (near) {
+      const most = this.leg * 0.29;
+      for (const S of ['L', 'R']) {
+        const f = FEET[S], K = this.lock[S], { wx, wz } = f;
+        if (f.swings) K.on = K.spent = false; else if (f.stands && !K.on && !K.spent) { K.on = true; K.x = wx + K.ox; K.z = wz + K.oz; }
+        if (K.on && Math.hypot(f.ankle.x - f.hip.x, f.ankle.z - f.hip.z) > this.leg * 0.62) { K.on = false; K.spent = true; }      // the leg has run out: up comes the heel
+        if (K.on) {
+          K.ox = K.x - wx; K.oz = K.z - wz; const d = Math.hypot(K.ox, K.oz);
+          if (d > 0.8) { K.ox = K.oz = 0; K.x = wx; K.z = wz; } else if (d > most) { K.ox *= most / d; K.oz *= most / d; K.x = wx + K.ox; K.z = wz + K.oz; }
+        } else { const e = Math.exp(-dt * 13); K.ox *= e; K.oz *= e; }
+        const y = this.terrain(wx + K.ox, wz + K.oz); f.want = y === null || Math.abs(y - g.y) > 0.5 ? 0 : (y - g.y) / z;
+        f.dx = (K.ox * c - K.oz * n) / z; f.dz = (K.ox * n + K.oz * c) / z;
+      }
+      L = FEET.L.want; R = FEET.R.want;
+    } else { this.lock.L.on = this.lock.R.on = false; this.lock.L.ox = this.lock.L.oz = this.lock.R.ox = this.lock.R.oz = 0; FEET.L.dx = FEET.L.dz = FEET.R.dx = FEET.R.dz = 0; }
+    r.L += (L - r.L) * k; r.R += (R - r.R) * k; const sink = Math.min(r.L, r.R, 0) + Math.max(0, Math.min(r.L, r.R)); r.hips += (sink - r.hips) * k;
+    const duck = this.duck; if (!near && duck < 0.004 && Math.abs(r.L) + Math.abs(r.R) + Math.abs(r.hips) < 0.004) return;
+    // a leg can only be so long: the hips give rather than the foot let go
+    let give = 0; for (const S of ['L', 'R']) { const f = FEET[S], far = Math.hypot(f.ankle.x + f.dx - f.hip.x, f.ankle.z + f.dz - f.hip.z), len = this.leg * 0.995, tall = f.hip.y + r.hips - f.ankle.y - r[S]; give = Math.max(give, tall - Math.sqrt(Math.max(0.01, len * len - far * far))); } give = Math.min(0.11, give);
+    h.y += r.hips - give - duck;
+    for (const S of ['L', 'R']) { const f = FEET[S], up = fix + r.hips - give - duck; f.hip.y += up; f.knee.y += up; _t.copy(f.ankle); _t.y += fix + r[S]; _t.x += f.dx; _t.z += f.dz; f.ankle.y += up; this._bend(`thigh.${S}`, `shin.${S}`, f.hip, f.knee, f.ankle, _t); }
+  }
+
+  // Two bones and where the end of them should be: fold the middle joint to the right length,
+  // then swing the whole limb round to point there. The hand or foot keeps the turn it had.
+  _bend(up, low, A, B, C, goal) {
+    const l1 = _u.copy(B).sub(A).length(), l2 = _v.copy(C).sub(B).length(), d = Math.max(Math.abs(l1 - l2) + 0.01, Math.min(l1 + l2 - 0.004, _g.copy(goal).sub(A).length()));
+    _n.crossVectors(_u, _v); if (_n.lengthSq() < 1e-8) _n.set(1, 0, 0); _n.normalize();
+    const now = Math.acos(Math.max(-1, Math.min(1, _u.dot(_v) / (l1 * l2)))), want = Math.PI - Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2))));
+    _q.setFromAxisAngle(_n, want - now); _v.applyQuaternion(_q); this.turn[low].premultiply(_q);
+    _v.add(_u).normalize(); _g.normalize(); _q.setFromUnitVectors(_v, _g); this.turn[up].premultiply(_q); this.turn[low].premultiply(_q);
+  }
+
+  // Put a hand somewhere, in the body's own space; `turn` is how to hold it there.
+  hand(S, goal, k = 1, turn = null) {
+    const h = this.bones.hips.position; this._joint(_j0, h, 'hips', 'spine'); this._joint(_j1, _j0, 'spine', 'chest'); this._joint(_j0, _j1, 'chest', `clav.${S}`); this._joint(_j1, _j0, `clav.${S}`, `arm.${S}`); this._joint(_j2, _j1, `arm.${S}`, `fore.${S}`); this._joint(_j3, _j2, `fore.${S}`, `hand.${S}`);
+    if (goal) { _t.copy(_j3).lerp(goal, k); this._bend(`arm.${S}`, `fore.${S}`, _j1, _j2, _j3, _t); }
+    if (turn) { _p.copy(this.turn[`hand.${S}`]).invert(); this.turn[`hand.${S}`].slerp(turn, k); _p.premultiply(this.turn[`hand.${S}`]); for (const b of ['grip', 'tips', 'thumb']) this.turn[`${b}.${S}`].premultiply(_p); }
+    return _j3;
   }
 
   _fall(t) {
@@ -300,12 +437,12 @@ export class Body {
 
   // Walk by the ground covered: the feet land where the body has actually got to.
   walk(dist, dt) {
-    const s = this.s, k = 1 - Math.exp(-dt * 9), v = Math.min(9, dist / Math.max(dt, 1e-4));
+    const s = this.s, k = 1 - Math.exp(-dt * 9), v = Math.min(9, dist / Math.max(dt, 1e-4)), dead = this.kind === 'infected' || this.kind === 'eco';
     this.v += (v - this.v) * k;
-    s.amp += (Math.min(1, this.v / 1.1) - s.amp) * k;
+    s.amp += (THREE.MathUtils.smoothstep(this.v, 0.06, 0.55) - s.amp) * k;
     s.run += (THREE.MathUtils.smoothstep(this.v, 2.4, 5.6) - s.run) * k;
-    const reach = 4 * this.leg * Math.sin(lerp(0.44, 0.66, s.run)) * (1 + s.run * 0.6);
-    s.phase += (this.v * dt * Math.PI * 2) / reach;
+    let rate = gait(dead ? 'dead' : 'alive', this.v, this, this.gait).rate; if (s.crouch > 0.01) rate += (gait('low', this.v, this, this.low).rate - rate) * s.crouch;
+    s.phase += rate * dt * 6.283185 * (this.astern ? -1 : 1);
   }
 
   // The same body as a silhouette: it shares these bones, so it is always in step.

@@ -1,9 +1,8 @@
-// CINZA — what the player carries. Each model points down -z with its origin near the
-// trigger, and brings the hands that hold it.
+// CINZA — what Inês carries. Each model points down -z with its origin near the trigger;
+// ines.js puts it in her fist.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { texture, positionGeometry, normalGeometry, vec3, vec2, mix, smoothstep, float, abs } from 'three/tsl';
-import { Hand } from './engine/hands.js';
 import { NOISE, surface } from './engine/materials.js';
 
 let M = null;
@@ -42,12 +41,8 @@ const rod = (r, len, x, y, from, seg = 24, r2 = r) => new THREE.CylinderGeometry
 const ring = (r, t, x, y, fwd, sy = 1) => new THREE.TorusGeometry(r, t, 8, 26).scale(1, sy, 1).rotateY(Math.PI / 2).translate(x, y, -fwd);
 const weld = (list, mat) => {
   const m = new THREE.Mesh(mergeGeometries(list.map((g) => { const o = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(o.attributes)) if (!['position', 'normal', 'uv'].includes(k)) o.deleteAttribute(k); return o; })), mat);
-  m.frustumCulled = false; return m;
+  m.castShadow = m.receiveShadow = true; return m;
 };
-
-const FIST = [[0.45, 0.7, 0.5], [1.02, 1.28, 0.8], [1.08, 1.34, 0.85], [1.12, 1.36, 0.85], [1.16, 1.34, 0.8]];
-const TRIGGER = [[0.42, 0.72, 0.55], [0.42, 0.72, 0.42], [1.02, 1.36, 0.85], [1.08, 1.38, 0.85], [1.14, 1.34, 0.8]];
-const CRADLE = [[0.05, 0.22, 0.2], [0.62, 0.92, 0.5], [0.66, 0.98, 0.55], [0.7, 1.0, 0.55], [0.74, 0.98, 0.5]];
 
 export function plank() {
   const m = mats(), g = new THREE.Group();
@@ -68,9 +63,6 @@ export function plank() {
   const wrap = [];
   for (let i = 0; i < 9; i++) wrap.push(new THREE.TorusGeometry(0.0285, 0.0062, 6, 20).scale(0.72, 1.5, 1).rotateZ(TURN).rotateX(0.16 + (rnd() - 0.5) * 0.1).translate(0, 0, 0.075 - i * 0.0118));
   g.add(weld(wrap, m.cloth));
-  const h = new Hand('R').hold(...FIST).at(0.019, -0.012, 0.018, -0.98, 0, 0.0).elbow(0.30, -0.28, 0.92);
-  g.add(h.group); g.userData.arm = { h, way: new THREE.Vector3(0.30, -0.28, 0.92).normalize() };
-  g.userData.rest = { pos: new THREE.Vector3(0.30, -0.27, -0.42), rot: new THREE.Euler(0.64, -0.04, -0.12) };
   return g;
 }
 
@@ -90,11 +82,7 @@ export function revolver() {
   g.add(weld([drum, front, notchL, notchR, hammer, trig, ring(0.0185, 0.0021, 0, -0.0165, 0.016, 0.86), bore], m.dark));
   g.add(weld([side([[-0.03, 0.002], [-0.014, -0.012], [-0.021, -0.045], [-0.030, -0.082], [-0.044, -0.097], [-0.066, -0.093], [-0.070, -0.075], [-0.060, -0.045], [-0.053, -0.016], [-0.053, 0.014]], 0.030, 0.009, true)], m.walnut));
   g.add(weld([new THREE.CylinderGeometry(0.0032, 0.0032, 0.0312, 12).rotateZ(Math.PI / 2).translate(0, -0.035, 0.043)], m.brass));
-  const h = new Hand('R').hold(...TRIGGER).at(0.017, -0.030, 0.040, -0.30, 0.10, 0).elbow(0.17, -0.56, 0.82);
-  g.add(h.group);
   g.scale.setScalar(1.12);
-  g.userData.rest = { pos: new THREE.Vector3(0.135, -0.145, -0.36), rot: new THREE.Euler(0.02, 0.07, 0.03) };
-  g.userData.aim = new THREE.Vector3(0, -0.0735, -0.43);
   g.userData.muzzle = new THREE.Vector3(0, 0.0425, -0.185);
   return g;
 }
@@ -119,12 +107,7 @@ export function shotgun() {
   const fore = side([[0.062, 0.018], [0.062, 0.002], [0.09, -0.008], [0.15, -0.010], [0.192, -0.002], [0.200, 0.012], [0.196, 0.02]], 0.044, 0.010, true);
   g.add(weld([stock, fore], m.walnut));
   g.add(weld([new THREE.SphereGeometry(0.0026, 12, 8).translate(0, 0.0452, -0.335)], m.brass));
-  const r = new Hand('R').hold(...TRIGGER).at(0.020, -0.026, 0.066, -0.42, 0.10, 0).elbow(0.22, -0.58, 0.80);
-  const l = new Hand('L').hold(...CRADLE).at(-0.004, -0.0165, -0.138, 0.10, -0.62, 1.22).elbow(-0.34, -0.66, 0.67);
-  g.add(r.group, l.group);
   g.scale.setScalar(1.05);
-  g.userData.rest = { pos: new THREE.Vector3(0.125, -0.155, -0.33), rot: new THREE.Euler(0.03, 0.08, 0.03) };
-  g.userData.aim = new THREE.Vector3(0, -0.056, -0.36);
   g.userData.muzzle = new THREE.Vector3(0, 0.03, -0.36);
   return g;
 }

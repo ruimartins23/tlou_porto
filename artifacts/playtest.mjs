@@ -129,11 +129,9 @@ const combat = await page.evaluate(async () => {
   const hpBefore = target.hp;
   const aimAt = (bone, up) => {                       // at the body as it stands, not at a height
     target.group.updateMatrixWorld(true); const at = new T.Vector3().setFromMatrixPosition(target.figure.bones[bone].matrixWorld); at.y += up;
-    const dir = at.sub(g.camera.position).normalize();
-    g.player.yaw = Math.atan2(-dir.x, -dir.z);
-    g.player.pitch = Math.asin(Math.max(-1, Math.min(1, dir.y)));
+    g.player.aimAt(at.x, at.y, at.z);
   };
-  aimAt('chest', 0.05);
+  aimAt('spine', 0);
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   g.weapons.fire();
   const torso = hpBefore - target.hp;
@@ -299,7 +297,7 @@ const contact = await page.evaluate(async () => {
     rows[wep] = [];
     for (const dist of [0.15, 0.4, 1.0, 3.0, 10]) {
       e.group.position.copy(base); e.hp = 1e9; e.dead = false;
-      const origin = new T.Vector3(base.x, base.y + 1.68, base.z + dist);
+      e.group.updateMatrixWorld(true); const c = e.figure.bones.chest.getWorldPosition(new T.Vector3()), origin = new T.Vector3(c.x, c.y, c.z + dist);      // they stoop
       const before = e.hp;
       for (let i = 0; i < (wep === 'shotgun' ? 8 : 1); i++) {
         g.weapons.castPellet(origin, new T.Vector3(0, 0, -1), { dmg, range });

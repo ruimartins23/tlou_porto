@@ -1,6 +1,6 @@
 # CINZA — uma história do Porto
 
-**A The Last of Us–style first-person survival narrative set in a post-outbreak, ruined Porto.**
+**A The Last of Us–style third-person survival narrative set in a post-outbreak, ruined Porto.**
 Runs purely in the browser, on its own small engine over **Three.js + WebGPU**. The historic centre is the real one, street for street and at full size: 6,063 buildings, the stairs, the hills and the river gorge, on both banks. The stone, the props and the people's bodies start from public-domain scans; everybody speaks, in English and in European Portuguese.
 
 > Eight years since the spores came up the river and the bridges closed. Porto is a walled ruin of moss and ash — and you, **Inês Moura**, know every stone of it. Tonight your oldest friend is dying in a cellar on the Cais da Ribeira, and what he asks of you weighs more than the city: his daughter, **Beatriz**, and a notebook that could end the plague.
@@ -37,6 +37,9 @@ There is more off the road than on it: an old woman in the market, a boat, a wal
 - **Voices** — every line is spoken, in both languages. The Corvos talk among themselves; the infected still mutter the last thing they were saying; Beatriz warns you about what is behind you. Everything shouted is captioned.
 - **Nobody stops the game to talk** — conversations go on while you walk, search and swing. They break off when a fight starts and pick up after it. Only a question that needs your answer holds the world still.
 - **Weather** — a storm comes in over the course of the evening. Rain hides your footsteps.
+- **Over her shoulder** — the camera walks behind Inês, comes in close when she aims, slips past walls instead of through them, and looks down over her head when she is backed into a corner. You see what she carries: the plank and the sawn-off on her pack, the revolver at her hip.
+- **Bodies with weight** — recorded human movement for everyone, with each foot planted where it lands. She leans into a turn and needs a moment to start and stop. Nobody dies the same way twice: they fall from the pose they were in, the way the blow sends them, onto whatever is really there.
+- **Sound you can place** — guns, reloads, blows, steps and falls are recordings, and each comes from where it happens: late from far away, dull behind a wall, and different on stone, earth, iron, boards and water.
 - **Readable combat** — a directional arc shows which way a hit came from, the crosshair tells you when a melee swing will connect, and shots land exactly where you aim.
 - **Light** — sun that bounces off the house across the street, eyes that adjust when you go indoors, haze with shafts in it, puddles and a river that mirror the real city.
 - **Ambience that changes with the ground under you** — the river on the quays, wind across the terraces, room tone and dripping in the station and the cellars, the herd rumbling under the bridge. Every place has its own echo, and a guitarra portuguesa keeps you company when nothing is hunting you.
@@ -94,11 +97,11 @@ npm run preview   # serve the built bundle locally
 
 - **[Three.js](https://threejs.org/)** — WebGPU rendering, falling back to WebGL2 by itself (`?webgl` forces it)
 - **[Vite](https://vitejs.dev/)** — dev server & bundler
-- **WebAudio** — footsteps, weapons, rain and the river are synthesised as you play; voices and music are recordings made by the tools below
+- **WebAudio** — guns, steps, blows, voices and music are recordings made ready by the tools below; rain, wind and the river are synthesised as you play
 
-The engine lives in [`src/engine/`](src/engine/): `physics.js` (solids, slopes, sliding, vaulting), `nav.js` (the map enemies and Beatriz walk by), `render.js` (the frame: shadows, contact shading, bloom, grade), `temporal.js` (one clean picture out of many small ones, standing or moving), `shadows.js`, `materials.js` (scanned surfaces that weather, run with damp and mirror the street in puddles), `bounce.js` and `skylight.js` (light off the houses, and how much sky every corner sees), `air.js` and `rain.js`, `people.js` and `hands.js` (skinned bodies), `rehearse.js` (everything drawn once behind the loading screen, so nothing is drawn for the first time in play), `water.js`.
+The engine lives in [`src/engine/`](src/engine/): `physics.js` (solids, slopes, sliding, vaulting), `nav.js` (the map enemies and Beatriz walk by), `render.js` (the frame: shadows, contact shading, bloom, grade), `temporal.js` (one clean picture out of many small ones, standing or moving), `shadows.js`, `materials.js` (scanned surfaces that weather, run with damp and mirror the street in puddles), `bounce.js` and `skylight.js` (light off the houses, and how much sky every corner sees), `air.js` and `rain.js`, `people.js` (skinned bodies), `motion.js` (recorded movement, blended by speed), `ragdoll.js` (falling), `follow.js` (the camera behind her), `rehearse.js` (everything drawn once behind the loading screen, so nothing is drawn for the first time in play), `water.js`.
 
-The city is built by [`src/city/`](src/city/), square by square, in workers. The game is the rest of [`src/`](src/): `script.js` (every word of the story) and `story.js` (what makes it happen), `characters.js` (enemy AI and Beatriz), `crowd.js`, `company.js`, `player.js`, `weapons.js`, `weather.js`, `voice.js`, `barks.js`, `music.js`, `echo.js`, `audio.js`, `pad.js`, `paper.js` (the map), `ui.js`, and `main.js` (the loop).
+The city is built by [`src/city/`](src/city/), square by square, in workers. The game is the rest of [`src/`](src/): `script.js` (every word of the story) and `story.js` (what makes it happen), `characters.js` (enemy AI and Beatriz), `crowd.js`, `company.js`, `player.js`, `ines.js` (what her body does about it), `pack.js`, `weapons.js`, `sounds.js`, `weather.js`, `voice.js`, `barks.js`, `music.js`, `echo.js`, `audio.js`, `pad.js`, `paper.js` (the map), `ui.js`, and `main.js` (the loop).
 
 ### Making the parts that are made ahead of time
 
@@ -108,7 +111,9 @@ The city is built by [`src/city/`](src/city/), square by square, in workers. The
 | `node tools/people.mjs <makehuman> [who…]` | the people |
 | `node tools/props.mjs <folder of glTF props>` | the props |
 | `tools/voices/` | the voices: `lines.mjs` lists every line in the script, `make.py` speaks the new ones and listens back to check them. A line that is rewritten has to be recorded again, or it is read in silence |
+| `node tools/motion.mjs <folder of the animation packs>` | the way people move: takes the clips the game uses out of the animation packs and fits them to our skeleton |
 | `tools/voices/hits.py <punches> <wood> public/voice/hit` | the blows, cut and layered from recordings |
+| `python tools/sounds.py <recordings> public/sound` | guns, reloads, steps on every kind of ground, falls and what breaks |
 | `python tools/music/make.py` | the music |
 
 ### Checking it
@@ -117,15 +122,19 @@ With the dev server on port 5188 (`npx vite --port 5188`):
 
 | | |
 |---|---|
-| `npm run checks` | twenty-seven checks at once, in a little over two minutes. One of them plays the whole story on foot, and one compares the picture while you move with the same view at rest |
+| `npm run checks` | twenty-eight checks at once, in a little over two minutes. One of them plays the whole story on foot, and one compares the picture while you move with the same view at rest |
 | `npm run groundtest` | stairs, slopes, streets, pavements and stray strips of paving, read from the map files in a second. Run it after rebuilding the map |
+| `npm run thirdtest` | the pace and planting of her steps, the camera in tight rooms, bullets against the reticle, falling bodies, bricks, and every recording |
+| `npm run fronttest` | the whole city as the workers build it: no two faces on one plane, no railing with air under it |
 | `npm run test:visual` | seven pictures compared with the last accepted ones |
 | `npm run frames -- id,x,0,z,yaw,pitch` | what a real frame costs, standing there |
 | `node artifacts/firstvisit.mjs` | how long the loading screen lasts on a machine that has never seen the game |
 
 ## Credits
 
-Scanned materials, sky and props from [Poly Haven](https://polyhaven.com/), human bodies from [MakeHuman](http://www.makehumancommunity.org/). Both are released under CC0.
+Scanned materials, sky and props from [Poly Haven](https://polyhaven.com/), leaves and granite grain from [ambientCG](https://ambientcg.com/) (LeafSet010, LeafSet027, Granite002A), human bodies from [MakeHuman](http://www.makehumancommunity.org/). All are released under CC0.
+
+The movement comes from the [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), parts 1 and 2, by Quaternius (CC0). Guns, reloads, steps, falls and breakages are cut from CC0 recordings on [OpenGameArt](https://opengameart.org/): the [Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library), [Fantozzi's footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone), [75 breaking, falling and hit sounds](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx), [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) by Kenney, and several smaller reload and swing packs.
 
 The voices were synthesised with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and its [European Portuguese fine-tune by logus2k](https://huggingface.co/logus2k/kokoro_tts_eu_pt), both under the Apache License 2.0. The infected are made from CC0 recordings by [artisticdude](https://opengameart.org/content/zombies-sound-pack) and [Darsycho](https://opengameart.org/content/zombie-moans). The blows are cut from [37 hits/punches](https://opengameart.org/content/37-hitspunches) and [35 wooden cracks/hits/destructions](https://opengameart.org/content/35-wooden-crackshitsdestructions) by Independent.nu, also CC0.
 

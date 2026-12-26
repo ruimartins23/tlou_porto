@@ -23,7 +23,7 @@ const ring = (F, k, u, v, r0, r1, w1, w2, n = 10, a0 = 0, a1 = Math.PI) => band(
 
 // a round-headed light in a stone frame, with its lead
 export function light(F, u, v, w, h, near, { pane = 'glass', frame = 0.24, sill = true, out = 0.18 } = {}) {
-  const r = w / 2, s = v + h - r; flat(F, pane, [[u - r, v], [u + r, v], ...dome(u, s, r, near ? 10 : 4)], near ? 0.05 : 0.14); if (!near) return;
+  const r = w / 2, s = v + h - r; if (pane) flat(F, pane, [[u - r, v], [u + r, v], ...dome(u, s, r, near ? 10 : 4)], near ? 0.05 : 0.14); if (!near) return;
   ring(F, 'stone', u, s, r, r + frame, 0, out); F.block('stone', u - r - frame, v, u - r, s, 0, out); F.block('stone', u + r, v, u + r + frame, s, 0, out); if (sill) F.block('stone', u - r - frame - 0.1, v - 0.2, u + r + frame + 0.1, v, 0, out + 0.12);
   if (pane !== 'glass') return; const n = Math.max(2, Math.round(w / 0.5)); for (let i = 1; i < n; i++) { const x = -r + (w * i) / n; F.block('iron', u + x - 0.02, v, u + x + 0.02, s + Math.sqrt(Math.max(0, r * r - x * x)), 0.05, 0.085, { cast: false }); } for (let y = v + 0.6; y < v + h - 0.2; y += 0.6) { const q = y > s ? Math.sqrt(Math.max(0, r * r - (y - s) ** 2)) : r; F.block('iron', u - q, y - 0.018, u + q, y + 0.018, 0.05, 0.08, { cast: false }); }
 }
@@ -44,7 +44,7 @@ function belfry(F, u0, u1, H, h, near, top) {
 // The front of a church, w wide, from the ground at v0 to the eaves at H.
 export function front(F, w, v0, H, near, { skin = 'wall', color = WHITE, azul = false, door = DOORS[0], spire = false, plainTop = false, low = v0 - 1.6 } = {}) {
   const h = H - v0, c = w / 2, big = w >= 13.5, so = { color }, tw = Math.min(4.3, w * 0.25), T = 1.5, wall = skin === 'wall' ? so : {};
-  F.block(skin, 0, low, w, H, -T, 0, wall); F.block('plinth', -0.05, low, w + 0.05, v0 + 0.85, 0, 0.12);
+  F.block(skin, -0.04, low, w + 0.04, H - 0.02, -T, 0, wall); F.block('plinth', -0.09, low, w + 0.09, v0 + 0.85, 0, 0.12);
   const P = big ? [0.5, tw - 0.1, w - tw + 0.1, w - 0.5] : w > 8.5 ? [0.45, w * 0.27, w * 0.73, w - 0.45] : [0.4, w - 0.4], pw = Math.min(0.85, w * 0.08);
   if (azul) for (let i = 0; i + 1 < P.length; i++) F.rect('azul', P[i] + pw / 2, v0 + 0.85, P[i + 1] - pw / 2, H - 0.9, near ? 0.03 : 0.12);
   for (const u of P) pilaster(F, u, v0 + 0.85, H - 0.85, pw, near); cornice(F, -0.15, w + 0.15, H - 0.85, near, 0.5, 0.85); if (h > 11) cornice(F, 0, w, v0 + h * 0.47, near, 0.26, 0.4);
@@ -74,12 +74,13 @@ export function flank(F, L, g, H, near, { skin = 'wall', color = WHITE, azul = f
 // A public building, one storey of arches and then tall windows with stone over them.
 export function palace(F, W, H, base, { color = null, wood = DOORS[0], grand = true, r }) {
   const wall = color ? ['wall', { color }] : ['ashlar', {}], h = H - base, open = h > 3.4, G = open ? Math.min(4.5, h - 0.2) : 0; if (base > 0.02) F.rect('plinth', 0, -0.6, W, base, 0); F.rect(open ? 'ashlar' : wall[0], 0, base, W, base + G, 0, open ? {} : wall[1]); F.rect(...[wall[0], 0, base + G, W, H, 0, wall[1]]); if (!open || W < 1.6) return;
-  const n = Math.max(1, Math.round(W / 3.3)), p = W / n, fl = Math.max(0, Math.round((h - G - 0.5) / 3.9)), fh = fl ? (h - G - 0.5) / fl : 0, door = Math.floor(n / 2); F.block('stone', 0, base, W, base + 0.5, 0, 0.09);
+  const n = Math.max(1, Math.round(W / 3.3)), p = W / n, fl = Math.max(0, Math.round((h - G - 0.5) / 3.9)), fh = fl ? (h - G - 0.5) / fl : 0, door = Math.floor(n / 2); let from = 0;
   for (let i = 0; i < n; i++) {
-    const c = (i + 0.5) * p, w = Math.min(1.7, p - 1.1), a = G > 3.6; if (w < 0.5) continue; if (a) { const s = base + 3.15 - w / 2, shut = i === door || r() < 0.45; if (shut) { F.rect('paint', c - w / 2, base + 0.03, c + w / 2, s, 0.05, { color: wood }); for (const e of [-1, 1]) for (const [q, t] of [[0.06, 0.4], [0.46, 0.94]]) F.block('paint', c + e * w * 0.25 - w * 0.19, base + (s - base) * q, c + e * w * 0.25 + w * 0.19, base + (s - base) * t, 0.05, 0.09, { color: wood }); flat(F, 'glass', dome(c, s, w / 2, 8), 0.05); } light(F, c, base + (shut ? 0.03 : 0.9), w, shut ? 3.12 : 2.25, true, shut ? { pane: 'dark', out: 0.13 } : { out: 0.13 }); }
+    const c = (i + 0.5) * p, w = Math.min(1.7, p - 1.1), a = G > 3.6; if (w < 0.5) continue; if (a) { const s = base + 3.15 - w / 2, shut = i === door || r() < 0.45; if (shut) { F.rect('paint', c - w / 2, base + 0.03, c + w / 2, s, 0.05, { color: wood }); for (const e of [-1, 1]) for (const [q, t] of [[0.06, 0.4], [0.46, 0.94]]) F.block('paint', c + e * w * 0.25 - w * 0.19, base + (s - base) * q, c + e * w * 0.25 + w * 0.19, base + (s - base) * t, 0.05, 0.09, { color: wood }); flat(F, 'glass', dome(c, s, w / 2, 8), 0.05); } light(F, c, base + (shut ? 0.03 : 0.9), w, shut ? 3.12 : 2.25, true, shut ? { pane: null, out: 0.13, sill: false } : { out: 0.13 }); if (shut) { F.block('stone', from, base, c - w / 2 - 0.24, base + 0.5, 0, 0.09); from = c + w / 2 + 0.24; }; }
     for (let f = 0; f < fl; f++) { const v = base + G + f * fh + 0.75, wh = Math.min(2.5, fh - 1.35), ww = w * 0.8; F.rect('glass', c - ww / 2, v, c + ww / 2, v + wh, 0.05); F.block('stone', c - ww / 2 - 0.2, v, c - ww / 2, v + wh, 0, 0.14); F.block('stone', c + ww / 2, v, c + ww / 2 + 0.2, v + wh, 0, 0.14); F.block('stone', c - ww / 2 - 0.2, v + wh, c + ww / 2 + 0.2, v + wh + 0.22, 0, 0.14); F.block('stone', c - ww / 2 - 0.3, v - 0.18, c + ww / 2 + 0.3, v, 0, 0.26);
       F.block('paint', c - 0.05, v, c + 0.05, v + wh, 0.05, 0.1, { color: [0.62, 0.6, 0.54], cast: false }); for (const q of [0.36, 0.72]) F.block('paint', c - ww / 2, v + wh * q - 0.03, c + ww / 2, v + wh * q + 0.03, 0.05, 0.09, { color: [0.62, 0.6, 0.54], cast: false });
       if (grand && f === 0) { const y = v + wh + 0.34, e = ww / 2 + 0.38; F.block('stone', c - e, y, c + e, y + 0.16, 0, 0.36); if (i % 2) flat(F, 'stone', [[c - e, y + 0.16], [c + e, y + 0.16], [c, y + 0.62]], 0.22); else flat(F, 'stone', [[c - e, y + 0.16], [c + e, y + 0.16], ...Array.from({ length: 7 }, (_, k) => { const t = 1 - k / 3; return [c + e * t, y + 0.16 + 0.42 * (1 - t * t)]; })], 0.22); } }
   }
+  if (W - from > 0.05) F.block('stone', from, base, W, base + 0.5, 0, 0.09);
   F.block('stone', 0, base + G - 0.2, W, base + G + 0.12, 0, 0.24); if (grand && fl) for (let i = 0; i <= n; i++) pilaster(F, Math.min(W - 0.28, Math.max(0.28, i * p)), base + G + 0.12, H - 0.75, 0.5, true, 0.16); cornice(F, 0, W, H - 0.78, true, 0.5, 0.78);
 }

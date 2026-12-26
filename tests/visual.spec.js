@@ -50,11 +50,11 @@ function frameMetrics(buffer) {
 // variation, and tight enough that a lighting, material or texture regression breaks them.
 const STATES = [
   { name: 'active-play', why: 'street level: cobbles, facades, HUD, weapon',
-    lum: [72, 97], edge: [0.090, 0.160] },
+    lum: [74, 104], edge: [0.112, 0.196] },
   { name: 'combat', why: 'the Se in open light — granite, long shadows',
     lum: [64, 88], edge: [0.050, 0.092] },
   { name: 'bolhao', why: 'the densest interior in the game',
-    lum: [76, 106], edge: [0.090, 0.148] },
+    lum: [70, 98], edge: [0.106, 0.186] },
   { name: 'bridge', why: 'silhouettes, deck, the herd',
     lum: [82, 111], edge: [0.058, 0.100] },
   { name: 'figures', why: 'all three enemy types close, in gameplay lighting',
@@ -85,7 +85,7 @@ async function settle(page, state) {
   // whoever feels like saying something in passing: voicecheck listens to that, and here it would come and go
   await page.addStyleTag({ content: '#caption { visibility: hidden !important; }' });
   // frozen in the same breath: left to run, everyone walks on by however long the wire takes
-  const ack = await page.evaluate(async (n) => { const h = window.__THREE_GAME_TEST_HOOKS__, r = await h.setState(n); h.setPausedForScreenshot(true); return r; }, state);
+  const ack = await page.evaluate(async (n) => { const h = window.__THREE_GAME_TEST_HOOKS__, r = await h.setState(n); h.setPausedForScreenshot(true); h.compose(); return r; }, state);
   expect(ack).toEqual({ state });
   await page.waitForTimeout(1200);    // let the fonts settle, and the frozen frame gather: it is made of the last few dozen
 }

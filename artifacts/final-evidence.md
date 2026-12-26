@@ -558,6 +558,69 @@ Walking up Rua de São João there also showed a strip of paving slabs a metre w
 road. The map had 70 of them, left over where two carriageways nearly touch. The builder now gives them to the
 road (3 short ones remain), no height or shape in the map changed, and `groundtest` counts them.
 
+## Third person, weight, and recorded sound
+
+The game was first person until this revision. Now the camera follows Inês, and everything about bodies was
+redone with it. `npm run thirdtest` measures it:
+
+| What | Measured |
+| --- | --- |
+| Pace | walking 3.9 m/s in 2.8 steps a second of 1.4 m; running 7.0 m/s in 3.6 of 1.9 m; crouched 2.5 m/s in 2.4 of 1.0 m. The first version ran in two giant leaps a second |
+| Feet | the planted foot slides 0 to 1 cm/s in all three. Crouched, it slid 5.5 m/s before |
+| Weight | 0.45 s to a full run, 1.2 m to stop from one |
+| Camera | 312 views in 13 places, most of them cramped: never behind a wall or under a floor, and she is in 96% of them |
+| Aim | at 2, 2.5, 6, 12 and 22 m the bullet hits what the reticle is on |
+| Falls | eight deaths on a square, a steep street, steps and against a wall: nothing under the ground, limbs keep their length, still within 2 s |
+| Recordings | 86 files for guns, reloads, steps, falls and breakages, all present, none silent or clipped |
+
+**Found on the way:**
+
+- A brick that hit somebody stopped dead and hung in the air for eight seconds. Bricks also froze the instant they
+  touched the ground. They bounce, tumble and settle now.
+- Enemies' footsteps were counted by distance, not by their feet. They sound when a foot lands.
+- The infected swung after the damage had already been done. The hand now arrives when the blow does.
+- A footstep with no position on wet ground stopped the frame it was heard in. The bot on the hardest setting met it.
+- Beatriz walked where the lens now hangs and filled a corner of the picture. She keeps to the left, and steps round
+  if the view is turned onto her: 3 of 960 moments within 75 cm of the lens.
+- `motioncheck` put the camera down by hand while the real one eased towards it, and called the result smeared. It
+  now carries camera and body along as one piece: 0.2 % of the picture plainly wrong while moving.
+- A controller's aim help measured from her eyes. The lens is behind her shoulder, so it pulled to one side.
+
+**Is it harder this way?** The same bot played the whole story on the easiest setting in the last first-person version
+and in this one: one death in each, 372 health lost against 520, plank 84 of 84 against 102 of 103, revolver 43 of 43
+against 39 of 46. The misses were the bot's, aiming at a fixed height over infected who now stoop. An earlier run of the
+new version died four times, so one run says little. On the hardest setting it finished with 13 deaths, and 15 in a later run (12 before).
+
+Frames cost 9.5 to 11.9 ms in five places (84 to 106 a second), 2712x1694, headless, M4 Pro.
+
+## Shopfronts, railings, trees and stone
+
+Reported from play: barriers floating in Aliados, and shopfronts glitching in most streets.
+
+**The shopfronts.** `zfightscan` only ever looked at what the main thread builds. The houses are built by workers, so
+no check had ever seen them. `frontcheck` builds all 625 squares and looks for faces lying on one another: 136,509
+overlaps before, 393 scraps (28 m2 in the whole city) after. The large ones were shut arches on public buildings,
+drawn as pane, door and sill on one plane; neighbours sharing a wall plane, now 1 to 13 cm apart; and drainpipes,
+balcony ends, eaves and church fronts lined up exactly with the wall behind.
+
+**The barriers.** A railing took its height from the highest ground within 70 cm on either side, so on a slope it hung:
+654 of 770 lengths had air under them, by up to 4.5 m. They are now cut every 1.2 m and follow the ground: 0 of 2,315.
+Fifteen scraps under four metres long, left over in the map data and standing in the road alone, are gone.
+
+**Thin bars.** A bar thinner than a pixel was drawn whole or not at all, and the railing blinked as you walked. Near by
+it is still cut out hard; further off it is laid over the background by how much it covers. Share of the picture that
+flickers in a one-step walk: Garrett 0.54 to 0.15 %, Aliados 0.96 to 0.39 %, Flores 1.63 to 1.45 %, Formosa 0.39 to 0.26 %.
+
+**Glare on tiles.** Glazed tiles and panes mirrored the open sky even at the bottom of a narrow street, and white-tiled
+fronts shone like lamps. They now look along the reflected ray for the house across the way, as the puddles do.
+
+**Trees and stone.** Leaves were ovals drawn on a canvas; they are scanned leaves laid out on twigs, lit as one crown,
+with sun coming through. The "granite" of every door and window frame was a plaster scan with noise on it; it now has
+the grain of a scanned granite.
+
+**Detail distance.** Detailed houses appear at 105 m, not 66. Frame time in Flores, Aliados and Dom Joao: 10.0, 12.6
+and 9.5 ms before, 10.2, 12.8 and 10.2 at 106 m. Final version, five places: 10.3 to 13.0 ms (77 to 97 a second).
+
 **A picture test that nearly lied.** `--update-snapshots` keeps the old picture when the difference happens to
 fall under the limit, so a change of 1.09% against a limit of 1% was "updated" without being written and
 failed on the next run. Use `--update-snapshots=all`.

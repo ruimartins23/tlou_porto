@@ -6,7 +6,7 @@
 // street. Then thirty years of nobody: panes out, boards up, plaster off the wall.
 import * as THREE from 'three';
 import { Face } from './engine/mesher.js';
-import { surface, tiled, glazing } from './engine/materials.js';
+import { surface, tiled, glazing, ironwork } from './engine/materials.js';
 import { facade, rng, WALLS, WOODS } from './city/front.js';
 
 
@@ -58,7 +58,7 @@ const PATTERNS = [
 let M = null;
 export function mats(world) {
   if (M) return M;
-  const rail = new THREE.MeshStandardMaterial({ color: 0x23272a, roughness: 0.55, metalness: 0.5, alphaMap: railing(), alphaTest: 0.35, side: THREE.DoubleSide });
+  const rail = ironwork(railing(), { color: 0x23272a, roughness: 0.55, metalness: 0.5 });
   M = {
     wall: surface({ scan: 'white_plaster_02', name: 'limewash', size: 2.8, painted: true, gain: 1.05, vary: 0.34, grime: 0.95, bump: 1.3, under: { scan: 'stone_wall_04', size: 2.7, tint: '#d8cdbd', amount: 0.34 } }),
     tiles: PATTERNS.map((p, i) => tiled({ map: p(), size: 0.62 + (i % 2) * 0.06 })),
@@ -67,7 +67,7 @@ export function mats(world) {
     zinc: world.mats.metalWide,
     paint: surface({ scan: 'weathered_planks', name: 'joinery', size: 1.3, painted: true, gray: 1, gain: 2.1, vary: 0.2, bump: 0.7 }),
     glass: glazing(),
-    dark: world.mats.dark, rail,
+    dark: world.mats.dark, rail: rail.cut, railSoft: rail.soft,
   };
   return M;
 }

@@ -13,6 +13,7 @@
 export const BODY = 1;    // stops people walking through it
 export const SHOT = 2;    // stops bullets and thrown things
 export const SIGHT = 4;   // hides what is behind it
+export const LENS = 8;    // too big for a camera to pass through
 export const ALL = BODY | SHOT | SIGHT;
 
 const KEY = (ix, iz) => (ix + 2048) * 4096 + (iz + 2048);
@@ -57,7 +58,12 @@ export class Physics {
     return this._insert({ round: false, ring: Float64Array.from(pts), cx: (x1 + x2) / 2, cz: (z1 + z2) / 2, hx: (x2 - x1) / 2, hz: (z2 - z1) / 2, cos: 1, sin: 0, yaw: 0, y1, y2, mask, x1, x2, z1, z2, _s: 0 });
   }
 
+  // whatever is put in while fn runs is made of this
+  made(of, fn) { const was = this.of; this.of = of; try { return fn(); } finally { this.of = was; } }
+
   _insert(c) {
+    if (this.of) c.of = this.of;
+    if ((c.mask & SHOT) && Math.max(c.hx, c.hz) > 0.24 && c.y2 - c.y1 > 0.3) c.mask |= LENS;      // not a post, not a kerb
     this.colliders.push(c);
     const k = this.cell;
     for (let ix = Math.floor(c.x1 / k); ix <= Math.floor(c.x2 / k); ix++) {

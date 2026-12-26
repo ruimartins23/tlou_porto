@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BODY, SHOT, ALL } from '../engine/physics.js';
 
+const iron = (w) => ({ addBox: (...a) => w.physics.made('metal', () => w.physics.addBox(...a)), addCylinder: (...a) => w.physics.made('metal', () => w.physics.addCylinder(...a)) });
+
 export const SPAN = 178.8, UP = 61.6, LOW = 11.6, NORTH = -148, SOUTH = 236, BREAK = [58, 126];
 const HALF = 4.1;                                          // half the width of a deck
 
@@ -43,7 +45,7 @@ export function buildBridge(world, land, at) {
   // hangers from the arch to the lower road, columns from the arch to the upper one
   for (let i = 1; i < N; i++) {
     const t = i / N, z = t * SPAN; if (i % 2 === 0) for (const e of [-1, 1]) {
-      if (lo(t) > LOW + 2 && (z < BREAK[0] + 1 || z > BREAK[1] - 1)) { beam(e * lean(t), lo(t), z, e * HALF, LOW - 0.4, z, 0.2); const p = at(e * HALF, 0, z); world.physics.addCylinder(e * HALF, z, 0.16, LOW, LOW + 4, BODY | SHOT); }
+      if (lo(t) > LOW + 2 && (z < BREAK[0] + 1 || z > BREAK[1] - 1)) { beam(e * lean(t), lo(t), z, e * HALF, LOW - 0.4, z, 0.2); const p = at(e * HALF, 0, z); iron(world).addCylinder(e * HALF, z, 0.16, LOW, LOW + 4, BODY | SHOT); }
       else if (lo(t) > LOW + 2) beam(e * lean(t), lo(t), z, e * (lean(t) - 0.5), lo(t) - 3 - ((i * 7) % 5) * 2.4, z + 0.8, 0.13);
       if (UP - 3.4 - hi(t) > 1.4) { beam(e * lean(t), hi(t), z, e * (HALF - 0.35), UP - 3.4, z, 0.42); if (e > 0) { const y1 = hi(t), y2 = UP - 3.4; beam(-lean(t), y1, z, HALF - 0.35, y2, z, 0.16); beam(lean(t), y1, z, -HALF + 0.35, y2, z, 0.16); } }
     }
@@ -56,12 +58,12 @@ export function buildBridge(world, land, at) {
   }
   put(stone, M.graniteBig); put(trim, M.granite);
   // ---- what you walk on
-  const floor = (z0, z1, y, mat, w = HALF * 2) => { const g = new THREE.BoxGeometry(w, 0.3, z1 - z0), o = new THREE.Mesh(g, mat); o.position.set(0, y - 0.15, (z0 + z1) / 2); o.castShadow = o.receiveShadow = true; world.scene.add(o); world.walkable(o); world.physics.addBox(0, (z0 + z1) / 2, w / 2, (z1 - z0) / 2, y - 0.5, y - 0.02, 0, SHOT); };
+  const floor = (z0, z1, y, mat, w = HALF * 2) => { const g = new THREE.BoxGeometry(w, 0.3, z1 - z0), o = new THREE.Mesh(g, mat); o.position.set(0, y - 0.15, (z0 + z1) / 2); o.castShadow = o.receiveShadow = true; world.scene.add(o); world.walkable(o); iron(world).addBox(0, (z0 + z1) / 2, w / 2, (z1 - z0) / 2, y - 0.5, y - 0.02, 0, SHOT); };
   floor(NORTH, SOUTH, UP, M.stoneFloor); floor(-6, BREAK[0], LOW, M.cobbleSmall); floor(BREAK[1], SPAN + 6, LOW, M.cobbleSmall);
   for (const [z0, z1, y] of [[NORTH, SOUTH, UP], [-6, BREAK[0], LOW], [BREAK[1], SPAN + 6, LOW]]) for (const e of [-1, 1]) world.solid(e * HALF - 0.07, e * HALF + 0.07, y - 0.4, y + 1.12, z0, z1, BODY);
   for (const z of BREAK) world.solid(-HALF, HALF, LOW, LOW + 1.1, z - 0.1, z + 0.1, BODY);
   // the metro ran up here: two tracks let into the slabs, and the wires that fed it
   const steel = []; for (const x of [-2.55, -1.12, 1.12, 2.55]) block(x, UP + 0.012, (NORTH + SOUTH) / 2, 0.07, 0.03, SOUTH - NORTH, steel); put(steel, M.rust, false);
-  for (let z = NORTH + 12, i = 0; z < SOUTH; z += 27, i++) for (const e of [-1, 1]) { beam(e * (HALF - 0.12), UP, z, e * (HALF - 0.12), UP + 6.6, z, 0.13); if (i % 5 !== 2) { beam(e * (HALF - 0.12), UP + 6.2, z, e * 1.7, UP + 6.35, z, 0.05); if (z + 27 < SOUTH && (i * 3 + e) % 4 !== 1) for (let k = 0; k < 6; k++) { const a = k / 6, b = (k + 1) / 6, sag = (t) => UP + 6.1 - 4 * t * (1 - t) * 0.35; beam(e * 1.8, sag(a), z + 27 * a, e * 1.8, sag(b), z + 27 * b, 0.02); } } world.physics.addCylinder(e * (HALF - 0.12), z, 0.1, UP, UP + 6, ALL); }
+  for (let z = NORTH + 12, i = 0; z < SOUTH; z += 27, i++) for (const e of [-1, 1]) { beam(e * (HALF - 0.12), UP, z, e * (HALF - 0.12), UP + 6.6, z, 0.13); if (i % 5 !== 2) { beam(e * (HALF - 0.12), UP + 6.2, z, e * 1.7, UP + 6.35, z, 0.05); if (z + 27 < SOUTH && (i * 3 + e) % 4 !== 1) for (let k = 0; k < 6; k++) { const a = k / 6, b = (k + 1) / 6, sag = (t) => UP + 6.1 - 4 * t * (1 - t) * 0.35; beam(e * 1.8, sag(a), z + 27 * a, e * 1.8, sag(b), z + 27 * b, 0.02); } } iron(world).addCylinder(e * (HALF - 0.12), z, 0.1, UP, UP + 6, ALL); }
   put(rail, M.iron, false); put(parts, M.iron);
 }

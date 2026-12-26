@@ -1,4 +1,5 @@
-// CINZA — first-person survivor: movement, health, plank melee, bricks, flashlight.
+// CINZA — the survivor you steer: movement, health, bricks, bottles, flashlight. What she looks
+// like doing it is ines.js; where you see it from is engine/follow.js.
 import { RIVER } from './city/land.js';
 import * as THREE from 'three';
 import { BODY, SHOT } from './engine/physics.js';
@@ -21,6 +22,7 @@ const STEP = 0.42;      // the highest thing you walk up without thinking about 
 const WALK = 3.9;
 const RUN = 7.0;
 const CROUCH = 2.5;
+const AIMED = 2.4;
 const GRAVITY = 22;
 const HOP = 4.7;        // a hop clears half a metre: enough for a kerb, not for a parapet
 const DEADLY = 3.4;     // a drop nobody steps off without meaning to
@@ -132,7 +134,7 @@ export class Player {
     if (this.bandages <= 0 || this.health >= this.maxHealth || !this.canControl) return false;
     this.bandages--;
     this.health = Math.min(this.maxHealth, this.health + 45);
-    this.audio?.play('bandage');
+    this.audio?.play('bandage'); this.show?.tend();
     return true;
   }
 
@@ -147,7 +149,7 @@ export class Player {
     const r = RECIPES.find((x) => x.id === id);
     for (const [k, v] of Object.entries(r.need)) this.components[k] -= v;
     this[r.out]++;                 // bandages / molotovs / shivs
-    this.audio?.play('craft');
+    this.audio?.play('craft'); this.show?.tend();
     return true;
   }
 
@@ -168,9 +170,14 @@ export class Player {
     const R = rules(); this.graceT = R.grace; this.health -= dmg * R.hurt * (this.mercy ?? 1);
     this.hurtT = 0.5;
     this.shake(0.14);
-    this.audio?.play('hurt');
+    this.audio?.play('hurt'); this.show?.hurt();
     if (this.health <= 0) this.onDeath?.();
     return true;
+  }
+
+  // Out of her hand, over the shoulder, and at what the middle of the picture is on.
+  leaves(p, dir) {
+    this.show?.throwing(); const f = this.forward(); p.copy(this.position); p.x += f.x * 0.35 - f.z * 0.26; p.z += f.z * 0.35 + f.x * 0.26; p.y += 0.12 - this.crouchBlend * 0.45;
   }
 
   throwBrick(scene) {
@@ -185,7 +192,7 @@ export class Player {
       new THREE.BoxGeometry(0.16, 0.1, 0.24),
       new THREE.MeshStandardMaterial({ color: 0x7a4a38, roughness: 1 })
     );
-    mesh.position.copy(this.position).addScaledVector(dir, 0.6);
+    this.leaves(mesh.position, dir);
     mesh.castShadow = true;
     scene.add(mesh);
     this.thrownBricks.push({ mesh, vel: dir.multiplyScalar(13.5), alive: true, spin: Math.random() * 4 });
@@ -211,7 +218,7 @@ export class Player {
     flame.position.y = 0.18;
     grp.add(flame);
     this.world.addCullableLight(flame, 2);
-    grp.position.copy(this.position).addScaledVector(dir, 0.6);
+    this.leaves(grp.position, dir);
     scene.add(grp);
     this.thrownMolotovs.push({ mesh: grp, vel: dir.multiplyScalar(12.5), alive: true, spin: Math.random() * 6 });
     this.audio?.play('throw');
@@ -324,7 +331,7 @@ export class Player {
       x0: this.position.x, y0: this.feet, z0: this.position.z, x1: x, y1: y, z1: z, peak,
     };
     this.stamina = Math.max(0, this.stamina - 8);
-    this.audio?.play('vault');
+    this.audio?.play('vault'); this.show?.climb(this.vault.dur);
     this.onVault?.();
     return true;
   }
@@ -343,40 +350,34 @@ export class Player {
   updateBricks(dt, scene, enemies) {
     for (const b of this.thrownBricks) {
       if (!b.alive) continue;
-      b.vel.y -= GRAVITY * 0.85 * dt;
-      const wall = this.sweep(b.mesh.position, b.vel, dt);
-      if (wall && wall.ny < 0.5) {
-        // a brick thrown at a wall comes back off it, and that is a noise too
-        const into = b.vel.x * wall.nx + b.vel.y * wall.ny + b.vel.z * wall.nz;
-        b.vel.x = (b.vel.x - 1.35 * into * wall.nx) * 0.6;
-        b.vel.y = (b.vel.y - 1.35 * into * wall.ny) * 0.6;
-        b.vel.z = (b.vel.z - 1.35 * into * wall.nz) * 0.6;
-        if (!b.struck) { b.struck = true; this.audio?.play('brickLand'); this.onBrickLand?.(b.mesh.position.clone()); }
-      }
-      b.mesh.rotation.x += b.spin * dt;
-      b.mesh.rotation.z += b.spin * 0.7 * dt;
-      const p = b.mesh.position;
-      // direct hit on an enemy
-      for (const e of enemies) {
-        if (!e.active || e.dead) continue;
-        const ep = e.group.position;
+      const p = b.mesh.position, v = b.vel; v.y -= GRAVITY * 0.85 * dt; b.life = (b.life || 0) + dt;
+      // what it meets sends it back, with less each time; the first knock is the one that carries
+      const knock = (nx, ny, nz, give, drag) => {
+        const into = v.x * nx + v.y * ny + v.z * nz; if (into >= 0) return 0; const tx = v.x - into * nx, ty = v.y - into * ny, tz = v.z - into * nz;
+        v.set(tx * drag - into * give * nx, ty * drag - into * give * ny, tz * drag - into * give * nz); b.spin *= 0.55; b.turn = (b.turn || 0) + (Math.random() - 0.5) * 5; return -into;
+      };
+      const clack = (hard) => { if (hard > 1.1) this.audio?.play('brickLand', p, { loud: Math.min(1, hard / 9) }); if (!b.struck || (b.struck === 1 && !b.landed)) { b.struck = (b.struck || 0) + 1; this.onBrickLand?.(p.clone()); } };
+      const wall = this.sweep(p, v, dt); if (wall && wall.ny < 0.5) clack(knock(wall.nx, wall.ny, wall.nz, 0.34, 0.72));
+      b.mesh.rotation.x += b.spin * dt; b.mesh.rotation.z += b.spin * 0.7 * dt; b.mesh.rotation.y += (b.turn || 0) * dt;
+      // a direct hit: it drops at their feet
+      if (!b.spent) for (const e of enemies) {
+        if (!e.active || e.dead) continue; const ep = e.group.position;
         if (Math.hypot(p.x - ep.x, p.z - ep.z) < 0.55 && p.y > ep.y && p.y < ep.y + 1.9) {
-          b.alive = false;
-          e.takeHit(15, b.vel.clone().setY(0).normalize(), { stun: 2.4 });
-          this.audio?.play('brickHit');
-          setTimeout(() => scene.remove(b.mesh), 8000);
-          break;
+          const way = v.clone().setY(0).normalize(); b.spent = true; b.struck = 2;
+          e.takeHit(15, way, { stun: 2.4, part: p.y - ep.y > 1.4 ? 'head' : 'body', force: 2.4 }); this.audio?.play('brickHit', p);
+          knock(-way.x, 0, -way.z, 0.16, 0.3); v.y = Math.max(v.y, 0.6); break;
         }
       }
-      if (!b.alive) continue;
-      const ground = this.groundHeightAt(p.x, p.z, p.y) ?? -2;
-      if ((wall && wall.ny >= 0.5) || p.y <= ground + 0.08 || p.y < -1.8) {
-        b.alive = false;
-        p.y = Math.max(ground + 0.06, -1.9);
-        this.audio?.play('brickLand');
-        if (this.onBrickLand) this.onBrickLand(p.clone());
-        setTimeout(() => scene.remove(b.mesh), 12000);
+      const ground = this.groundHeightAt(p.x, p.z, p.y) ?? -2, on = (wall && wall.ny >= 0.5) || p.y <= ground + 0.06;
+      if (on) {
+        p.y = Math.max(p.y, ground + 0.06); const e = 0.2, gx = (this.groundHeightAt(p.x + e, p.z, p.y + 0.3) ?? ground) - (this.groundHeightAt(p.x - e, p.z, p.y + 0.3) ?? ground), gz = (this.groundHeightAt(p.x, p.z + e, p.y + 0.3) ?? ground) - (this.groundHeightAt(p.x, p.z - e, p.y + 0.3) ?? ground), steep = Math.hypot(gx, gz) < 0.5, l = steep ? Math.hypot(gx, 2 * e, gz) : 1;
+        const nx = steep ? -gx / l : 0, ny = steep ? (2 * e) / l : 1, nz = steep ? -gz / l : 0, hard = knock(nx, ny, nz, 0.3, 0.62); clack(hard); b.landed = true;
+        if (hard < 0.9 && v.length() < 0.9) {                             // lying flat on whichever face it came down on
+          b.alive = false; b.mesh.rotation.x = Math.round(b.mesh.rotation.x / Math.PI) * Math.PI + Math.atan2(gz, 2 * e) * (steep ? 1 : 0); b.mesh.rotation.z = Math.round(b.mesh.rotation.z / Math.PI) * Math.PI - Math.atan2(gx, 2 * e) * (steep ? 1 : 0); p.y = (wall && wall.ny >= 0.5 ? p.y - 0.08 : ground) + 0.035;
+        }
       }
+      if (p.y < -1.8 || b.life > 9) { b.alive = false; p.y = Math.max(p.y, -1.9); }
+      if (!b.alive) setTimeout(() => scene.remove(b.mesh), 12000);
     }
     this.thrownBricks = this.thrownBricks.filter((b) => b.alive || b.mesh.parent);
 
@@ -442,9 +443,6 @@ export class Player {
 
   update(dt, scene, enemies = []) {
     this.attend(this.regard, dt);
-    this.camera.rotation.order = 'YXZ';
-    this.camera.rotation.y = this.yaw;
-    this.camera.rotation.x = this.pitch;
 
     this.hurtT = Math.max(0, this.hurtT - dt);
     this.graceT = Math.max(0, this.graceT - dt);
@@ -477,7 +475,8 @@ export class Player {
       if (l > 0) {
         this.running = run && !this.vault;
         if (!this.running) speed *= Math.min(1, l);      // a stick pushed halfway is a slow walk
-        if (ahead < 0) speed *= 0.82;       // nobody backs away at a full run
+        if (this.weapons?.aiming) speed = Math.min(speed, AIMED);       // nobody keeps a gun on somebody at a jog
+        if (ahead < 0 && this.weapons?.aiming) speed *= 0.82;
         wx = (wx / l) * speed; wz = (wz / l) * speed;
       }
       if (this.jumpWanted > 0 && this.grounded && !this.vault) {
@@ -493,9 +492,15 @@ export class Player {
     // Weight. Speed used to be on or off; now a body takes a step or so to get going and
     // to stop, quicker on the ground than off it.
     {
-      const k = 1 - Math.exp(-dt * (this.grounded ? (wx || wz ? 13 : 17) : 3.2));
-      this.vel.x += (wx - this.vel.x) * k;
-      this.vel.z += (wz - this.vel.z) * k;
+      // Along the way she is going a body gathers speed slowly and loses it faster; across it,
+      // it can only be pushed so hard, so a sprint goes round a corner and does not turn on it.
+      const v = Math.hypot(this.vel.x, this.vel.z), ux = v > 0.4 ? this.vel.x / v : 0, uz = v > 0.4 ? this.vel.z / v : 0, dx = wx - this.vel.x, dz = wz - this.vel.z;
+      if (!this.grounded) { const k = 1 - Math.exp(-dt * 2.4); this.vel.x += dx * k; this.vel.z += dz * k; }
+      else if (v <= 0.4) { const d = Math.hypot(dx, dz) || 1, k = Math.min(1, (17 * dt) / d); this.vel.x += dx * k; this.vel.z += dz * k; }
+      else {
+        const on = dx * ux + dz * uz, ax = dx - ux * on, az = dz - uz * on, side = Math.hypot(ax, az) || 1, most = (on > 0 ? 13 : wx || wz ? 24 : 19) * dt, turn = Math.min(1, ((v > 4.5 ? 24 : 30) * dt) / side), p = Math.max(-most, Math.min(most, on));
+        this.vel.x += ux * p + ax * turn; this.vel.z += uz * p + az * turn;
+      }
       if (!wx && !wz && Math.hypot(this.vel.x, this.vel.z) < 0.05) this.vel.x = this.vel.z = 0;
     }
     this.crouchBlend += ((this.crouching ? 1 : 0) - this.crouchBlend) * Math.min(1, dt * 11);
@@ -544,7 +549,7 @@ export class Player {
         const stride = this.running ? 2.6 : this.crouching ? 2.4 : 1.9;
         if (this.stepAccum > stride) {
           this.stepAccum = 0;
-          this.audio?.play(this.running ? 'stepRun' : this.crouching ? 'stepCrouch' : 'step');
+          if (!this.show) this.audio?.play(this.running ? 'stepRun' : this.crouching ? 'stepCrouch' : 'step');
         }
       }
 
@@ -595,49 +600,24 @@ export class Player {
     }
 
     this.updateBricks(dt, scene, enemies);
-    const pace = Math.hypot(this.vel.x, this.vel.z);
 
-    // head bob + hurt shake + impact shake + crouch dip
-    let bob = 0;
-    // tied to ground actually covered, so walking into a wall does not nod your head
-    this.bobAmt = (this.bobAmt || 0) + ((this.grounded && !this.vault ? Math.min(1, pace / WALK) : 0) - (this.bobAmt || 0)) * Math.min(1, dt * 9);
-    this.bobT = (this.bobT || 0) + dt * (this.running ? 11 : this.crouching ? 5 : 8) * Math.min(1, pace / 1.5);
-    bob = Math.sin(this.bobT) * (this.crouching ? 0.02 : 0.045) * this.bobAmt;
-    const hurt = this.hurtT > 0 ? Math.sin(this.hurtT * 60) * 0.02 * this.hurtT : 0;
+    // what a blow or a blast does to the picture: the camera reads this
     this._shakeOsc += dt * 46;
     this.trauma = Math.max(0, (this.trauma || 0) - dt * 1.7);
-    const sh = this.trauma * this.trauma;
-    this.shakeMag = sh * 0.24;                       // exposed for anything reading it
-    let shx = hurt + Math.sin(this._shakeOsc) * this.shakeMag;
-    let shy = Math.cos(this._shakeOsc * 1.27) * this.shakeMag;
-    // a little roll as well — pure translation reads as a rattle, not as impact
-    this.camera.rotation.z = sh * 0.05 * Math.sin(this._shakeOsc * 0.83);
-    // reduced motion (accessibility, and stable screenshot baselines): no bob, no shake
-    if (this.reducedMotion) { bob = 0; shx = 0; shy = 0; this.camera.rotation.z = 0; }
-    const crouchDip = this.crouchBlend * 0.52;
-    // vaulting drops the shoulder toward the obstacle; landing gives at the knees
-    if (this.vault && !this.reducedMotion) this.camera.rotation.z += Math.sin(this.vault.t * Math.PI) * -0.07;
-    this.camera.position.set(this.position.x + shx,
-      this.position.y + bob - crouchDip + shy + this.stepOff - this.landDip, this.position.z);
+    this.shakeMag = this.trauma * this.trauma * 0.2 + (this.hurtT > 0 ? 0.012 * this.hurtT : 0);
+    if (this.reducedMotion) this.shakeMag = 0;
 
-    this.camera.updateMatrixWorld();
-
-    // flashlight follows the view — origin pushed forward so the view-model
-    // weapon never sits point-blank inside the cone
+    // the torch is clipped to her strap, and points where you look
     this.torch.intensity = this.torchOn ? 200 : 0;
-    const fwd = new THREE.Vector3(
-      -Math.sin(this.yaw) * Math.cos(this.pitch),
-      Math.sin(this.pitch),
-      -Math.cos(this.yaw) * Math.cos(this.pitch)
-    );
-    this.torch.position.copy(this.camera.position).addScaledVector(fwd, 0.85);
-    this.torchTarget.position.copy(this.camera.position).addScaledVector(fwd, 10);
+    const c = Math.cos(this.pitch), fx = -Math.sin(this.yaw) * c, fy = Math.sin(this.pitch), fz = -Math.cos(this.yaw) * c, y = this.position.y - 0.34 - this.crouchBlend * 0.42 + this.stepOff;
+    this.torch.position.set(this.position.x + fx * 0.42, y + fy * 0.3, this.position.z + fz * 0.42);
+    this.torchTarget.position.set(this.position.x + fx * 10, y + fy * 10, this.position.z + fz * 10);
   }
 
   land() {
     if (!this.grounded && this.velY < -3) {
       // a thud and a give at the knees, scaled to the fall
-      if (this.velY < -6) this.audio?.play('land');
+      if (this.velY < -3) this.audio?.play('land', null, { loud: Math.min(1.3, -this.velY / 8) });
       this.landDip = Math.min(0.34, -this.velY * 0.026);
       if (this.velY < -11) this.shake(0.12);
     }
@@ -676,8 +656,13 @@ export class Player {
     this.vault = null;
     this.stepOff = this.landDip = 0;
     if (yaw !== null) this.yaw = yaw;
+    if (this.view) this.view.fresh = true;
+    if (this.show) { this.show.fresh = true; this.show.face = this.yaw + Math.PI; }
     this.lastSafe.copy(this.position);
   }
+
+  // put the middle of the picture on a point
+  aimAt(x, y, z) { this.view.face(this, x, y, z); }
 
   forward() {
     return new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));

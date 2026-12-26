@@ -11,7 +11,7 @@ import { building, wallRuns, churchFront, TILE } from './shape.js';
 import { Batch } from './batch.js';
 import { BODY, SHOT, SIGHT, ALL } from '../engine/physics.js';
 
-const NEAR = 66, KEEP = 92;          // metres from the player to the edge of a detailed square
+const NEAR = 105, KEEP = 140;        // metres from the player to the edge of a detailed square
 
 const bound = (g, b) => { g.boundingBox = new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5])); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere()); };
 
@@ -22,7 +22,7 @@ export class City {
     this.root.userData.city = this.root.userData.dynamic = this.root.userData.baked = true; scene.add(this.root);
     const m = mats(world);
     this.mats = {
-      wall: m.wall, tiles0: m.tiles[0], tiles1: m.tiles[1], tiles2: m.tiles[2], tiles3: m.tiles[3], slabs: m.slabs, stone: m.stone, plinth: m.plinth, roof: m.roof, iron: m.iron, planks: m.planks, zinc: m.zinc, paint: m.paint, glass: m.glass, dark: m.dark, rail: m.rail,
+      wall: m.wall, tiles0: m.tiles[0], tiles1: m.tiles[1], tiles2: m.tiles[2], tiles3: m.tiles[3], slabs: m.slabs, stone: m.stone, plinth: m.plinth, roof: m.roof, iron: m.iron, planks: m.planks, zinc: m.zinc, paint: m.paint, glass: m.glass, dark: m.dark, rail: m.rail, railSoft: m.railSoft,
       far: farCity(), rubble: world.mats.retaining, steps: surface({ scan: 'white_plaster_02', size: 2.2, name: 'steps', tint: '#a5a29a', speckle: 0.5, moss: 0.45, wet: 0.35, bump: 1.4, gray: 0.6 }),
       bark: bark(), leaf: foliage(), tuft: card(world.grassTexture()), ashlar: world.mats.ashlar, azul: blueTiles(),
     };
@@ -80,6 +80,7 @@ export class City {
     for (const c of d.loose) {
       const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(c.p, 3)); o.setAttribute('normal', new THREE.BufferAttribute(c.n, 3)); o.setAttribute('uv', new THREE.BufferAttribute(c.uv, 2)); if (c.c) o.setAttribute('color', new THREE.BufferAttribute(c.c, 3)); o.setIndex(new THREE.BufferAttribute(c.i, 1)); bound(o, c.box);
       const cast = c.mat !== 'tuft'; add(o, this.mats[c.mat], null, cast).layers.enable(cast ? LAYER.CITY : LAYER.FLAT);
+      if (c.mat === 'rail') add(o, this.mats.railSoft, null, false);
     }
     if (near) this.stats.built++;
     return g;
@@ -117,7 +118,7 @@ export class City {
   samples() {
     const made = (mat, keys) => { const g = new THREE.BufferGeometry(); for (const [k, n] of keys) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(9 / 3 * n), n)); g.setIndex([0, 1, 2]); const o = new THREE.Mesh(g, mat); o.receiveShadow = true; o.frustumCulled = false; return o; };
     const P = ['position', 3], N = ['normal', 3], C = ['color', 3], U = ['uv', 2], out = [];
-    for (const [k, m] of Object.entries(this.mats)) if (k === 'rail' || k === 'leaf' || k === 'tuft') { const o = made(m, [P, N, U, C]); o.layers.enable(k === 'tuft' ? LAYER.FLAT : LAYER.CITY); o.castShadow = k !== 'tuft'; out.push(o); } else if (k !== 'far') out.push(made(m, [P, N, C]));
+    for (const [k, m] of Object.entries(this.mats)) if (k === 'rail' || k === 'leaf' || k === 'tuft') { const o = made(m, [P, N, U, C]); o.layers.enable(k === 'tuft' ? LAYER.FLAT : LAYER.CITY); o.castShadow = k !== 'tuft'; out.push(o); } else if (k === 'railSoft') out.push(made(m, [P, N, U])); else if (k !== 'far') out.push(made(m, [P, N, C]));
     return out;
   }
 
@@ -127,7 +128,7 @@ export class City {
     map.buildings.forEach((raw, i) => { const b = building(raw, i, this.land); physics.addPrism(b.p.flat(), b.y - 1, b.y + b.H + 0.4, ALL); if (b.style !== 'church') return;
       const f = churchFront(b, this.land); if (f) physics.addBox(f.mid[0] - f.D[0] * 0.75, f.mid[1] - f.D[1] * 0.75, f.w / 2, 0.75, f.lo - 0.5, b.y + b.H, Math.atan2(f.D[0], f.D[1]), ALL); });
     for (const w of map.walls) for (const r of wallRuns(w, this.land)) physics.addBox((r.x1 + r.x2) / 2, (r.z1 + r.z2) / 2, r.L / 2, r.t / 2, r.y1, r.y2, -Math.atan2(r.z2 - r.z1, r.x2 - r.x1), r.kind === 'fence' ? BODY : ALL);
-    for (let i = 0; i < map.trees.length; i += 2) { const x = map.trees[i] / 20, z = map.trees[i + 1] / 20, y = this.land.at(x, z); physics.addCylinder(x, z, 0.26, y - 0.5, y + 3); }
+    for (let i = 0; i < map.trees.length; i += 2) { const x = map.trees[i] / 20, z = map.trees[i + 1] / 20, y = this.land.at(x, z); physics.made('wood', () => physics.addCylinder(x, z, 0.26, y - 0.5, y + 3)); }
   }
 }
 
