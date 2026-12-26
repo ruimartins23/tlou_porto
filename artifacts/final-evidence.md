@@ -803,3 +803,48 @@ as if there were only the hill. It fails if a stair is worse than no stair. Resu
 that could not be climbed before now can. 33 of the 841 walks are pinched by houses that all but touch,
 the same number as without any stairs.
 
+## Dots in the grass, gaps in the stair walls
+
+- **Dots.** Grass thins into earth through a grain of dots that was the same in every frame, so it stayed
+  visible. The grain now changes every frame, and the step that joins frames together turns it into a
+  smooth blend.
+- **Gaps.** Where a stairway turns, the outer corner was only filled for sharp turns. Now it is filled for
+  any turn, and the dark lines in the walls are gone.
+
+## A sharper picture
+
+- **Size.** Quality is now set in points instead of a share of the window. At high quality the picture is up
+  to 7.4 million points instead of 4.6, and 3.3 million of them are lit each frame instead of 2.4. On a 5K
+  screen the old picture was stretched by the browser to fill the window, which made everything soft.
+- **Sharpening.** `crisp` in `src/engine/render.js` brings back the edges that joining frames softens. It
+  works before the glow and the film grain. It is at full strength when the view rests and at a tenth while it
+  moves: at full strength all the time, a walk down Rua das Flores twinkled twice as much as before (2.66
+  against 1.24, measured by comparing every frame with the settled picture from the same spot).
+- **Scans.** Ten materials went from 1024 to 2048 points: paving, asphalt, earth, grass, roof tiles, boards,
+  rust, bark and mossy plaster. Drawing and loading take as long as before (9.2 ms and 11 s with both).
+
+- **Speed,** played on a 5K screen: chapter 8 at 81 frames a second and chapter 11 at 73, against 102 and 109
+  with the smaller picture.
+
+## Hair
+
+- **Strands.** `tools/hair.py` now writes down which way every strand runs. The light uses it: the shine is a
+  ring round the head that moves as she turns, not a smooth patch.
+- **Movement.** `src/engine/hair.js` finds the part that hangs free, a ponytail or a braid, and
+  `src/engine/people.js` treats it as a weight on a string: it lags behind a turn, streams in a run, leans in
+  a gust, and never goes through the back.
+- **Loose hairs.** A few single hairs stand off the head. They are never drawn thinner than one point of the
+  picture, or they would come and go as dots, and they are left out from more than 4.5 m away.
+
+## More that moves in the wind
+
+- **Trees** lean as a whole, trunk, branch and leaf together: hardly at the foot, up to 45 cm at the crown.
+- **Washing** hangs under some of the windows. It lifts away from the wall in a gust, waves run down it, and
+  the sun comes through it.
+
+## Quality settings and the sun
+
+Changing the quality in the middle of a game used to put out the sun until the page was loaded again. Every
+material had been built around the old shadow maps, and those were thrown away. The maps are now resized
+where they are. `artifacts/qualitycheck.mjs` measures the sunny and the shaded side of a street on every
+setting; the version before fails it.

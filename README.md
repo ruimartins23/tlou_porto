@@ -113,6 +113,7 @@ The city is built by [`src/city/`](src/city/), square by square, in workers. The
 | `python tools/tuck.py public/people [who…]` | takes away the skin that clothes hide, so none of it shows through |
 | `python tools/hair.py <folder of MakeHuman hair> public/people [who…]` | paints the hair and eyebrows strand by strand, following the scans |
 | `python tools/plants.py <folder of scans> public/tex/leaves.webp public/tex` | the long grass, the vines and the scrub, laid out from scanned blades and leaves |
+| `python tools/washing.py public/tex/washing.webp` | the washing left hanging under the windows |
 | `node tools/props.mjs <folder of glTF props>` | the props |
 | `tools/voices/` | the voices: `lines.mjs` lists every line in the script, `make.py` speaks the new ones and listens back to check them. A line that is rewritten has to be recorded again, or it is read in silence |
 | `node tools/motion.mjs <folder of the animation packs>` | the way people move: takes the clips the game uses out of the animation packs and fits them to our skeleton |

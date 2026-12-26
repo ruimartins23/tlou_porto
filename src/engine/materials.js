@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { fray, thread } from './thread.js';
 import { Fn, vec2, vec3, vec4, float, step, texture, texture3D, positionWorld, positionView, positionGeometry, normalGeometry, normalWorldGeometry, cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, log2, mrt, packNormalToRGB, normalView, cross, dFdx, dFdy, cameraPosition, fwidth, If, Loop, Break, int, ivec2, min, atan, uv, renderGroup, interleavedGradientNoise, screenCoordinate } from 'three/tsl';
 import { tex } from './assets.js';
-import { blown } from './wind.js';
+import { blown, flown } from './wind.js';
 
 // Four octaves of tiling value noise per channel, each channel its own field.
 function makeNoise(size = 256) {
@@ -331,13 +331,14 @@ export function farCity() {
 
 // The planes that line the avenues drop their bark in plates the size of a hand, and what is
 // under each is the colour of how long ago it fell: cream, then olive, then grey-brown.
-export function bark() {
-  const m = surface({ scan: 'mossy_rock', name: 'bark', size: 1.3, gray: 0.9, vary: 0.2, bump: 0.45 }), P = positionWorld, N = normalize(normalWorldGeometry);
+export function bark(alive = false) {
+  const m = surface({ scan: 'mossy_rock', name: 'bark', size: 1.3, gray: 0.9, vary: 0.2, bump: 0.45, local: alive ? 1 : 0 }), P = alive ? positionGeometry : positionWorld, N = normalize(alive ? normalGeometry : normalWorldGeometry);
   const q = vec2(select(abs(N.x).greaterThan(abs(N.z)), P.z, P.x.add(0.37)), P.y.mul(0.55)).toVar(), wob = texture(NOISE, q.div(0.34)).rg.sub(0.5).mul(0.07);
   const a = texture(NOISE, q.add(wob).div(1.15)).r.toVar(), b = texture(NOISE, q.add(wob.mul(1.4)).div(0.8)).g.toVar(), fine = texture(NOISE, q.div(0.16)).b;
   const young = smoothstep(0.50, 0.525, a).toVar(), mid = smoothstep(0.54, 0.565, b).toVar(), rim = smoothstep(0.03, 0.0, abs(a.sub(0.505))).mul(0.45).toVar();
   const c = mix(mix(vec3(0.150, 0.128, 0.098), vec3(0.185, 0.190, 0.115), mid), vec3(0.40, 0.365, 0.265), young).mul(fine.mul(0.35).add(0.82)).mul(float(1).sub(rim));
   m.colorNode = c.mul(m.colorNode.r.mul(1.2).add(0.72)); m.roughnessNode = float(0.88);
+  if (alive) { m.name = 'bough'; m.positionNode = blown(attribute('uv', 'vec2').x, float(0)); }      // how far it gives is written where a picture would be
   return m;
 }
 
@@ -374,7 +375,7 @@ export function turf() {
 // crown it belongs to, so a tree is lit as one round thing and not as a hundred flat cards.
 export function foliage() {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.88, alphaTest: 0.42 }), at = attribute('uv', 'vec2'), t = texture(tex('leaves', true), at), shade = attribute('color', 'vec3');
-  const L = normalize(vec3(-160, 76, 95)), V = normalize(positionWorld.sub(cameraPosition)), N = normalize(attribute('normal', 'vec3')); m.name = 'leaves'; m.positionNode = blown(float(0.085), float(0.014));
+  const L = normalize(vec3(-160, 76, 95)), V = normalize(positionWorld.sub(cameraPosition)), N = normalize(attribute('normal', 'vec3')); m.name = 'leaves'; m.positionNode = blown(float(0.996).sub(attribute('normal', 'vec3').length()).clamp(0, 0.5).add(0.085), float(0.014));
   // smaller copies of the picture average the gaps in, and a far tree would go bald
   const less = max(log2(min(fwidth(at.x).mul(2048), fwidth(at.y).mul(1024))), 0);
   // Walking through vines, what hangs between the camera and her back is left out, and anything at the lens
@@ -384,6 +385,17 @@ export function foliage() {
   m.colorNode = vec4(t.rgb.mul(shade), a); m.normalNode = normalize(cameraViewMatrix.mul(vec4(N, 0)).xyz); m.aoNode = skySeen(positionWorld, normalize(N.add(vec3(0, 0.8, 0)))).mul(shade.g.mul(0.6).add(0.4));
   // the sun behind a leaf comes through it, yellower than it went in
   m.emissiveNode = t.rgb.mul(shade).mul(vec3(1.35, 1.2, 0.42)).mul(pow(max(dot(V, L), 0), 3).mul(0.75).add(0.10)).mul(sunAt(positionWorld, vec3(0, 1, 0))).mul(float(1).sub(overcast));
+  m.userData.painted = true; return m;
+}
+
+// Washing nobody took in. How far below the line a corner hangs is told by its normal, which is that much too short.
+export function washing() {
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.92, alphaTest: 0.5 }), t = texture(tex('washing', true), attribute('uv', 'vec2')), dye = attribute('color', 'vec3'), n = attribute('normal', 'vec3');
+  const f = flown(max(float(0.999).sub(n.length()), 0).mul(2.5), normalize(n)); m.name = 'washing'; m.positionNode = f.at;
+  const V = normalize(cameraPosition.sub(positionWorld)), F = normalize(f.facing), N = F.mul(select(dot(F, V).lessThan(0), float(-1), float(1))).toVar(), L = normalize(vec3(-160, 76, 95));
+  m.colorNode = vec4(t.rgb.mul(dye), t.a); m.normalNode = normalize(cameraViewMatrix.mul(vec4(N, 0)).xyz); m.aoNode = skySeen(positionWorld, N);
+  // thin enough for the sun to come through from the other side
+  m.emissiveNode = t.rgb.mul(dye).mul(vec3(0.62, 0.52, 0.38)).mul(max(dot(N, L).negate(), 0)).mul(sunAt(positionWorld, N.negate())).mul(float(1).sub(overcast));
   m.userData.painted = true; return m;
 }
 

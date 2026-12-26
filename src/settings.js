@@ -45,12 +45,15 @@ export function saveSettings() {
 // pixelBudget caps the rendered pixel count, not just the ratio: a 2x ratio on a 5K
 // display is 14.7 million pixels through bloom, SMAA and the grade, and measured 46 fps
 // on an M4 Pro where a laptop screen at the same ratio ran at 130. The ratio is scaled
-// so the frame never exceeds the budget — a laptop keeps its full sharpness, a 5K
-// monitor renders at about 1.1x and still looks crisp under SMAA.
+// so the frame never exceeds the budget.
+// lit, ao and air.lit say how many points the city, the soft shadows and the haze are really
+// worked out at; temporal.js puts the picture together at full size from many such frames, and
+// `sharpen` gives back the edge that putting together takes off. Counted in points and not as a
+// share of the screen, so a small window is drawn in full and a large one costs no more.
 const PRESETS = {
-  high:   { pixelCap: 2,   pixelBudget: 4.6e6, shadow: 2048, rings: [14, 60], scale: 0.72, ao: true,  aoScale: 0.42, aoSamples: 16, taa: true,  bloom: true,  mirror: 0.5,  air: { scale: 0.34, steps: 18 } },
-  medium: { pixelCap: 1.5, pixelBudget: 2.6e6, shadow: 1536, rings: [14, 60], scale: 0.66, ao: true,  aoScale: 0.4, aoSamples: 8,  taa: true,  bloom: true,  mirror: 0.25, air: { scale: 0.28, steps: 12 } },
-  low:    { pixelCap: 1,   pixelBudget: 1.5e6, shadow: 1024, rings: [16, 64],  scale: 1,    ao: false, aoScale: 0.5, aoSamples: 8,  taa: false, bloom: false, mirror: 0,    air: null },
+  high:   { pixelCap: 2,   pixelBudget: 7.4e6, shadow: 2048, rings: [14, 60], lit: 3.3e6, ao: 0.82e6,  aoSamples: 16, taa: true,  sharpen: 0.8, bloom: true,  mirror: 0.5,  air: { lit: 0.54e6, steps: 18 } },
+  medium: { pixelCap: 1.5, pixelBudget: 3.6e6, shadow: 1536, rings: [14, 60], lit: 1.3e6, ao: 0.42e6,  aoSamples: 8,  taa: true,  sharpen: 0.8, bloom: true,  mirror: 0.25, air: { lit: 0.2e6, steps: 12 } },
+  low:    { pixelCap: 1,   pixelBudget: 1.5e6, shadow: 1024, rings: [16, 64],  lit: 9e6,   ao: 0,       aoSamples: 8,  taa: false, sharpen: 0,   bloom: false, mirror: 0,    air: null },
 };
 
 export function pixelRatioFor(preset, width = window.innerWidth, height = window.innerHeight) {

@@ -7,10 +7,13 @@
 import * as THREE from 'three';
 import {
   texture, uv, uniform, mix, smoothstep, float, vec2, vec3, normalMap, positionWorld, normalWorldGeometry, normalize,
-  positionGeometry, step, dot, interleavedGradientNoise, screenCoordinate,
+  positionGeometry, step, dot, interleavedGradientNoise, screenCoordinate, positionView, positionLocal, positionPrevious, normalView,
+  dFdx, dFdy, attribute, select, max, sin, pow, vec4, clamp, cameraViewMatrix, cameraPosition, cameraProjectionMatrix, modelWorldMatrix, normalLocal, screenSize, Fn,
 } from 'three/tsl';
-import { NOISE, skySeen } from './materials.js';
-import { fray, thread } from './thread.js';
+import { NOISE, skySeen, sunAt, overcast } from './materials.js';
+import { hairOf } from './hair.js';
+import { wind, gustAt, FROM_SEA, now, was } from './wind.js';
+import { fray, thread, calm } from './thread.js';
 import { track, tex, BASE } from './assets.js';
 import { loadMotion, sample, mix as blend, stretch, gait, fit, clip, poseBuffer, AT, BONES as MOVED, STILL, UPPER, ARMS, TRUNK, LEGS } from './motion.js';
 
@@ -36,7 +39,8 @@ function unpack(buf, meta) {
   g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(buf, n * 16, n * 4), 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(buf, n * 20, n * 4), 4, true));
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, n * 24, meta.indices), 1));
-  return { g, meta, far: coarse(g) };
+  const far = coarse(g), hair = hairOf(g, meta);
+  return { g: hair.g, meta, far: hair.dress(far), tail: hair.tail };
 }
 
 // The same body for when it is a street away: corners that fall in the same small cell of
@@ -58,9 +62,39 @@ function coarse(g, cell = 0.034) {
 // rot: how far gone (0 alive, 1 long dead on its feet). dirt: weather and years. tint: cloth.
 // Everyone cast from the same model wears one material; what differs is read off the body.
 const WEAR = new Map();
+
+// Hair is lit along the strand and not across it: a cylinder thinner than a pixel throws the sun
+// back in a ring. One ring is off its surface and has the sun's colour, a wider one has been
+// through the hair and has the hair's. `relief` is what tools/hair.py stored: how far a point
+// leans across its strand, and which way the strand runs, as twice the angle.
+const SUN = normalize(vec3(-160, 76, 95));
+function combed(relief, colour, only, stray) {
+  const w = mix(normalize(relief.gb.mul(2).sub(1)), vec2(-1, 0.001), stray).toVar(), cx = float(1).add(w.x).mul(0.5).max(0).sqrt(), cy = float(1).sub(w.x).mul(0.5).max(0).sqrt().mul(select(w.y.lessThan(0), float(-1), float(1)));
+  const px = dFdx(positionView), py = dFdy(positionView), a = dFdx(uv()), b = dFdy(uv()), turn = select(a.x.mul(b.y).lessThan(a.y.mul(b.x)), float(-1), float(1));
+  const U = px.mul(b.y).sub(py.mul(a.y)).mul(turn), V = py.mul(a.x).sub(px.mul(b.x)).mul(turn), eye = normalize(positionView).negate().toVar(), S = normalize(mix(normalView, eye, stray)).toVar();
+  const along = U.mul(cx).add(V.mul(cy)).toVar(), T = normalize(along.sub(S.mul(dot(along, S))).add(vec3(0, 1e-6, 0))).toVar(), across = normalize(U.mul(cy.negate()).add(V.mul(cx)).add(vec3(1e-6, 0, 0))), lean = relief.r.mul(2).sub(1).mul(float(1).sub(stray)).toVar();
+  const N = normalize(S.add(across.mul(lean.mul(1.1)))).toVar(), L = cameraViewMatrix.mul(vec4(SUN, 0)).xyz.toVar(), up = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz;
+  const ring = (l, shift, tight) => { const t = normalize(T.add(S.mul(shift))), h = normalize(l.add(eye)), d = dot(t, h).toVar(); return pow(float(1).sub(d.mul(d)).max(0).sqrt(), tight).mul(smoothstep(-1, 0, d)); };
+  const lit = sunAt(positionWorld, vec3(0, 1, 0)).mul(float(1).sub(overcast)).mul(smoothstep(-0.25, 0.55, dot(S, L))).toVar(), wander = lean.mul(0.16);
+  const sun = vec3(1.0, 0.80, 0.56).mul(ring(L, wander.sub(0.07), 110).mul(0.10)).add(colour.mul(vec3(1.0, 0.76, 0.5)).mul(ring(L, wander.add(0.11), 16)).mul(1.5)).mul(lit);
+  const sky = vec3(0.62, 0.72, 0.86).mul(ring(up, wander, 26).mul(0.045)).add(colour.mul(ring(up, wander.add(0.1), 9)).mul(0.22)).mul(skySeen(positionWorld, normalize(normalWorldGeometry)));
+  return { N, shine: sun.add(sky).mul(only) };
+}
+
+// What hangs free of the head: `sway` says how far along the tail a point is and which lock it
+// belongs to. The swing itself is worked out once a frame, in Body._hair.
+function swinging(own) {
+  const S = own('swing', new THREE.Vector4()), S0 = own('swung', new THREE.Vector4()), at = attribute('sway', 'vec2');
+  const hang = (P, s, W) => { const w = at.x, k = w.mul(w).mul(0.6).add(w.mul(0.4)), t = W.x.mul(6), lock = at.y.mul(6.283), a = s.w.mul(w); return P.add(s.xyz.mul(k)).add(vec3(sin(t.add(lock).add(P.y.mul(19))).mul(a), 0, sin(t.mul(1.3).add(lock.mul(2)).add(P.y.mul(15))).mul(a).mul(0.7))); };
+  // a single hair is thinner than a point of the picture and would come and go as dots: drawn a
+  // point wide it is a line, and from further off than a few steps it is left out
+  const wide = () => { const far = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.sub(cameraPosition).length().toVar(), point = far.div(cameraProjectionMatrix.element(1).y.abs().mul(screenSize.y)); return step(1.5, at.y).mul(select(far.lessThan(4.5).and(calm.greaterThan(0.6)), clamp(point.mul(0.95).sub(0.0003), 0, 0.0011), float(-0.0004))); };
+  return Fn((builder) => { const more = normalLocal.mul(wide()).toVar(), P = positionLocal.toVar(); if (builder.needsPreviousData()) positionPrevious.assign(hang(positionPrevious.add(more), S0, was)); return hang(P.add(more), S, now); })();
+}
+
 function dress(id) {
   if (WEAR.has(id)) return WEAR.get(id);
-  const m = new THREE.MeshStandardNodeMaterial(); m.name = `body ${id}`;
+  const m = new THREE.MeshStandardNodeMaterial(), { tail, meta: { strands } } = DATA[id]; m.name = `body ${id}`;
   const D = texture(tex(`people/${id}_d`, true)), uvw = uv();
   const own = (k, v) => uniform(v).onObjectUpdate(({ object }) => object.userData.look?.[k]);
   const U = { rot: own('rot', 0), dirt: own('dirt', 0.4), blood: own('blood', 0), seed: own('seed', 0), tint: own('tint', new THREE.Color('#ffffff')) };
@@ -101,10 +135,16 @@ function dress(id) {
   const brow = step(0.625, uvw.x).mul(step(uvw.x, 0.75)).mul(step(0.75, uvw.y)).mul(step(uvw.y, 0.875));
   m.opacityNode = D.a.add(interleavedGradientNoise(screenCoordinate.xy.add(thread.mul(5.588238))).sub(0.5).mul(0.86).mul(fray).mul(hair.add(brow)));
   m.alphaTest = 0.45;
-  m.roughnessNode = mix(mix(mix(mix(float(0.86), mix(float(0.44), float(0.66), n3.g), skin), float(0.55), hair), float(0.34), gore.mul(0.8)), mix(float(0.09), float(0.3), U.rot), eye);
-  m.emissiveNode = c.mul(eye).mul(mix(float(0.10), float(0.05), U.rot));      // the light that gets in under a lid
+  m.roughnessNode = mix(mix(mix(mix(float(0.86), mix(float(0.44), float(0.66), n3.g), skin), float(strands ? 0.8 : 0.55), hair), float(0.34), gore.mul(0.8)), mix(float(0.09), float(0.3), U.rot), eye);
+  const lid = c.mul(eye).mul(mix(float(0.10), float(0.05), U.rot));      // the light that gets in under a lid
+  m.emissiveNode = lid;
   m.metalnessNode = float(0);
-  m.normalNode = normalMap(texture(tex(`people/${id}_n`)), vec2(1, 1));
+  const relief = texture(tex(`people/${id}_n`)); m.normalNode = normalMap(relief, vec2(1, 1));
+  if (strands) {
+    const stray = step(1.5, attribute('sway', 'vec2').y); m.colorNode = c = mix(c, c.mul(1.5), stray);      // one hair alone lets the light through
+    const { N, shine } = combed(relief, c, hair, stray); m.normalNode = select(hair.greaterThan(0.5), N, m.normalNode); m.emissiveNode = lid.add(shine.mul(hair));
+  }
+  if (tail) m.positionNode = swinging(own);
   m.aoNode = skySeen(positionWorld, normalize(normalWorldGeometry));
   m.side = THREE.DoubleSide;               // hair and hems are single sheets
   WEAR.set(id, m);
@@ -136,7 +176,8 @@ export class Body {
     this.hipY = list[0].position.y; this.hipZ = list[0].position.z;
     const { rot = 0, dirt = 0.4, tint = '#ffffff', seed = 0, blood = 0 } = look;
     const mesh = this.mesh = new THREE.SkinnedMesh(g, dress(id));
-    mesh.userData.look = { rot, dirt, blood, seed, tint: new THREE.Color(tint) };
+    mesh.userData.look = { rot, dirt, blood, seed, tint: new THREE.Color(tint), swing: new THREE.Vector4(), swung: new THREE.Vector4() };
+    this.tail = DATA[id].tail; this.lock0 = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, sx: 0, sz: 0, ux: 0, uz: 0, on: false };
     mesh.add(list[0]);
     mesh.updateMatrixWorld(true);
     mesh.bind(new THREE.Skeleton(list));
@@ -263,7 +304,7 @@ export class Body {
       h.position.y = -floor;
       if (s.fall > 0) this._restArms(floor, ease(Math.max(0, Math.min(1, (s.fall - 0.35) / 0.5))));
     }
-    this._apply();
+    this._apply(); this._hair(dt);
   }
 
   _moved(dt) {
@@ -457,6 +498,27 @@ export class Body {
     m.bind(this.mesh.skeleton, this.mesh.bindMatrix);
     m.boundingSphere = this.mesh.boundingSphere;
     return this.ghost = m;
+  }
+
+  // The tail or braid, as a weight on a string: it lags behind the head, streams out in a run,
+  // swings past when she stops, and leans over in a gust. Never through her own back.
+  _hair(dt) {
+    const K = this.tail, look = this.mesh.userData.look; if (!K || this.mesh.geometry === this.far) return;
+    const S = look.swing, o = this.lock0, h = this.bones.hips.position, g = this.group.position, z = this.group.scale.y, c = Math.cos(this.group.rotation.y), n = Math.sin(this.group.rotation.y); look.swung.copy(S);
+    this._joint(_j0, h, 'hips', 'spine'); this._joint(_j1, _j0, 'spine', 'chest'); this._joint(_j0, _j1, 'chest', 'neck'); this._joint(_j1, _j0, 'neck', 'head'); _j1.add(_t.copy(K.knot).applyQuaternion(this.turn.head));
+    const x = g.x + (_j1.x * c + _j1.z * n) * z, y = g.y + _j1.y * z, q = g.z + (_j1.z * c - _j1.x * n) * z, L = K.long;
+    const gust = gustAt(x, q), blow = (0.7 + 8.5 * wind.force * (0.3 + 0.7 * gust)) * wind.open, T = wind.at, wob = 1 + 0.3 * Math.sin(T * 3.1 + K.lag), side = 0.28 * Math.sin(T * 2.3 + K.lag * 2);
+    const ax = (FROM_SEA.x * wob - FROM_SEA.y * side) * blow, az = (FROM_SEA.y * wob + FROM_SEA.x * side) * blow, most = 0.78 * L, drag = 0.021 * K.loose;
+    const rest = (vx, vz) => { let ex = (ax - vx) * drag, ez = (az - vz) * drag; const e = Math.hypot(ex, ez); if (e > most) { ex *= most / e; ez *= most / e; } return [ex, ez]; };
+    if (wind.held || !o.on || dt <= 0 || Math.hypot(x - o.x, y - o.y, q - o.z) > 1.2) { [o.sx, o.sz] = rest(0, 0); o.vx = o.vy = o.vz = o.ux = o.uz = 0; o.on = dt > 0; } else {
+      const t = Math.min(dt, 0.05), k = Math.min(1, t * 30), vx = (x - o.x) / dt, vy = (y - o.y) / dt, vz = (q - o.z) / dt, lim = (v) => Math.max(-32, Math.min(32, v)), nx = o.vx + (vx - o.vx) * k, ny = o.vy + (vy - o.vy) * k, nz = o.vz + (vz - o.vz) * k;
+      const pull = 14.7 / L * Math.max(0.35, Math.min(2.4, 1 + lim((ny - o.vy) / t) / 9.8)), damp = 2 * K.stiff * Math.sqrt(14.7 / L), [ex, ez] = rest(nx, nz), jx = lim((nx - o.vx) / t) * K.loose, jz = lim((nz - o.vz) / t) * K.loose; o.vx = nx; o.vy = ny; o.vz = nz;
+      const N = Math.ceil(t / 0.009), d = t / N; for (let i = 0; i < N; i++) { o.ux += (-pull * (o.sx - ex) - damp * o.ux - jx) * d; o.uz += (-pull * (o.sz - ez) - damp * o.uz - jz) * d; o.sx += o.ux * d; o.sz += o.uz * d; }
+    }
+    o.x = x; o.y = y; o.z = q;
+    let lx = o.sx * c - o.sz * n, lz = o.sx * n + o.sz * c; if (lz > 0) { lz *= 0.12; const u = o.ux * n + o.uz * c; if (u > 0) { o.ux -= u * n; o.uz -= u * c; } o.sx = lx * c + lz * n; o.sz = lz * c - lx * n; }
+    const wide = 0.55 * L; if (Math.abs(lx) > wide) lx = Math.sign(lx) * wide; const e = Math.hypot(lx, lz); if (e > most) { lx *= most / e; lz *= most / e; }
+    const down = 1 - Math.min(1, this.s.fall * 1.5); S.set(lx * down, (L - Math.sqrt(L * L - Math.min(e, most) ** 2)) * down, lz * down, (0.0012 + 0.0011 * blow + 0.0006 * Math.min(6, this.v)) * K.loose * down);
   }
 
   _apply() {

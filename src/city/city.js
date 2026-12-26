@@ -5,7 +5,7 @@
 // back when the player has gone.
 import * as THREE from 'three';
 import { mats, blueTiles } from '../houses.js';
-import { surface, farCity, foliage, bark, turf } from '../engine/materials.js';
+import { surface, farCity, foliage, bark, turf, washing } from '../engine/materials.js';
 import { LAYER } from '../engine/shadows.js';
 import { building, wallRuns, churchFront, span, TILE } from './shape.js';
 import { Batch } from './batch.js';
@@ -25,7 +25,7 @@ export class City {
     this.mats = {
       wall: m.wall, tiles0: m.tiles[0], tiles1: m.tiles[1], tiles2: m.tiles[2], tiles3: m.tiles[3], slabs: m.slabs, stone: m.stone, plinth: m.plinth, roof: m.roof, iron: m.iron, planks: m.planks, zinc: m.zinc, paint: m.paint, glass: m.glass, dark: m.dark, rail: m.rail, railTrace: m.railTrace,
       far: farCity(), rubble: world.mats.retaining, steps: surface({ scan: 'white_plaster_02', size: 2.2, name: 'steps', tint: '#a5a29a', speckle: 0.5, moss: 0.45, wet: 0.35, bump: 1.4, gray: 0.6 }),
-      bark: bark(), leaf: foliage(), tuft: turf(), ashlar: world.mats.ashlar, azul: blueTiles(),
+      bark: bark(), bough: bark(true), leaf: foliage(), wash: washing(), tuft: turf(), ashlar: world.mats.ashlar, azul: blueTiles(),
     };
     this.shape = new THREE.MeshBasicNodeMaterial({ fog: false }); this.shape.name = 'city shape';
     this.tiles = new Map(); this.jobs = new Map(); this.next = 0; this.ready = []; this.queue = []; this.detail = 1;
@@ -64,8 +64,8 @@ export class City {
     for (const k of ['wall', 'tiles0', 'tiles1', 'tiles2', 'tiles3', 'slabs', 'stone', 'plinth', 'roof', 'iron', 'planks', 'zinc', 'paint', 'glass', 'dark', 'rubble', 'steps', 'bark', 'ashlar', 'azul']) solid[k] = { mat: m[k], layers: lit };
     solid['#shape'] = { mat: this.shape, uses: bare, layers: only(LAYER.CITY), cast: true }; solid['#flat'] = { mat: this.shape, uses: bare, layers: only(LAYER.FLAT) };
     this.solid = new Arena(renderer, this.root, { layout: { position: 3, normal: 3, color: 3 }, kinds: solid, verts: 1.5e6, pages: 2 });
-    this.cards = new Arena(renderer, this.root, { layout: { position: 3, normal: 3, uv: 2, color: 3 }, verts: 3.2e5, kinds: {
-      rail: { mat: m.rail, uses: [...bare, 'uv'], layers: lit }, '#rail': { mat: m.railTrace, uses: [...bare, 'uv'], layers: only(LAYER.CITY), cast: true }, leaf: { mat: m.leaf, layers: also(LAYER.CITY), cast: true }, tuft: { mat: m.tuft, layers: also(LAYER.FLAT) } } });
+    this.cards = new Arena(renderer, this.root, { layout: { position: 3, normal: 3, uv: 2, color: 3 }, verts: 4.4e5, kinds: {
+      rail: { mat: m.rail, uses: [...bare, 'uv'], layers: lit }, '#rail': { mat: m.railTrace, uses: [...bare, 'uv'], layers: only(LAYER.CITY), cast: true }, leaf: { mat: m.leaf, layers: also(LAYER.CITY), cast: true }, wash: { mat: m.wash, layers: also(LAYER.CITY), cast: true }, bough: { mat: m.bough, uses: [...bare, 'uv'], layers: also(LAYER.CITY), cast: true }, tuft: { mat: m.tuft, layers: also(LAYER.FLAT) } } });
   }
 
   // One detailed square, ready to be written in.
@@ -149,7 +149,7 @@ export class City {
     const made = (mat, keys) => { const g = new THREE.BufferGeometry(); for (const [k, n] of keys) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(9 / 3 * n), n)); g.setIndex([0, 1, 2]); const o = new THREE.Mesh(g, mat); o.receiveShadow = true; o.frustumCulled = false; return o; };
     const P = ['position', 3], N = ['normal', 3], C = ['color', 3], U = ['uv', 2], out = [];
     for (const [k, m] of Object.entries(this.mats)) {
-      if (k === 'far') continue; const card = k === 'leaf' || k === 'tuft', rail = k === 'rail' || k === 'railTrace', o = made(m, card ? [P, N, U, C] : rail ? [P, N, U] : [P, N, C]); out.push(o);
+      if (k === 'far') continue; const card = k === 'leaf' || k === 'wash' || k === 'tuft' || k === 'bough', rail = k === 'rail' || k === 'railTrace' || k === 'bough', o = made(m, card && !rail ? [P, N, U, C] : rail ? [P, N, U] : [P, N, C]); out.push(o);
       if (k === 'railTrace') { o.layers.set(LAYER.CITY); o.castShadow = true; } else if (card) { o.layers.enable(k === 'tuft' ? LAYER.FLAT : LAYER.CITY); o.castShadow = k !== 'tuft'; }
     }
     return out;
@@ -171,10 +171,11 @@ export class City {
 }
 
 // Several scans in one texture, so one material can choose between them pixel by pixel.
-export async function stackOf(names, base) {
-  const size = 1024, load = async (n) => { const i = await createImageBitmap(await (await fetch(`${base}tex/${n}.webp`)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' }); const c = new OffscreenCanvas(size, size), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(i, 0, 0, size, size); return x.getImageData(0, 0, size, size).data; };
+// `fine`: the size of the colour and relief; how rough and how shaded a thing is needs less.
+export async function stackOf(names, base, fine = 1024) {
+  const load = async (n, size) => { const i = await createImageBitmap(await (await fetch(`${base}tex/${n}.webp`)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' }); const c = new OffscreenCanvas(size, size), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(i, 0, 0, size, size); return x.getImageData(0, 0, size, size).data; };
   return Promise.all(['d', 'n', 'a'].map(async (k) => {
-    const L = await Promise.all(names.map((n) => load(`${n}_${k}`))), all = new Uint8Array(size * size * 4 * L.length); L.forEach((l, i) => all.set(l, i * size * size * 4));
+    const size = k === 'a' ? 1024 : fine, L = await Promise.all(names.map((n) => load(`${n}_${k}`, size))), all = new Uint8Array(size * size * 4 * L.length); L.forEach((l, i) => all.set(l, i * size * size * 4));
     const t = new THREE.DataArrayTexture(all, size, size, L.length); t.format = THREE.RGBAFormat; t.colorSpace = k === 'd' ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.generateMipmaps = true; t.needsUpdate = true; return t;
   }));
 }

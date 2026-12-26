@@ -42,6 +42,7 @@ export function facade(m, F, W, H, o) {
       const a = c - w / 2, z = c + w / 2, V0 = row.v + lo, V1 = row.v + hi, top = row.v + row.h;
       F.rect(wm, u0, row.v, a, top, 0, wo); F.rect(wm, z, row.v, u1, top, 0, wo);
       F.rect(wm, a, V1, z, top, 0, wo); if (lo > 0) F.rect(wm, a, row.v, z, V0, 0, wo);
+      if (o.sills && lo > 0.5 && row.kind !== 'ground') o.sills.push([F, a, z, V0]);
       opening(m, F, a, V0, z, V1, { r, door, wood: o.wood, ground: row.kind === 'ground', S, gutted: o.gutted });
       if (balconies && !long && !o.gutted) balcony(m, F, Math.max(0.05, a - 0.3), Math.min(W - 0.05, z + 0.3), V0 - 0.06, r);
     }
@@ -52,6 +53,23 @@ export function facade(m, F, W, H, o) {
   // corner stones and the pipe that drains the roof
   F.block(S, 0.01, v, 0.24, H, 0, 0.035); F.block(S, W - 0.24, v, W - 0.01, H, 0, 0.035);
   if (!o.gutted && r() < 0.8) { const u = r() < 0.5 ? 0.02 : W - 0.09; F.block(m.iron, u, v + 0.15, u + 0.07, H - 0.02, 0.036, 0.11); }
+}
+
+// What was drying under a window the day everybody left: two iron arms, a cord, and what is still pegged to it.
+const DYES = ['#e9e4d8', '#e9e4d8', '#d9dcdc', '#7f97ad', '#a8574c', '#c9a65f', '#6f8a74', '#4e5a70', '#b98d92'].map((c) => lin(c));
+export function washing(m, F, a, z, sill, r) {
+  const v = sill - 0.24, w = 0.40, u1 = a - 0.30, u2 = z + 0.30; for (const u of [u1, u2]) { F.block(m.iron, u - 0.012, v - 0.012, u + 0.012, v + 0.012, 0, w + 0.05); F.m.quad(m.iron, F.at(u, v - 0.30, 0.01), F.at(u, v - 0.27, 0.01), F.at(u, v, w * 0.8), F.at(u, v - 0.03, w * 0.8), { cast: false }); }
+  F.block(m.iron, u1, v - 0.005, u2, v + 0.005, w - 0.005, w + 0.005, { cast: false });
+  // [which picture, how wide, how long, how much of the width is empty on each side]
+  const KIND = [[0, 1.10, 1.05, 0.03], [1, 0.98, 0.98, 0.15], [2, 0.98, 1.08, 0.26], [3, 0.58, 0.72, 0.10]], N = F.n; let on = u1 + 0.05 + r() * 0.15;
+  while (on < u2 - 0.5) {
+    if (r() < 0.12) { on += 0.45; continue; }              // one that blew away
+    const [k, W0, H0, e] = KIND[Math.floor(r() * 4)], W = W0 * (0.92 + r() * 0.14), H = H0 * (0.92 + r() * 0.16), u = on - e * W, end = on + W * (1 - 2 * e); if (end > u2 - 0.03) { on += 0.06; continue; }
+    const dye = DYES[Math.floor(r() * DYES.length)], pale = 0.75 + r() * 0.3, sag = 0.015 + r() * 0.03, nx = 4, ny = 5, X = (k % 2) * 0.5, Y = k < 2 ? 0.5 : 0, slip = r() < 0.2 ? r() * 0.16 : 0;
+    const at = (i, j) => { const s = i / nx, t = j / ny, c = s * 2 - 1; return { p: F.at(u + s * W, v - t * H - sag * (1 - c * c) - slip * s, w), n: N.map((e) => e * (1 - (t * H + 0.001) * 0.4)), uv: [X + 0.004 + s * 0.492, Y + 0.498 - t * 0.494], c: dye.map((e) => e * pale) }; };
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = [at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), at(i, j)]; F.m.quad(m.wash, ...q.map((e) => e.p), { round: q.map((e) => e.n), uv: q.flatMap((e) => e.uv), color: q[0].c }); }
+    on = end + 0.03 + r() * 0.12;
+  }
 }
 
 export function opening(m, F, a, lo, z, hi, { r, door, wood, ground, S, gutted }) {

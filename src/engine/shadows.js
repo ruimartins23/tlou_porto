@@ -28,20 +28,25 @@ export class ClipShadows extends THREE.ShadowBaseNode {
       const lw = new Caster();
       lw.castShadow = true;
       const s = light.shadow.clone();
-      const texel = (2 * size) / res;
-      s.mapSize.set(res, res);
-      s.bias = -0.00006 - texel * 0.0011;
-      s.normalBias = 0.012 + texel * 0.9;
       s.radius = i === 0 ? 2.6 : i === 1 ? 1.5 : 1.1;
-      const c = s.camera;
-      c.left = c.bottom = -size; c.right = c.top = size; c.near = 1; c.far = 560;
+      const c = s.camera; c.near = 1; c.far = 560;
       c.layers.mask = i < 2 ? mask(LAYER.MOVING, LAYER.CITY) : mask(LAYER.CITY);
-      c.updateProjectionMatrix();
       s.autoUpdate = false; s.needsUpdate = true;
       lw.shadow = s;
-      return { size, texel, lw, node: shadow(lw, s), centre: shared(new THREE.Vector3(1e6, 0, 0)), seen: new THREE.Vector3(1e6, 0, 0) };
+      return { size, wide: shared(size), texel: 0, lw, node: shadow(lw, s), centre: shared(new THREE.Vector3(1e6, 0, 0)), seen: new THREE.Vector3(1e6, 0, 0) };
     });
-    this._t = new THREE.Vector3();
+    this._t = new THREE.Vector3(); this.fit({ res, sizes });
+  }
+
+  // Another quality setting. Every material has these maps built into it, so they are changed where
+  // they stand: with new ones in their place the whole city would go on looking at the old, and see no sun.
+  fit({ res, sizes }) {
+    this.rings.forEach((r, i) => {
+      const size = sizes[i], texel = r.texel = (2 * size) / res, s = r.lw.shadow, c = s.camera; r.size = r.wide.value = size;
+      s.mapSize.set(res, res); s.bias = -0.00006 - texel * 0.0011; s.normalBias = 0.012 + texel * 0.9;
+      c.left = c.bottom = -size; c.right = c.top = size; c.updateProjectionMatrix();
+    });
+    this.reset();
   }
 
   update(focus, ahead) {
@@ -72,7 +77,7 @@ export class ClipShadows extends THREE.ShadowBaseNode {
       this.setupShadowPosition(builder);
       const out = (r) => {
         const d = positionWorld.sub(r.centre);
-        return max(abs(dot(d, R)), abs(dot(d, U))).div(r.size);
+        return max(abs(dot(d, R)), abs(dot(d, U))).div(r.wide);
       };
       // past the last map, the city's own shadow, worked out once and for all
       let s = float(sunAt(positionWorld, normalWorldGeometry));

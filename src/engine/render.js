@@ -21,7 +21,7 @@ import { SunAir } from './air.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ClipShadows, LAYER, mask } from './shadows.js';
 import { NOISE, shared } from './materials.js';
-import { fray, thread } from './thread.js';
+import { fray, thread, calm } from './thread.js';
 import { look, after } from '../city/batch.js';
 
 export const VIEW_LAYER = LAYER.HAND;
@@ -38,6 +38,19 @@ function flattenSwizzles(code) {
   }
   return code;
 }
+
+// Sharpening that knows when to stop (after AMD's RCAS, MIT): each point is pushed away from its four
+// neighbours, but never past the lightest or darkest of them, so an edge gets clean and gets no halo.
+// Done on the light as the eye spaces it, before bloom and grain: neither should be sharpened. A lone point
+// that differs from all four is more likely a flicker than a thing, and is pushed half as far.
+const crisp = (picture, much) => Fn(() => {
+  const step1 = vec2(1).div(vec2(picture.size())).toVar(), see = (x, y) => { const c = picture.sample(screenUV.add(step1.mul(vec2(x, y)))).rgb.max(0); return c.div(max(c.r, c.g, c.b).add(1)).sqrt().toVar(); };
+  const e = see(0, 0), n = see(0, -1), w = see(-1, 0), o = see(1, 0), z = see(0, 1), low = min(min(n, w), min(o, z)).toVar(), top = max(max(n, w), max(o, z)).toVar();
+  const Y = vec3(0.25, 0.5, 0.25), m = dot(n.add(w).add(o).add(z).mul(0.25).sub(e), Y).abs(), lone = m.div(max(dot(max(top, e).sub(min(low, e)), Y), 1e-4)).clamp(0, 1).toVar();
+  const room = max(low.div(top.mul(4).add(1e-4)).negate(), float(1).sub(top).div(low.mul(4).sub(4).min(-1e-4))).toVar();
+  const k = clamp(max(room.r, room.g, room.b), -0.1875, 0).mul(much).mul(lone.mul(-0.5).add(1)).toVar(), c = n.add(w).add(o).add(z).mul(k).add(e).div(k.mul(4).add(1)).clamp(0, 0.9995).toVar(), l = c.mul(c).toVar();
+  return l.div(float(1).sub(max(l.r, l.g, l.b)).max(0.002));
+})();
 
 export class Engine {
   constructor(parent) {
@@ -59,6 +72,7 @@ export class Engine {
     this.handCamera.layers.set(VIEW_LAYER);
 
     this.u = {
+      still: uniform(1),
       time: shared(0), exposure: shared(1), listen: shared(0), grain: shared(0.035), vignette: shared(0.17),
       sunDir: shared(new THREE.Vector3(0, 1, 0)), haze: shared(1), hurt: shared(0),
       floor: shared(0), storm: shared(0), flash: shared(0), beams: shared(1),
@@ -164,9 +178,8 @@ export class Engine {
   build(q) {
     this.quality = q;
     const { scene, camera, renderer, u } = this;
-    this.shadows?.dispose();
-    this.shadows = new ClipShadows(this.sun, this.u.sunDir.value, { res: q.shadow, sizes: q.rings });
-    this.sun.shadow.shadowNode = this.shadows;
+    if (this.shadows) this.shadows.fit({ res: q.shadow, sizes: q.rings });
+    else this.sun.shadow.shadowNode = this.shadows = new ClipShadows(this.sun, this.u.sunDir.value, { res: q.shadow, sizes: q.rings });
     this.pipeline?.dispose?.(); this.air?.dispose(); this.air = null; this.temporal?.dispose(); this.temporal = null;
     const post = this.pipeline = new THREE.RenderPipeline(renderer);
     post.outputColorTransform = false;
@@ -186,7 +199,6 @@ export class Engine {
       const depth = pre.getTextureNode('depth'), packed = pre.getTextureNode('output'), motion = pre.getTextureNode('velocity');
       if (q.ao) {
         const gt = this.ao = ao(depth, sample((uv) => unpackRGBToNormal(packed.sample(uv))), camera);
-        gt.resolutionScale = q.aoScale;
         gt.samples.value = q.aoSamples;
         gt.radius.value = 0.75;
         gt.distanceExponent.value = 1.4;
@@ -202,7 +214,7 @@ export class Engine {
       const draw = lit.updateBefore.bind(lit);
       lit.updateBefore = (frame) => { frame.updateBeforeNode(pre); if (q.ao) frame.updateBeforeNode(this.ao); return draw(frame); };
       img = q.taa ? (this.temporal = new Temporal(lit, depth, motion, camera, packed)) : lit.getTextureNode();
-      if (q.air) { this.air = new SunAir(depth, camera, this, q.air); beams = this.air.over(); }
+      if (q.air) { this.air = new SunAir(depth, camera, this, { scale: 0.34, ...q.air }); beams = this.air.over(); }
     } else img = lit.getTextureNode();
 
     const hand = pass(scene, this.handCamera, { samples: q.taa ? 4 : 0 });
@@ -212,7 +224,7 @@ export class Engine {
     hand.updateBefore = (frame) => { if (this.rain?.drops.visible || this.rain?.rings.visible) rest = 2; else if (rest-- <= 0) { rest = 0; return; } drawHand(frame); };
     this.rain?.wire(this.scaled.at(-1).getTextureNode('depth'), camera);
     this.setScale(1);
-    let far = img.rgb;
+    let far = q.sharpen && this.temporal ? crisp(this.temporal.getTextureNode(), this.u.still.mul(0.9).add(0.1).mul(q.sharpen)) : img.rgb;
     if (beams) far = far.add(vec3(1.0, 0.70, 0.42).mul(beams).mul(u.beams));
     // the hand is drawn over nothing, so its colour already carries its own coverage
     let col = far.mul(float(1).sub(h.a)).add(h.rgb).toVar();
@@ -245,9 +257,13 @@ export class Engine {
     })();
   }
 
-  // How large the city is drawn before it is rebuilt at full size: the preset's share, and
-  // then whatever the machine is keeping up with. The screen itself never changes size.
-  setScale(k) { this.scale = k; for (const p of this.scaled) p.setResolutionScale(this.quality.scale * k); }
+  // How large the city is drawn before it is rebuilt at full size: as many points as the preset
+  // lights, and then whatever the machine is keeping up with. The screen itself never changes size.
+  setScale(k) {
+    this.scale = k; const q = this.quality, all = Math.max(1, this.renderer.domElement.width * this.renderer.domElement.height), share = (n, most) => Math.min(most, Math.sqrt(n / all));
+    for (const p of this.scaled) p.setResolutionScale(share(q.lit, 1) * k);
+    if (q.ao && this.ao) this.ao.resolutionScale = share(q.ao, 0.6); if (this.air) this.air.scale = share(q.air.lit, 0.5);
+  }
 
   setSize(w, h, ratio) {
     this.camera.aspect = this.handCamera.aspect = w / h;
@@ -255,6 +271,7 @@ export class Engine {
     this.handCamera.updateProjectionMatrix();
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
+    if (this.quality) this.setScale(this.scale);
   }
 
   render() {
@@ -262,6 +279,10 @@ export class Engine {
     c.updateMatrixWorld();
     c.matrixWorld.decompose(h.position, h.quaternion, h.scale);
     const hf = c.fov * (72 / (this.baseFov || 72)); if (h.fov !== hf) { h.fov = hf; h.updateProjectionMatrix(); }
+    // the picture is sharpened in full when she stands and looks, and hardly while it moves: nobody sees the
+    // edge of a stone going past, but everybody sees it twinkle
+    const t = performance.now(), dt = Math.min(0.1, Math.max(0.001, (t - (this._t || 0)) / 1000)), pace = (h.position.distanceTo(this._p ||= h.position.clone()) + h.quaternion.angleTo(this._q ||= h.quaternion.clone()) * 3) / dt, s = this.u.still, want = 1 - Math.min(1, Math.max(0, (pace - 0.12) / 0.8));
+    s.value += (want - s.value) * (1 - Math.exp(-dt * (want < s.value ? 14 : 4))); calm.value = s.value; this._t = t; this._p.copy(h.position); this._q.copy(h.quaternion);
     this.dome?.position.copy(h.position);
     this._ahead.set(0, 0, -1).applyQuaternion(h.quaternion).setY(0).normalize();
     this.shadows.update(h.position, this._ahead);

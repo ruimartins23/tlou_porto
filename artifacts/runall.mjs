@@ -9,10 +9,10 @@ const ALL = {
   fall: 'falltest', audio: 'audiocheck', input: 'inputcheck', mech: 'mechcheck',
   integrity: 'integritycheck', raised: 'floatcheck2', kill: 'killcheck',
   zfight: 'zfightscan', story: 'playstory', weather: 'weathercheck', map: 'mapcheck', boat: 'boatcheck',
-  voice: 'voicecheck', pad: 'padcheck', body: 'bodycheck', start: 'startcheck', motion: 'motioncheck', ground: 'groundcheck', talk: 'talkcheck', third: 'thirdcheck', front: 'frontcheck', hang: 'hangcheck', stairs: 'staircheck',
+  voice: 'voicecheck', pad: 'padcheck', body: 'bodycheck', start: 'startcheck', motion: 'motioncheck', ground: 'groundcheck', talk: 'talkcheck', third: 'thirdcheck', front: 'frontcheck', hang: 'hangcheck', stairs: 'staircheck', quality: 'qualitycheck',
 };
 // these are about the browser itself, so they keep the real clock
-const REAL = new Set(['audio', 'input', 'engine', 'ways', 'zfight', 'boat', 'voice', 'pad', 'start', 'motion', 'ground', 'third', 'hang', 'stairs']);
+const REAL = new Set(['audio', 'input', 'engine', 'ways', 'zfight', 'boat', 'voice', 'pad', 'start', 'motion', 'ground', 'third', 'hang', 'stairs', 'quality']);
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(ALL);
 const LANES = Math.max(2, Math.min(5, Math.floor(os.cpus().length / 3)));
 const queue = [...names], failed = [];

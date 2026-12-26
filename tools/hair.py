@@ -48,7 +48,9 @@ def paint(style, root, pale, spread, white, seed):
     c = np.array(root, np.float32) * (1 - k) + np.array(pale, np.float32) * k
     c *= 1 + (tone[..., None] - 0.5) * np.array([1, 0, -1], np.float32) * min(0.10, 0.25 * (1 - root[2] / root[0]))      # some locks warmer than others
     if white: g = np.clip((comb(field(0.6), dx, dy, 70) * 9 - 1.2 + (tone - 0.5) * 2), 0, 1)[..., None] * white; c = c * (1 - g) + np.array((226, 222, 214), np.float32) * g
-    h = blur(lock * 1.0 + fine * 0.35, 0.8); ny, nx = np.gradient(h); n = np.dstack([-nx * 2.6, ny * 2.6, np.ones_like(h)]); n /= np.linalg.norm(n, axis=2, keepdims=True)
+    # the relief: how far each point leans across its strand, and which way the strand runs (twice the angle, so that
+    # up and down are the same thing). people.js lights the hair along that
+    h = blur(lock * 1.0 + fine * 0.8, 0.6); gy, gx = np.gradient(h); lean = (gx * dy - gy * dx) * 4.2; n = np.dstack([lean / np.sqrt(1 + lean * lean), blur(np.cos(2 * t), 1.5), blur(np.sin(2 * t), 1.5)])
     # where the hair ends it ends strand by strand, not along a cut edge
     e = blur(a[..., 3] / 255, 2.2); al = np.where((e > 0.04) & (e < 0.96), np.clip(e + (0.6 * fine + 0.4 * lock - 0.5) * 1.1, 0, 1), e) * 255
     return np.dstack([np.clip(c, 0, 255), al]).astype(np.uint8), ((n * 0.5 + 0.5) * 255).astype(np.uint8)
@@ -59,5 +61,5 @@ for i, (who, (style, root, pale, spread, white)) in enumerate(HAIR.items()):
     f = os.path.join(OUT, who + '_d.webp'); sheet = np.asarray(Image.open(f).convert('RGBA')).copy(); sheet[N:, :N] = c
     # brows go with the hair, a shade darker (they sit at 1280, 1536 and are 256 across)
     b = sheet[1536:1792, 1280:1536, :3].astype(np.float32); dark = np.array(root, np.float32) * (0.9 if not white else 1.0); sheet[1536:1792, 1280:1536, :3] = np.clip(dark * (0.85 + b.mean(2, keepdims=True) / 200), 0, 255).astype(np.uint8); Image.fromarray(sheet).save(f, quality=90, method=6, exact=True)
-    f = os.path.join(OUT, who + '_n.webp'); sheet = np.asarray(Image.open(f).convert('RGB')).copy(); H = sheet.shape[0] // 2; sheet[H:, :H] = np.asarray(Image.fromarray(n).resize((H, H), Image.LANCZOS)); Image.fromarray(sheet).save(f, quality=88, method=6)
+    f = os.path.join(OUT, who + '_n.webp'); sheet = np.asarray(Image.open(f).convert('RGB').resize((2 * N, 2 * N), Image.BICUBIC)).copy(); H = N; sheet[H:, :H] = np.asarray(Image.fromarray(n).resize((H, H), Image.LANCZOS)); Image.fromarray(sheet).save(f, quality=90, method=6)
     print(who, style, os.path.getsize(os.path.join(OUT, who + '_d.webp')) // 1024, 'KB +', os.path.getsize(f) // 1024, 'KB')

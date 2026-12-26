@@ -38,8 +38,8 @@ const weld = (list, mat) => { const m = new THREE.Mesh(mergeGeometries(list.map(
 export function pack(B) {
   const G = new THREE.Group(), at = B.at, canvas = cloth([0.075, 0.070, 0.046], [0.150, 0.138, 0.098]), leather = cloth([0.075, 0.046, 0.028], [0.155, 0.098, 0.060], 300), wool = cloth([0.085, 0.040, 0.034], [0.150, 0.082, 0.066], 620);
   const metal = new THREE.MeshStandardMaterial({ color: 0x8a7a55, roughness: 0.45, metalness: 0.85 });
-  // the jacket, felt from outside, so everything lies on it
-  const skin = new THREE.Mesh(B.full, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), ray = new THREE.Raycaster();
+  // the jacket, felt from outside, so everything lies on it (and not on a stray hair)
+  B.full.setDrawRange(0, B.full.userData.own ?? Infinity); const skin = new THREE.Mesh(B.full, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), ray = new THREE.Raycaster();
   const touch = (o, d, near = 0) => { ray.set(o, d.clone().normalize()); ray.near = near; ray.far = 1; const h = ray.intersectObject(skin, false); return h.length ? h[0].point : null; };
   const y0 = at.chest[1] + 0.02, back = Math.min(...[-0.06, 0, 0.06].map((x) => touch(V(x, y0 + 0.06, -0.7), V(0, 0, 1))?.z ?? -0.12)), W = 0.30, H = 0.40, D = 0.155, cy = y0 - 0.005, cz = back - D / 2 + 0.012;
   const main = bag(W, H, D).translate(0, cy, cz), flap = bag(W * 1.03, 0.17, D * 1.12, 3.2, 0.05).translate(0, cy + H / 2 - 0.055, cz - 0.004), pocket = bag(0.19, 0.17, 0.075, 3.4, 0.14).translate(0, cy - 0.085, cz - D / 2 - 0.018), side = [-1, 1].map((s) => bag(0.07, 0.19, 0.115, 3, 0.1).translate(s * (W / 2 + 0.018), cy - 0.08, cz + 0.004));
@@ -62,5 +62,6 @@ export function pack(B) {
   }
   G.add(weld(hide, leather), weld(brass, metal));
   B.attach('chest', G, 0, 0, 0); G.name = 'pack';
+  B.full.setDrawRange(0, Infinity);
   return { group: G, cy, cz, W, H, D };
 }

@@ -50,15 +50,15 @@ function frameMetrics(buffer) {
 // variation, and tight enough that a lighting, material or texture regression breaks them.
 const STATES = [
   { name: 'active-play', why: 'street level: cobbles, facades, HUD, weapon',
-    lum: [74, 104], edge: [0.112, 0.196] },
+    lum: [74, 104], edge: [0.198, 0.336] },
   { name: 'combat', why: 'the Se in open light — granite, long shadows',
-    lum: [64, 88], edge: [0.050, 0.092] },
+    lum: [64, 88], edge: [0.090, 0.156] },
   { name: 'bolhao', why: 'the densest interior in the game',
-    lum: [70, 98], edge: [0.106, 0.186] },
+    lum: [70, 98], edge: [0.160, 0.272] },
   { name: 'bridge', why: 'silhouettes, deck, the herd',
     lum: [82, 111], edge: [0.058, 0.100] },
   { name: 'figures', why: 'all three enemy types close, in gameplay lighting',
-    lum: [108, 146], edge: [0.068, 0.122] },
+    lum: [108, 146], edge: [0.114, 0.198] },
   { name: 'pause', why: 'overlay layout and the frozen frame behind it' },
   { name: 'settings', why: 'the longest text in the game; groups, switch, sliders' },
 ];

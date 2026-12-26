@@ -126,7 +126,7 @@ const world = new World(scene, engine.u.time, land);
 const city = world.city = new City(scene, land, world, { batched: engine.renderer.backend.isWebGPUBackend === true && !location.search.includes('loose') });
 city.solids(world.physics);
 buildDistricts(world, land);
-land.build(scene, groundMaterial(land, await stackOf(['stone_tiles_03', 'large_grey_tiles', 'worn_asphalt', 'rock_ground_02', 'leafy_grass'], BASE)), world.mats.graniteBig, city.shape, LAYER, city.batched);
+land.build(scene, groundMaterial(land, await stackOf(['stone_tiles_03', 'large_grey_tiles', 'worn_asphalt', 'rock_ground_02', 'leafy_grass'], BASE, city.batched && Settings.quality !== 'low' ? 2048 : 1024)), world.mats.graniteBig, city.shape, LAYER, city.batched);
 await city.raise(); city.arenas(renderer);
 // Merge the static city into one mesh per material per spatial cell. The scene is ~2600
 // separately-added meshes and almost every one was its own draw call; the triangle count

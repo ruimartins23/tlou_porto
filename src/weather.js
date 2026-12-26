@@ -50,7 +50,7 @@ export class Weather {
   }
 
   update(dt, eye, outdoors) {
-    this.outdoors = outdoors;
+    this.outdoors = wind.open = outdoors;
     const ease = (v, g, s) => v + Math.sign(g - v) * Math.min(Math.abs(g - v), dt / s);
     this.cloud = ease(this.cloud, this.goal[0], 26);
     this.fall = ease(this.fall, this.cloud > 0.3 || this.goal[1] < this.fall ? this.goal[1] : this.fall, 24);

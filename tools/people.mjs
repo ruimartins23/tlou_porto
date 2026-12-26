@@ -175,7 +175,7 @@ function build(id, c) {
   for (let i = 0; i < n * 4; i++) bin.writeUInt8(sw[i], o++);
   for (const i of ind) { bin.writeUInt16LE(i, o); o += 2; }
   fs.writeFileSync(path.join(OUT, id + '.bin'), bin);
-  return { meta: { verts: n, indices: ind.length, tall: c.tall, bones }, tex };
+  return { meta: { verts: n, indices: ind.length, tall: c.tall, hair: c.hair, bones }, tex };
 }
 
 const b = await chromium.launch({ channel: 'chromium' });
@@ -186,7 +186,7 @@ async function atlas(id, tex, c) {
   const out = await page.evaluate(async ({ jobs, c }) => {
     const load = (u) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('bad image')); i.src = u; });
     const make = (s, bg) => { const c = document.createElement('canvas'); c.width = c.height = s; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; if (bg) { x.fillStyle = bg; x.fillRect(0, 0, s, s); } return [c, x]; };
-    const [cd, xd] = make(2048), [cn, xn] = make(1024, 'rgb(128,128,255)');
+    const [cd, xd] = make(2048), [cn, xn] = make(2048, 'rgb(128,128,255)');
     for (const j of jobs) {
       const [x, y, s] = j.at;
       if (j.d) xd.drawImage(await load(j.d), x, y, s, s);
@@ -209,7 +209,7 @@ async function atlas(id, tex, c) {
         xd.putImageData(im, x, y);
       }
       if (j.a) { xd.globalCompositeOperation = 'multiply'; xd.globalAlpha = 0.8; xd.save(); xd.beginPath(); xd.rect(x, y, s, s); xd.clip(); xd.drawImage(await load(j.a), x, y, s, s); xd.restore(); xd.globalCompositeOperation = 'source-over'; xd.globalAlpha = 1; }
-      if (j.n) xn.drawImage(await load(j.n), x / 2, y / 2, s / 2, s / 2);
+      if (j.n) xn.drawImage(await load(j.n), x, y, s, s);
     }
     return [cd.toDataURL('image/webp', 0.86), cn.toDataURL('image/webp', 0.84)];
   }, { jobs, c: { patch: c.patch, plain: c.plain, dye: c.dye } });
