@@ -81,11 +81,16 @@ export class Ines {
 
   update(dt, view) {
     const P = this.player, W = this.weapons, B = this.body, s = B.s, G = B.group, v = this.speed = P.vault ? 0 : Math.hypot(P.vel.x, P.vel.z), heading = Math.atan2(P.vel.x, P.vel.z), gun = W.activeWeapon?.kind === 'gun';
-    this.front = Math.max(0, this.front - dt); const facing = !this.gone && (W.aiming || this.front > 0 || (W.reloadT > 0 && v < 0.5 && gun)), look = P.yaw + Math.PI;
+    this.front = Math.max(0, this.front - dt); const look = P.yaw + Math.PI;
+    // Something is on her: she squares up to it and gives ground facing it. Only a run turns her
+    // back on it, or your looking away. Without this a shove spun her round to walk the way it sent her.
+    const E = this.foe && !this.foe.dead && !P.running && !P.vault ? this.foe.group.position : null, toFoe = E ? Math.atan2(E.x - P.position.x, E.z - P.position.z) : 0, wary = !!E && Math.hypot(E.x - P.position.x, E.z - P.position.z) < (this.wary ? 5 : 4) && Math.abs(wrap(toFoe - look)) < (this.wary ? 1.5 : 1.2); this.wary = wary;
+    const facing = !this.gone && (W.aiming || this.front > 0 || (W.reloadT > 0 && v < 0.5 && gun) || wary);
 
     // ---- which way she stands: into the walk, or square to what she is aiming at
     let want = this.face;
-    if (facing) { want = look; const T = this.mark && !this.mark.dead ? this.mark.group.position : null; if (gun && this.sight && W.aiming) want = Math.atan2(this.sight.x - P.position.x, this.sight.z - P.position.z); else if (!gun && T && Math.hypot(T.x - P.position.x, T.z - P.position.z) < 3.4) want = Math.atan2(T.x - P.position.x, T.z - P.position.z); }
+    if (wary && !W.aiming && this.front <= 0) want = toFoe;
+    else if (facing) { want = look; const T = this.mark && !this.mark.dead ? this.mark.group.position : null; if (gun && this.sight && W.aiming) want = Math.atan2(this.sight.x - P.position.x, this.sight.z - P.position.z); else if (!gun && T && Math.hypot(T.x - P.position.x, T.z - P.position.z) < 3.4) want = Math.atan2(T.x - P.position.x, T.z - P.position.z); }
     else if (P.vault) want = Math.atan2(P.vault.x1 - P.vault.x0, P.vault.z1 - P.vault.z0); else if (v > 0.5) want = heading;
     if (this.front <= 0 && !W.aiming) this.mark = null;
     const off = wrap(want - this.face), was = this.face; if (this.fresh) this.face = want; else this.face = wrap(this.face + Math.max(-14 * dt, Math.min(14 * dt, off * (1 - Math.exp(-dt * (facing ? 17 : v > 5 ? 9 : 12))))));

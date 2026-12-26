@@ -73,6 +73,16 @@ const falls = await p.evaluate(async () => {
   } return out;
 });
 const badF = falls.filter((o) => o.none || o.nan || o.t > 7.2 || o.low < -0.02 || o.high > 0.75 || o.len > 0.12 || !o.thud);
+const guard = await p.evaluate(async () => {
+  const { H, g, P, I, W, go } = T, out = {}, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), hurt = P.takeDamage; P.takeDamage = () => false;
+  for (const [n, keys] of [['gives ground', ['KeyS']], ['circles', ['KeyA']], ['runs', ['KeyS', 'ShiftLeft']]]) {
+    await go(143, -650, 0); const e = g.enemies.find((q) => !q.dead && !q.cfg.boss && !q.cfg.march); e.setActive(true); e.idle = false; const was = e.update; e.update = () => {}; e.state = 'chase'; P.keys = {}; for (const k of keys) P.keys[k] = true; let worst = 0;
+    for (let i = 0; i < 70; i++) { const q = e.group.position; q.set(P.position.x, P.feet, P.position.z - 2.2); e.state = 'chase'; P.yaw = 0; P.stamina = 999; H.advance(1 / 60); if (i > 25) worst = Math.max(worst, Math.abs(wrap(Math.atan2(q.x - P.position.x, q.z - P.position.z) - I.face))); }
+    out[n] = worst; e.update = was; e.setActive(false); P.keys = {}; H.advance(0.5);
+  }
+  P.takeDamage = hurt; return out;
+});
+ok('squares up to what is on her', guard['gives ground'] < 0.35 && guard.circles < 0.35, Object.entries(guard).map(([k, v]) => `${k}: ${(v * 57.3).toFixed(0)}° off`).join(', ')); ok('and turns to run', guard.runs > 1.5, `${(guard.runs * 57.3).toFixed(0)}° off`);
 ok('bodies fall and lie still', falls.length >= 7 && !badF.length, `${falls.length} falls in 4 places, at rest within ${Math.max(...falls.map((o) => o.t)).toFixed(1)} s, bones true to ${(Math.max(...falls.map((o) => o.len)) * 100).toFixed(0)}%${badF.length ? ' BAD ' + JSON.stringify(badF.slice(0, 3)) : ''}`);
 
 // ---- bricks

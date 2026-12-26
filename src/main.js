@@ -866,7 +866,7 @@ function tick(dt) {
       // second, holds story beats back. Any chase within 46m was too wide: a corvo
       // across the terrace could keep a beat suppressed forever and the stage could
       // never advance.
-      story.combatHot = (!!hunter && hunterD < 14) || player.hurtT > 0; weapons.alarmed = !!hunter && hunterD < 22;
+      story.combatHot = (!!hunter && hunterD < 14) || player.hurtT > 0; weapons.alarmed = !!hunter && hunterD < 22; ines.foe = hunter && hunterD < 5 ? hunter : null;
       audio.music.danger = hunter ? 1 : maxSuspicion;
       if (!holdEnemies) company.update(dt, { enemies, hunter, hunterD, rel: hunter ? bearingTo(hunter.group.position) : 0 });
       // Point at the nearest hunter while it is off screen. Something sprinting at your

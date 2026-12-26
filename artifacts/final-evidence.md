@@ -621,6 +621,13 @@ the grain of a scanned granite.
 **Detail distance.** Detailed houses appear at 105 m, not 66. Frame time in Flores, Aliados and Dom Joao: 10.0, 12.6
 and 9.5 ms before, 10.2, 12.8 and 10.2 at 106 m. Final version, five places: 10.3 to 13.0 ms (77 to 97 a second).
 
+**Her back to the enemy.** Seen while playing in a real browser window: her body followed whichever way she moved, so
+an infected that shoved her backwards made her turn away from it. With something hunting her within four metres she now
+faces it, walking backwards or sideways, and turns only to run. `thirdcheck` has 16 parts.
+
+Played in Ardia at 2556x1406, 42 s in chapter 2: 80 frames a second on average, 1 in 100 slower than 17.3 ms, three
+kills, no errors, loaded in 13 s.
+
 **A picture test that nearly lied.** `--update-snapshots` keeps the old picture when the difference happens to
 fall under the limit, so a change of 1.09% against a limit of 1% was "updated" without being written and
 failed on the next run. Use `--update-snapshots=all`.
