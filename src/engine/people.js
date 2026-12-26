@@ -274,6 +274,7 @@ export class Body {
     if (a > 0.01) {
       gait(kind, this.v, this, G); sample(ONE, G.a, u);
       if (G.w > 0.01) { sample(TWO, G.b, u); if (dead && G.a === 'zwalk') { blend(TWO, ONE, G.w); blend(ONE, TWO, 1); blend(ONE, sample(TWO, 'zwalk', u), 0.7, TRUNK); } else blend(ONE, TWO, G.w); }
+      if (dead && G.a !== 'zwalk') blend(ONE, sample(TWO, 'zwalk', u), 0.7 - 0.25 * G.w, TRUNK);      // legs that still know how to run, under a body that has forgotten
       stretch(ONE, G.a, G.b, G.w, G.long); blend(P, ONE, a);
     }
     this.duck = 0; if (s.crouch > 0.01) {

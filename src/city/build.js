@@ -122,7 +122,7 @@ function party(q, b, F, from, to, near, skin, wood) {
     // a small window on the stairs, well above their ridge, and the flue of a hearth
     const lo = v + 2.3 + s() * 0.6, hi = lo + 0.95, m = a + w * (0.25 + s() * 0.5), win = !b.stone && !b.style && w > 3.4 && hi < H - 0.35 && s() < 0.6;
     if (win) { const l = m - 0.33, r = m + 0.33; wall(a, -0.6, z, lo); wall(a, hi, z, H); wall(a, lo, l, hi); wall(r, lo, z, hi); opening(M, F, l, lo, r, hi, { r: s, door: false, wood, ground: false, S: M.stone, gutted: b.ruin }); } else wall(a, -0.6, z, H);
-    if (!b.ruin && !b.style && w > 3 && clear > 1.8 && s() < 0.5) { const u = a + w * (win ? (m > a + w / 2 ? 0.16 : 0.84) : 0.3 + s() * 0.4), e = 0.34 + s() * 0.14, [x, , zz] = F.at(u, 0, 0.02); box(q, M.wall, x, zz, F.u[0], F.u[2], e, 0.24, y + v - 0.4, y + H + 1.5 + s() * 0.9, skin.color, true); }
+    if (!b.ruin && !b.style && w > 3 && clear > 1.8 && s() < 0.5) { const u = a + w * (win ? (m > a + w / 2 ? 0.16 : 0.84) : 0.3 + s() * 0.4), e = 0.34 + s() * 0.14, [x, , zz] = F.at(u, 0, 0.02); const foot = Math.min(v, ...[-e - 0.3, 0, e + 0.3].flatMap((o) => [[o, 0.1], [o, 0.6]]).map(([o, d]) => { const [fx, , fz] = F.at(u + o, 0, d); let t = -0.6; for (const nb of neighbours(b)) if (inPlan(nb.p, fx, fz)) t = Math.max(t, nb.y + (nb.ruin ? 0 : nb.H) - y); return t; })); box(q, M.wall, x, zz, F.u[0], F.u[2], e, 0.24, y + foot - 0.4, y + H + 1.5 + s() * 0.9, skin.color, true); }
   }
 }
 
@@ -163,13 +163,15 @@ function inset(p, d) {
   return out;
 }
 const fits = (p, o) => { const n = p.length; let turned = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = p[j][0] - p[i][0], az = p[j][1] - p[i][1], bx = o[j][0] - o[i][0], bz = o[j][1] - o[i][1], l = Math.hypot(ax, az); if (l > 0.3 && ax * bx + az * bz < -0.02 * l) turned++; } return !turned; };
+// the ridge of a roof is over its own house: at a sharp corner the lines can meet out in the street
+const strays = (p, o) => o.some(([x, z]) => { if (inPlan(p, x, z)) return false; let m = Infinity; for (let i = 0; i < p.length; i++) { const a = p[i], c = p[(i + 1) % p.length], u = c[0] - a[0], v = c[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * u + (z - a[1]) * v) / (u * u + v * v || 1))); m = Math.min(m, Math.hypot(a[0] + u * t - x, a[1] + v * t - z)); } return m > 0.25; });
 const size = (p) => { let s = 0; for (let i = 0, n = p.length; i < n; i++) { const a = p[i], c = p[(i + 1) % n]; s += a[0] * c[1] - c[0] * a[1]; } return s / 2; };
 
 function roof(q, b, near, r) {
   const holy = b.style === 'church', { p, edges } = b, n = p.length, y = b.y + b.H, flat = !holy && (b.area > 1100 || b.H < 3.6), k = flat ? 0.10 : 0.46 + r() * 0.1, over = near ? 0.42 : 0.3;
   const slope = (i) => edges[i] !== '0', any = [...edges].some((e) => e !== '0'), sg = Math.sign(size(p)) || 1;
   const dIn = (d) => (i) => (slope(i) || !any ? d * sg : 0);
-  let lo = 0, hi = flat ? 1.2 : holy ? 13 : 7; for (let t = 0; t < 11; t++) { const d = (lo + hi) / 2, o = inset(p, dIn(d)); if (fits(p, o) && Math.sign(size(o)) === sg) lo = d; else hi = d; }
+  let lo = 0, hi = flat ? 1.2 : holy ? 13 : 7; for (let t = 0; t < 11; t++) { const d = (lo + hi) / 2, o = inset(p, dIn(d)); if (fits(p, o) && Math.sign(size(o)) === sg && !strays(p, o)) lo = d; else hi = d; }
   const d = lo * 0.985, I = inset(p, dIn(d)), O = inset(p, (i) => (slope(i) ? -over * sg : 0)), yo = y - over * k + 0.05, yi = y + d * k + 0.05, tint = [1, 1, 1], uv0 = [0, 0, 0, 0, 0, 0, 0, 0];
   const put = (A, B, C, D) => { if (near) q.quad(M.roof, A, B, C, D); else quadFar(q, A, B, C, D, 3, uv0, tint); };
   for (let i = 0; i < n; i++) {
@@ -195,7 +197,8 @@ function roof(q, b, near, r) {
   // chimneys on the party wall, where the hearths are
   for (let c = r() < 0.3 ? 2 : 1; c > 0; c--) {
     const i = Math.floor(r() * n), j = (i + 1) % n, t = 0.3 + r() * 0.4, x0 = p[i][0] + (p[j][0] - p[i][0]) * t, z0 = p[i][1] + (p[j][1] - p[i][1]) * t, x = x0 + (b.cx - x0) * 0.25, z = z0 + (b.cz - z0) * 0.25, l = Math.hypot(p[j][0] - p[i][0], p[j][1] - p[i][1]) || 1;
-    box(q, near ? M.wall : M.far, x, z, (p[j][0] - p[i][0]) / l, (p[j][1] - p[i][1]) / l, 0.36 + r() * 0.3, 0.27, y - 0.3, y + d * k + 0.75 + r() * 0.6, [0.62, 0.57, 0.49], near);
+    const half = 0.36 + r() * 0.3, up = 0.75 + r() * 0.6; if (!inPlan(p, x, z)) continue;      // the middle of a house with a yard is the yard
+    box(q, near ? M.wall : M.far, x, z, (p[j][0] - p[i][0]) / l, (p[j][1] - p[i][1]) / l, half, 0.27, y - 0.3, y + d * k + up, [0.62, 0.57, 0.49], near);
   }
 }
 
@@ -245,13 +248,20 @@ function wall(q, w, near) {
 function steps(q, [x1, z1, x2, z2, w]) {
   let a = land.at(x1, z1), b = land.at(x2, z2); if (a > b) { [x1, x2, z1, z2, a, b] = [x2, x1, z2, z1, b, a]; }
   const L = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.round((b - a) / 0.165)); if (L < 0.4 || b - a < 0.15 || L / n > 0.8) return;     // a tread longer than a stride is not a stair, it is a slope: leave it paved
-  const ux = (x2 - x1) / L, uz = (z2 - z1) / L, hw = w / 2;
+  const ux = (x2 - x1) / L, uz = (z2 - z1) / L, hw = w / 2, at = (t, s) => [x1 + ux * t - uz * s, z1 + uz * t + ux * s], g = (t, s) => { const p = at(t, s); return land.at(p[0], p[1]); };
+  // A tread lies at the height of the ground under its middle and reaches as far to either side as
+  // the hill lets it. Across a steep slope the old ones kept their full width and hung in the air.
+  const tread = [], GIVE = 0.42;
   for (let i = 0; i < n; i++) {
-    const t0 = (i / n) * L, t1 = ((i + 1) / n) * L, P = (t, s) => [x1 + ux * t - uz * s * hw, z1 + uz * t + ux * s * hw];
-    let y = 0; for (const s of [-1, 0, 1]) { const p = P(t1, s); y = Math.max(y, land.at(p[0], p[1])); } y += 0.012;
-    const A = P(t0, 1), B = P(t0, -1), C = P(t1, -1), D = P(t1, 1), v = (p, yy) => [p[0], yy, p[1]], y0 = y - 0.42;
-    q.quad(M.steps, v(A, y), v(D, y), v(C, y), v(B, y)); q.quad(M.steps, v(B, y0), v(A, y0), v(A, y), v(B, y));
-    q.quad(M.steps, v(A, y0), v(D, y0), v(D, y), v(A, y)); q.quad(M.steps, v(C, y0), v(B, y0), v(B, y), v(C, y));
+    const t0 = (i / n) * L, t1 = ((i + 1) / n) * L, y = Math.max(g(t1, 0), g(t0, 0)) + 0.012, reach = [-1, 1].map((sd) => { let r = 0; while (r < hw && y - Math.min(g(t0, sd * (r + 0.1)), g(t1, sd * (r + 0.1))) < GIVE) r += 0.1; return Math.min(r, hw); });
+    tread.push({ t0, t1, y, reach });
+  }
+  for (let i = 0; i < n; i++) {
+    // neighbours agree on where the edge runs
+    const { t0, t1, y } = tread[i], side = [0, 1].map((k) => { let m = Infinity; for (let o = -2; o <= 2; o++) m = Math.min(m, tread[Math.max(0, Math.min(n - 1, i + o))].reach[k]); return m; }); if (side[0] + side[1] < 0.9) continue;      // no room for a stair: the bare slope
+    const A = at(t0, side[1]), B = at(t0, -side[0]), C = at(t1, -side[0]), D = at(t1, side[1]), v = (p, yy) => [p[0], yy, p[1]], foot = (p) => Math.min(y - 0.42, land.at(p[0], p[1]) - 0.12), a0 = foot(A), b0 = foot(B), c0 = foot(C), d0 = foot(D);
+    q.quad(M.steps, v(A, y), v(D, y), v(C, y), v(B, y)); q.quad(M.steps, v(B, b0), v(A, a0), v(A, y), v(B, y));
+    q.quad(M.steps, v(A, a0), v(D, d0), v(D, y), v(A, y)); q.quad(M.steps, v(C, c0), v(B, b0), v(B, y), v(C, y));
   }
 }
 

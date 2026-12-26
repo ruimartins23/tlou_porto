@@ -52,13 +52,15 @@ function drawIn(p, d) {
 export function building(raw, i, land) {
   const [q, h10, edges, ruin, kind, name, bare, inward] = raw, n = q.length / 2; let p = [];
   for (let k = 0; k < n; k++) p.push([q[k * 2] / 20, q[k * 2 + 1] / 20]); if (inward) p = drawIn(p, inward);
-  let cx = 0, cz = 0, lo = Infinity, hi = -Infinity, fs = 0, fn = 0, area = 0;
+  let cx = 0, cz = 0, lo = Infinity, hi = -Infinity, fs = 0, fn = 0, area = 0, dip = Infinity;
   for (let k = 0; k < n; k++) {
     const a = p[k], c = p[(k + 1) % n], g = land.at(a[0], a[1]); cx += a[0]; cz += a[1]; lo = Math.min(lo, g); hi = Math.max(hi, g); area += a[0] * c[1] - c[0] * a[1];
     if (edges[k] === '2') { fs += g + land.at(c[0], c[1]); fn += 2; }
+    // the hill can dip between two corners, and the foundations go down to the lowest of it
+    const m = Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) / 1.4); for (let s = 1; s < m; s++) dip = Math.min(dip, land.at(a[0] + ((c[0] - a[0]) * s) / m, a[1] + ((c[1] - a[1]) * s) / m));
   }
   area = Math.abs(area / 2);
-  const mean = fn ? fs / fn : (lo + hi) / 2, y = lo - 0.05, top = Math.max(mean + h10 / 10, Math.min(hi + 3, mean + h10 / 10 + 3.5));
+  const mean = fn ? fs / fn : (lo + hi) / 2, y = Math.min(lo, dip) - 0.05, top = Math.max(mean + h10 / 10, Math.min(hi + 3, mean + h10 / 10 + 3.5));
   const k = kind || '', nm = name || '', style = ruin ? '' : HOLY(k, nm, area) ? 'church' : GRAND(k, nm, area, cx / n, cz / n, h10 / 10) ? 'grand' : '';
   // a wall is measured from its first corner and drawn from its second
   const open = []; if (bare) for (let j = 0; j < bare.length; j += 3) { const k = bare[j], a = p[k], c = p[(k + 1) % n], L = Math.hypot(c[0] - a[0], c[1] - a[1]); (open[k] ||= []).unshift([Math.max(0, L - bare[j + 2] / 10), Math.min(L, L - bare[j + 1] / 10)]); }

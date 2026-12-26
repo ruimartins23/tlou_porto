@@ -746,3 +746,34 @@ again from root to tip, for Beatriz, Ines, Amparo and Amelia, with eyebrows to m
   manhole cover was no longer round. All 43 were checked on one sheet; three were made again.
 - **Speed,** old and new run one after the other: chapter 8 at 102 and 100 frames a second, chapter 11
   at 108 and 109.
+
+## A new run
+
+The old one was a stylised clip, bent at the waist, with its stride squeezed to two thirds to fit the
+speed. `tools/runs.mjs` now takes one good step from a recording of a real person (CMU Graphics Lab
+Motion Capture Database, 09_09 for a jog and 78_12 for a fast run) and joins it to its own mirror image,
+so the stride has no seam and no limp. Everybody runs on it: Ines, Beatriz, the soldiers, and the
+infected, who keep a broken upper body on top.
+
+| At full speed, 7 m/s | Before | After |
+| --- | --- | --- |
+| Steps a second | 3.4 | 3.7 |
+| Length of a step | 2.1 m | 1.9 m |
+| Stride stretched from the recording | 0.66 | 1.19 |
+| Feet sliding on the ground | 0 cm/s | 0 cm/s |
+
+## Things that hung over the hills
+
+`artifacts/hangcheck.mjs` builds all 637 squares of the city in full and measures the foot of every
+upright face against the ground under it. It is now one of the checks.
+
+| Hanging in the air | Before | After |
+| --- | --- | --- |
+| Stairs | 504 m | 0 |
+| Walls and foundations | 774 m | 0 |
+
+- **Stairs** took the height of the uphill side for their whole width. Each tread now lies on the ground
+  under its middle, reaches only as far as the slope allows, and is solid down to the earth.
+- **Houses** were founded on the ground at their corners, and the hill can dip between two corners.
+- **Chimneys** of L-shaped houses could stand over the yard, and roof ends could poke past a sharp corner.
+
