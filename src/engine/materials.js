@@ -8,7 +8,7 @@
 // pools where noise says the ground is low, moss on what faces up, grime, and plaster that
 // has fallen away to the masonry behind it.
 import * as THREE from 'three';
-import { Fn, vec2, vec3, vec4, float, step, texture, texture3D, positionWorld, positionGeometry, normalGeometry, normalWorldGeometry, cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, log2, cross, dFdx, dFdy, cameraPosition, fwidth, If, Loop, Break, int, ivec2, min, atan, uv } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, step, texture, texture3D, positionWorld, positionGeometry, normalGeometry, normalWorldGeometry, cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, log2, mrt, packNormalToRGB, normalView, cross, dFdx, dFdy, cameraPosition, fwidth, If, Loop, Break, int, ivec2, min, atan, uv } from 'three/tsl';
 import { tex } from './assets.js';
 
 // Four octaves of tiling value noise per channel, each channel its own field.
@@ -179,7 +179,9 @@ export function surface(o) {
   const far = texture(NOISE, turn(g.uv, 0.6).div(23)).toVar();
   const mid = texture(NOISE, turn(g.uv, 1.9).div(6.7)).toVar();
 
-  let color = (TRUE[o.scan] ? D.rgb.mul(vec3(...TRUE[o.scan])) : D.rgb).toVar(), rough = A.g.mul(o.rough ?? 1).toVar(), ao = A.r.toVar();
+  // a big bare wall shows the same smudge every three metres: read it a second time, turned and larger, and let the two take turns
+  const seen = o.mixed ? mix(D.rgb, texture(tex(o.scan + '_d', true), turn(g.uv, 1.13).div(o.size * 1.71)).rgb, smoothstep(0.36, 0.64, mid.r.mul(0.5).add(far.g.mul(0.5)))) : D.rgb;
+  let color = (TRUE[o.scan] ? seen.mul(vec3(...TRUE[o.scan])) : seen).toVar(), rough = A.g.mul(o.rough ?? 1).toVar(), ao = A.r.toVar();
   let n = vec3(Nm.xy.mul(2).sub(1).mul(o.bump ?? 1), Nm.z.mul(2).sub(1)).toVar();
   if (o.gray) color = mix(color, vec3(dot(color, vec3(0.3, 0.6, 0.1))), o.gray);
   const coat = o.painted ? attribute('color', 'vec3') : null;
@@ -212,8 +214,10 @@ export function surface(o) {
   // it averages itself away, as the stone does.
   if (o.speckle) color = color.mul(mix(vec3(1), texture(tex('granite_grain_d'), turn(g.uv, 1.1).div(0.86)).rgb.mul(2), Math.min(1, o.speckle * 1.25)));
   if (o.grime) {
-    const streak = texture(NOISE, vec2(g.uv.x.div(2.1), g.uv.y.div(17))).b;
-    const k = smoothstep(0.5, 0.86, streak).mul(o.grime).mul(select(g.up, float(0.3), float(1)));
+    // Rain runs down where a gutter leaked or a sill drips, not every so many metres: two runs of
+    // different width that never fall into step, and only in some places.
+    const streak = texture(NOISE, vec2(g.uv.x.div(5.3).add(mid.r.mul(0.012)), g.uv.y.div(31))).b.mul(0.6).add(texture(NOISE, vec2(g.uv.x.div(1.7).add(0.37), g.uv.y.div(13))).g.mul(0.4)).toVar();
+    const k = smoothstep(0.5, 0.78, streak).mul(smoothstep(0.34, 0.62, far.r.mul(0.55).add(mid.b.mul(0.45))).mul(0.85).add(0.15)).mul(o.grime).mul(select(g.up, float(0.3), float(1)));
     color = color.mul(mix(vec3(1), vec3(0.46, 0.43, 0.38), k));
   }
   if (o.moss) {
@@ -319,13 +323,18 @@ export function bark() {
   return m;
 }
 
-// Thin ironwork drawn on a flat sheet. Close by, a bar is cut out of it, hard. Once a bar is
-// thinner than a pixel, cutting gives all of it or none and the railing blinks as you walk:
-// from there it is laid over what is behind it, as much as it covers. `map`: 0.6 m by 1 m.
+// Thin ironwork drawn on a flat sheet (`map`: 0.6 m by 1 m). Cut out of it, a bar thinner than
+// a pixel is all there or not at all and blinks as you walk; so it is laid over what is behind
+// it, by as much as it covers. But what is laid over leaves no depth and no motion behind, and
+// the frames before would be lined up on the wall behind the railing instead of on its bars. So
+// the pass that writes those down gets a cut-out of its own, never seen: `trace`. It casts the
+// shadow as well.
 export function ironwork(map, o) {
-  const t = texture(map, uv()).r, fine = max(fwidth(uv().x).mul(0.6), fwidth(uv().y)), make = (extra) => { const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, ...o, ...extra }); m.aoNode = skySeen(positionWorld, normalize(normalWorldGeometry)); return m; };
-  const cut = make({}), soft = make({ transparent: true, depthWrite: false, forceSinglePass: true }); cut.name = 'railing'; soft.name = 'railing, far';
-  cut.maskNode = t.greaterThan(mix(0.45, 1.01, smoothstep(0.007, 0.014, fine))); cut.maskShadowNode = t.greaterThan(0.35); soft.opacityNode = t; return { cut, soft };
+  const t = texture(map, uv()).r, fine = max(fwidth(uv().x).mul(0.6), fwidth(uv().y)), sheet = uniform(0.0016), make = (name, extra) => { const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, ...o, ...extra }); m.name = name; return m; };
+  const bars = make('railing', { transparent: true, depthWrite: false, forceSinglePass: true }), trace = make('railing, where it is', {});
+  bars.opacityNode = t; bars.aoNode = skySeen(positionWorld, normalize(normalWorldGeometry)); trace.maskNode = t.greaterThan(mix(0.3, -0.01, smoothstep(sheet, sheet.mul(1.7), fine))); trace.maskShadowNode = t.greaterThan(0.35);
+  trace.mrtNode = mrt({ output: vec4(packNormalToRGB(normalView), 0) });      // 0: something you see through, for temporal.js
+  trace.userData.sheet = sheet; return { bars, trace };
 }
 
 // Leaves as cards: lit from both sides, and the light that comes through is yellower.
@@ -419,4 +428,19 @@ export function glazing() {
   m.aoNode = skySeen(positionWorld, w);
   polished(m, w, float(1), 0.096);
   return m;
+}
+
+// A wall hung with sheets of corrugated iron. Each is its own piece: some still zinc grey, some
+// gone to rust, the rust starting at the nails and the laps. Read from its own place in the scan,
+// so that a tall wall does not repeat.
+export function sheeting() {
+  const m = new THREE.MeshStandardNodeMaterial({ metalness: 0.3 }); m.name = 'sheeting';
+  const g = project({}), W = 0.86, H = 2.1, q = vec2(g.uv.x.div(W), g.uv.y.div(H)).toVar(), at = vec2(q.x.floor(), q.y.add(hashOf(vec2(q.x.floor(), 3)).mul(0.24)).floor()).toVar(), f = vec2(q.x.fract(), q.y.add(hashOf(vec2(q.x.floor(), 3)).mul(0.24)).fract()).toVar();
+  const h1 = hashOf(at).toVar(), h2 = hashOf(at.add(17)).toVar(), uv = g.uv.div(2.4).toVar(), D = texture(tex('rusty_metal_04_d', true), uv.add(vec2(h1, h2))).grad(dFdx(uv), dFdy(uv)).rgb.toVar(), l = dot(D, vec3(0.3, 0.6, 0.1)).toVar();
+  const slow = texture(NOISE, turn(g.uv, 0.6).div(23)).r, mid = texture(NOISE, turn(g.uv, 1.9).div(6.7)).g, px = positionWorld.sub(cameraPosition).length().mul(0.0011).toVar();
+  const rust = smoothstep(0.36, 0.80, h1.mul(0.2).add(slow.mul(0.62)).add(mid.mul(0.3)).add(smoothstep(0.3, 0, f.y).mul(0.16)).add(l.sub(0.12).mul(-0.5))).toVar();
+  const zinc = vec3(0.185, 0.185, 0.18).mul(l.mul(1.6).add(0.62)).mul(h2.mul(0.22).add(0.86)), lap = max(smoothstep(px.add(0.03), 0.004, f.y.mul(H)), smoothstep(px.add(0.022), 0.003, f.x.mul(W)).mul(0.7)).mul(smoothstep(0.12, 0.03, px));
+  const a = g.uv.x.mul(Math.PI * 2 / 0.086), rib = smoothstep(0.05, 0.018, px).toVar();
+  m.colorNode = mix(zinc, D.mul(h2.mul(0.2).add(0.98)), rust.mul(0.85)).mul(lap.mul(-0.5).add(1)).mul(sin(a).mul(0.2).mul(rib).add(0.92)); m.roughnessNode = mix(float(0.58), float(0.94), rust);
+  m.normalNode = normalize(cameraViewMatrix.mul(vec3(normalize(g.N.add(g.T.mul(cos(a).mul(0.7).mul(rib))))).toVec4(0)).xyz); m.aoNode = skySeen(positionWorld, normalize(normalWorldGeometry)); return m;
 }

@@ -12,7 +12,7 @@ import { teach } from './bounce.js';
 import * as THREE from 'three';
 import {
   pass, mrt, output, normalView, velocity, packNormalToRGB, unpackRGBToNormal, sample, screenUV, builtinAOContext,
-  vec2, vec3, vec4, float, uniform, mix, smoothstep, dot, pow, clamp, min, hash, screenCoordinate, renderOutput, Fn, sin,
+  positionView, vec2, vec3, vec4, float, uniform, mix, smoothstep, dot, pow, clamp, min, hash, screenCoordinate, renderOutput, Fn, sin,
   pmremTexture, fog, positionWorld, cameraPosition, normalize, max, exp, texture, positionWorldDirection, equirectUV, fract, abs,
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
@@ -167,7 +167,7 @@ export class Engine {
       this.scaled.push(pre);
       const shapes = new THREE.Layers(); shapes.mask = mask(LAYER.MOVING, LAYER.CITY, LAYER.FLAT);
       pre.setLayers(shapes);
-      pre.setMRT(mrt({ output: packNormalToRGB(normalView), velocity }));
+      pre.setMRT(mrt({ output: vec4(packNormalToRGB(normalView), 1), velocity }));
       pre.getTexture('velocity').type = THREE.HalfFloatType;      // named first: a texture asked for later is a copy of the one below, bytes and all
       pre.getTexture('output').type = THREE.UnsignedByteType;
       const depth = pre.getTextureNode('depth'), packed = pre.getTextureNode('output'), motion = pre.getTextureNode('velocity');
@@ -180,13 +180,15 @@ export class Engine {
         gt.thickness.value = 1.2;
         gt.useTemporalFiltering = q.taa;
         const occl = gt.getTextureNode().sample(screenUV).r;
-        lit.contextNode = builtinAOContext(pow(occl, 1.25));
+        // Its reach is three quarters of a metre. Past forty metres that is a few pixels, and all
+        // it finds there is the grid it is drawn on: a net thrown over the hills.
+        lit.contextNode = builtinAOContext(mix(pow(occl, 1.25), float(1), smoothstep(12, 38, positionView.z.negate())));
       }
       // depth first, then occlusion, then the picture that needs them both. Left to find its
       // own order the lit pass can start first and ask for depth halfway through itself.
       const draw = lit.updateBefore.bind(lit);
       lit.updateBefore = (frame) => { frame.updateBeforeNode(pre); if (q.ao) frame.updateBeforeNode(this.ao); return draw(frame); };
-      img = q.taa ? (this.temporal = new Temporal(lit, depth, motion, camera)) : lit.getTextureNode();
+      img = q.taa ? (this.temporal = new Temporal(lit, depth, motion, camera, packed)) : lit.getTextureNode();
       if (q.air) { this.air = new SunAir(depth, camera, this, q.air); beams = this.air.over(); }
     } else img = lit.getTextureNode();
 

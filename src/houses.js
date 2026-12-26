@@ -6,7 +6,7 @@
 // street. Then thirty years of nobody: panes out, boards up, plaster off the wall.
 import * as THREE from 'three';
 import { Face } from './engine/mesher.js';
-import { surface, tiled, glazing, ironwork } from './engine/materials.js';
+import { surface, tiled, glazing, ironwork, sheeting } from './engine/materials.js';
 import { facade, rng, WALLS, WOODS } from './city/front.js';
 
 
@@ -60,14 +60,14 @@ export function mats(world) {
   if (M) return M;
   const rail = ironwork(railing(), { color: 0x23272a, roughness: 0.55, metalness: 0.5 });
   M = {
-    wall: surface({ scan: 'white_plaster_02', name: 'limewash', size: 2.8, painted: true, gain: 1.05, vary: 0.34, grime: 0.95, bump: 1.3, under: { scan: 'stone_wall_04', size: 2.7, tint: '#d8cdbd', amount: 0.34 } }),
+    wall: surface({ scan: 'white_plaster_02', name: 'limewash', size: 2.8, mixed: true, painted: true, gain: 1.05, vary: 0.34, grime: 0.95, bump: 1.3, under: { scan: 'stone_wall_04', size: 2.7, tint: '#d8cdbd', amount: 0.34 } }),
     tiles: PATTERNS.map((p, i) => tiled({ map: p(), size: 0.62 + (i % 2) * 0.06 })),
     slabs: surface({ scan: 'medieval_blocks_03', name: 'ground floor', size: 2.9, tint: '#cfc8bb', grime: 0.7, moss: 0.3, bump: 1.1 }),
     stone: world.mats.granite, plinth: world.mats.retaining, roof: world.mats.roof, iron: world.mats.iron, planks: world.mats.wood,
-    zinc: world.mats.metalWide,
+    zinc: sheeting(),
     paint: surface({ scan: 'weathered_planks', name: 'joinery', size: 1.3, painted: true, gray: 1, gain: 2.1, vary: 0.2, bump: 0.7 }),
     glass: glazing(),
-    dark: world.mats.dark, rail: rail.cut, railSoft: rail.soft,
+    dark: world.mats.dark, rail: rail.bars, railTrace: rail.trace,
   };
   return M;
 }

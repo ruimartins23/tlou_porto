@@ -28,10 +28,11 @@ const LEVEL = new Matrix4();
 export class Temporal extends TAAUNode {
   static get type() { return 'Temporal'; }
 
-  constructor(picture, depth, motion, camera) {
-    super(convertToTexture(picture), depth, motion, camera);
+  constructor(picture, depth, motion, camera, marks) {
+    super(convertToTexture(picture), depth, motion, camera); this.marks = marks;
     LEVEL.copy(camera.projectionMatrix); this._originalProjectionMatrix = LEVEL; velocity.setProjectionMatrix(LEVEL);
     this.still = uniform(24); this.moving = uniform(5);        // how many frames a pixel remembers
+    this.through = uniform(0.6);                               // and one with a railing in it, and the street going by behind at another speed
     this.grip = uniform(1.15);                                 // how far the past may stray from the present, in standard deviations
     this.slack = uniform(0.02); this.far = uniform(0.008);     // how far apart two surfaces may be and pass for the same one: a share of the distance, and more with every metre
   }
@@ -58,8 +59,8 @@ export class Temporal extends TAAUNode {
       const at = uv(), size = vec2(this.beautyNode.size()).toVar(), whole = vec2(past.size()).toVar(), p = at.mul(size).toVar(), tap = p.sub(shift.add(0.5)).round().toVar();
 
       // what is there now: the nearest and farthest thing about this pixel, and how the nearest moved
-      const near = float(2).toVar(), far = float(-1).toVar(), who = vec2(0).toVar();
-      for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) { const q = tap.add(vec2(x, y)).toVar(), d = this.depthNode.load(q).r.toVar(); If(d.lessThan(near), () => { near.assign(d); who.assign(q); }); far.assign(max(far, d)); }
+      const near = float(2).toVar(), far = float(-1).toVar(), who = vec2(0).toVar(), bars = float(0).toVar();
+      for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) { const q = tap.add(vec2(x, y)).toVar(), d = this.depthNode.load(q).r.toVar(); If(d.lessThan(near), () => { near.assign(d); who.assign(q); }); far.assign(max(far, d)); bars.assign(max(bars, this.marks.load(q).a.oneMinus())); }
       const go = this.velocityNode.load(who).xy.mul(vec2(0.5, -0.5)).toVar(), from = at.sub(go).toVar(), pace = go.mul(whole).length().toVar();
 
       // the picture now, and how much its neighbours differ
@@ -77,7 +78,7 @@ export class Temporal extends TAAUNode {
       const held = k.greaterThan(1).select(mean.add(off.div(k)), old), lm = luminance(mean), line = luminance(now).sub(lm).abs().div(lm.max(1e-4)).smoothstep(0, 0.2), rest = float(1).sub(pace.mul(5).saturate());
       const then = mix(held, old, line.mul(rest));
 
-      const n = known.select(past.sample(from).a.mul(64), 0).toVar(), cap = mix(this.still, this.moving, pace.div(1.5).saturate()), kept = min(n, cap).toVar();
+      const n = known.select(past.sample(from).a.mul(64), 0).toVar(), cap = mix(mix(this.still, this.moving, pace.div(1.5).saturate()), this.through, bars.mul(pace.mul(2).saturate())), kept = min(n, cap).toVar();
       const w = known.select(best.div(kept.add(best).max(1e-4)), 1);
       return vec4(release(mix(then, now, w)), min(kept.add(best), 64).div(64));
     })();

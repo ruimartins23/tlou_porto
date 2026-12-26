@@ -84,7 +84,7 @@ export class World {
       romanesque: surface({ scan: 'white_plaster_02', size: 1.9, name: 'romanesque', tint: '#b5aa97', speckle: 0.8, grime: 0.9, moss: 0.6, wet: 0.15, bump: 1.9, gray: 0.45, vary: 0.4, courses: [0.74, 0.38, 0.016, 0.5] }),
       dressed: surface({ scan: 'white_plaster_02', size: 2.2, name: 'dressed', tint: '#cbc2b0', speckle: 0.5, grime: 0.7, moss: 0.25, wet: 0.15, bump: 1.3, gray: 0.55 }),
       slate: surface({ scan: 'white_plaster_02', size: 1.6, name: 'slate', tint: '#4a5058', speckle: 0.5, moss: 0.45, wet: 0.3, bump: 1.5, gray: 0.8, vary: 0.4, roof: true, courses: [0.26, 0.19, 0.012, 0.42] }),
-      whitewash: surface({ scan: 'white_plaster_02', size: 2.8, name: 'whitewash', tint: '#ece6d9', grime: 0.45, under: { scan: 'stone_wall_04', size: 2.6, amount: 0.22 } }),
+      whitewash: surface({ scan: 'white_plaster_02', size: 2.8, name: 'whitewash', tint: '#ece6d9', mixed: true, grime: 0.8, under: { scan: 'stone_wall_04', size: 2.6, amount: 0.22 } }),
       copper: new THREE.MeshStandardMaterial({ color: 0x5c7f70, roughness: 0.75, metalness: 0.2 }),
       glassDark: new THREE.MeshStandardMaterial({ color: 0x10161c, roughness: 0.12, metalness: 0.4 }),
       retaining: surface({ scan: 'stone_wall_04', size: 3.6, moss: 0.6, grime: 0.5, wet: 0.3, bump: 1.2 }),

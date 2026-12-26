@@ -22,7 +22,7 @@ export class City {
     this.root.userData.city = this.root.userData.dynamic = this.root.userData.baked = true; scene.add(this.root);
     const m = mats(world);
     this.mats = {
-      wall: m.wall, tiles0: m.tiles[0], tiles1: m.tiles[1], tiles2: m.tiles[2], tiles3: m.tiles[3], slabs: m.slabs, stone: m.stone, plinth: m.plinth, roof: m.roof, iron: m.iron, planks: m.planks, zinc: m.zinc, paint: m.paint, glass: m.glass, dark: m.dark, rail: m.rail, railSoft: m.railSoft,
+      wall: m.wall, tiles0: m.tiles[0], tiles1: m.tiles[1], tiles2: m.tiles[2], tiles3: m.tiles[3], slabs: m.slabs, stone: m.stone, plinth: m.plinth, roof: m.roof, iron: m.iron, planks: m.planks, zinc: m.zinc, paint: m.paint, glass: m.glass, dark: m.dark, rail: m.rail, railTrace: m.railTrace,
       far: farCity(), rubble: world.mats.retaining, steps: surface({ scan: 'white_plaster_02', size: 2.2, name: 'steps', tint: '#a5a29a', speckle: 0.5, moss: 0.45, wet: 0.35, bump: 1.4, gray: 0.6 }),
       bark: bark(), leaf: foliage(), tuft: card(world.grassTexture()), ashlar: world.mats.ashlar, azul: blueTiles(),
     };
@@ -79,8 +79,8 @@ export class City {
     }
     for (const c of d.loose) {
       const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(c.p, 3)); o.setAttribute('normal', new THREE.BufferAttribute(c.n, 3)); o.setAttribute('uv', new THREE.BufferAttribute(c.uv, 2)); if (c.c) o.setAttribute('color', new THREE.BufferAttribute(c.c, 3)); o.setIndex(new THREE.BufferAttribute(c.i, 1)); bound(o, c.box);
+      if (c.mat === 'rail') { add(o, this.mats.rail, null, false); add(o, this.mats.railTrace, LAYER.CITY, true); continue; }
       const cast = c.mat !== 'tuft'; add(o, this.mats[c.mat], null, cast).layers.enable(cast ? LAYER.CITY : LAYER.FLAT);
-      if (c.mat === 'rail') add(o, this.mats.railSoft, null, false);
     }
     if (near) this.stats.built++;
     return g;
@@ -118,7 +118,10 @@ export class City {
   samples() {
     const made = (mat, keys) => { const g = new THREE.BufferGeometry(); for (const [k, n] of keys) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(9 / 3 * n), n)); g.setIndex([0, 1, 2]); const o = new THREE.Mesh(g, mat); o.receiveShadow = true; o.frustumCulled = false; return o; };
     const P = ['position', 3], N = ['normal', 3], C = ['color', 3], U = ['uv', 2], out = [];
-    for (const [k, m] of Object.entries(this.mats)) if (k === 'rail' || k === 'leaf' || k === 'tuft') { const o = made(m, [P, N, U, C]); o.layers.enable(k === 'tuft' ? LAYER.FLAT : LAYER.CITY); o.castShadow = k !== 'tuft'; out.push(o); } else if (k === 'railSoft') out.push(made(m, [P, N, U])); else if (k !== 'far') out.push(made(m, [P, N, C]));
+    for (const [k, m] of Object.entries(this.mats)) {
+      if (k === 'far') continue; const card = k === 'leaf' || k === 'tuft', rail = k === 'rail' || k === 'railTrace', o = made(m, card ? [P, N, U, C] : rail ? [P, N, U] : [P, N, C]); out.push(o);
+      if (k === 'railTrace') { o.layers.set(LAYER.CITY); o.castShadow = true; } else if (card) { o.layers.enable(k === 'tuft' ? LAYER.FLAT : LAYER.CITY); o.castShadow = k !== 'tuft'; }
+    }
     return out;
   }
 

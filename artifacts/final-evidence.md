@@ -628,6 +628,21 @@ faces it, walking backwards or sideways, and turns only to run. `thirdcheck` has
 Played in Ardia at 2556x1406, 42 s in chapter 2: 80 frames a second on average, 1 in 100 slower than 17.3 ms, three
 kills, no errors, loaded in 13 s.
 
+**Railings, measured on a walk.** The old measure stood almost still. The new one takes eleven frames of a walk,
+then the settled picture from each of those places, and counts the railing pixels whose error jumps from frame to
+frame: Flores 69%, Garrett 40%, Formosa 25%. The bars were cut out of a sheet, and past a certain size blended,
+which left no depth or motion behind, so the smoothing lined them up on the wall behind. Now they are always
+blended, and a stand-in that is never seen writes their depth and motion. After: 15%, 6%, 6%.
+
+**A net over the distance.** Hills and far houses had a fine grid on them. It was ambient occlusion: its reach is
+0.75 m, a pixel or two at that range, so it drew its own sampling pattern. It now fades out between 12 and 38 m.
+
+**Plain walls.** Most of the blank walls in earlier photographs of Gaia were seen from inside houses, where nobody
+can stand. Judged from the streets, three things were wrong: side walls had the colour of the front with a gable of
+another colour, stains repeated every 2.1 m, and three sides of the wine lodge were bare. Side walls are now
+weathered render or iron sheets, stains are irregular, and the lodge has buttresses, barred windows and a cart door.
+`fronttest`: 442 scraps of overlap (393 before), limit unchanged.
+
 **A picture test that nearly lied.** `--update-snapshots` keeps the old picture when the difference happens to
 fall under the limit, so a change of 1.09% against a limit of 1% was "updated" without being written and
 failed on the next run. Use `--update-snapshots=all`.

@@ -2,7 +2,7 @@
 // city either as you see it from a doorstep or as you see it from across the river.
 import earcut from 'three/src/extras/lib/earcut.js';
 import { Quads, Face } from '../engine/quads.js';
-import { facade, rng, WALLS, WOODS, lin } from './front.js';
+import { facade, opening, rng, WALLS, WOODS, lin } from './front.js';
 import { Heights, building, wallRuns, churchFront, TILE } from './shape.js';
 import { Pen, front, flank, palace, WHITE, DOORS } from './sacred.js';
 
@@ -62,15 +62,15 @@ function house(q, b, near) {
   const grand = b.style === 'grand', limed = grand && (/Bolsa|Bispo|Episcopal|São João|Artes/.test(b.name) || (b.stone && r() < 0.35)), pen = near && grand ? new Pen(q, M) : null, big = { color: limed ? WHITE : null, wood: DOORS[Math.floor(r() * 3)], r };
   const color = limed ? WHITE : b.stone || grand ? [0.50, 0.47, 0.41] : WALLS[Math.floor(r() * WALLS.length)], wood = WOODS[Math.floor(r() * WOODS.length)];
   const tiles = !b.ruin && !b.stone && !grand && r() < 0.36 ? Math.floor(r() * 4) : -1, stoneGround = r() < 0.6, shut = r();
-  const shown = tiles >= 0 ? TILED[tiles] : color, pale = shown.map((v) => v * 0.8 + 0.07), { y, H } = b;
+  const shown = tiles >= 0 ? TILED[tiles] : color, pale = shown.map((v) => v * 0.8 + 0.07), { y, H } = b, bare = b.skin = skinOf(b, limed ? WHITE : pale);
   for (let k = 0; k < n; k++) {
     const a = b.p[k], c = b.p[(k + 1) % n], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.05) continue;
     const N = [(c[1] - a[1]) / L, 0, -(c[0] - a[0]) / L], U = [-(c[0] - a[0]) / L, 0, -(c[1] - a[1]) / L], e = b.edges[k];
     const F = new Face(q, [c[0], y, c[1]], U, N);
     // a wall shared with next door is blank, but only as far as next door goes
     if (e === '0') {
-      const blank = (u, v) => { if (v - u < 0.02) return; if (near) F.rect(m.wall, u, -0.6, v, H, 0, { color: pale }); else far(q, F, u, -0.6, v, H, 0, 0, 1, 0, 1, pale); };
-      let u = 0; for (const [from, to] of b.open[k] || []) { blank(u, from); side(q, b, k, F, U, N, from, to, near, pale, wood, stoneGround); u = to; } blank(u, L); continue;
+      const blank = (u, v) => { if (v - u >= 0.02) party(q, b, F, u, v, near, bare, wood); };
+      let u = 0; for (const [from, to] of b.open[k] || []) { blank(u, from); side(q, b, k, F, U, N, from, to, near, bare.color, wood, stoneGround); u = to; } blank(u, L); continue;
     }
     // the street climbs along the wall: each stretch has its own doorstep
     const g = (u, d) => { const p = F.at(u, 0, d); return land.at(p[0], p[2]); };
@@ -89,6 +89,37 @@ function house(q, b, near) {
   }
   if (b.ruin) return shell(q, b, near, r);
   roof(q, b, near, r);
+}
+
+// What the front of a house is painted has nothing to do with its sides. Nobody was meant to see
+// those: grey or yellowed render, or corrugated iron nailed on against the rain.
+const BARE = ['#a39b8b', '#b8ad97', '#8f8c86', '#c2b59b', '#9c8f7c', '#7d7a74', '#b3a99c'].map((c) => lin(c));
+function skinOf(b, pale) { const s = rng(b.i * 5.77 + 11), c = BARE[Math.floor(s() * BARE.length)], k = 0.12 + s() * 0.16; return { color: c.map((v, i) => v * (1 - k) + pale[i] * k), iron: !b.stone && !b.ruin && !b.style && s() < 0.3 }; }
+const RUST = [0.36, 0.30, 0.26];
+
+// Whoever stands within reach of a house, and how high they come where its wall is.
+function neighbours(b) {
+  if (b.near) return b.near; const xs = b.p.map((v) => v[0]), zs = b.p.map((v) => v[1]), x1 = Math.min(...xs) - 2, x2 = Math.max(...xs) + 2, z1 = Math.min(...zs) - 2, z2 = Math.max(...zs) + 2, out = [];
+  for (let i = Math.floor(x1 / TILE) - 1; i <= Math.floor(x2 / TILE) + 1; i++) for (let j = Math.floor(z1 / TILE) - 1; j <= Math.floor(z2 / TILE) + 1; j++) for (const o of cells.get(`${i}|${j}`)?.b || []) if (o !== b && o.p.some((v) => v[0] > x1 - 30 && v[0] < x2 + 30 && v[1] > z1 - 30 && v[1] < z2 + 30)) out.push(o);
+  return (b.near = out);
+}
+function inPlan(p, x, z) { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; }
+
+// A wall shared with next door. What stands clear of their roof is seen from half the city.
+function party(q, b, F, from, to, near, skin, wood) {
+  const { H, y } = b, all = neighbours(b), top = (u) => { let t = -0.6; for (const d of [0.3, 1.1]) { const [x, , z] = F.at(u, 0, d); for (const o of all) if (o.y + o.H - y > t && inPlan(o.p, x, z)) t = o.y + (o.ruin ? 0 : o.H) - y; } return t; };
+  const n = Math.max(1, Math.round((to - from) / 0.8)), runs = []; for (let i = 0; i < n; i++) { const a = from + (to - from) * i / n, z = from + (to - from) * (i + 1) / n, t = top((a + z) / 2), l = runs[runs.length - 1]; if (l && Math.abs(l[2] - t) < 0.3) l[1] = z; else runs.push([a, z, t]); }
+  const s = rng(b.i * 9.1 + from * 3.3 + 17);
+  for (const [a, z, t] of runs) {
+    const w = z - a, v = Math.max(-0.6, t), clear = H - v, iron = skin.iron && clear > 1.6 && w > 1.5;
+    if (!near) { const v1 = iron ? v + 0.3 : H; far(q, F, a, -0.6, z, v1, 0, 0, 1, 0, 1, skin.color); if (iron) far(q, F, a, v1, z, H, 0, 0, 1, 0, 1, RUST); continue; }
+    const c = { color: skin.color }, wall = (u1, v1, u2, v2) => F.rect(M.wall, u1, v1, u2, v2, 0, c);
+    if (iron) { wall(a, -0.6, z, H); F.rect(M.zinc, a, v + 0.3, z, H, 0.06, {}); F.block(M.planks, a, v + 0.2, z, v + 0.34, 0, 0.09); continue; }
+    // a small window on the stairs, well above their ridge, and the flue of a hearth
+    const lo = v + 2.3 + s() * 0.6, hi = lo + 0.95, m = a + w * (0.25 + s() * 0.5), win = !b.stone && !b.style && w > 3.4 && hi < H - 0.35 && s() < 0.6;
+    if (win) { const l = m - 0.33, r = m + 0.33; wall(a, -0.6, z, lo); wall(a, hi, z, H); wall(a, lo, l, hi); wall(r, lo, z, hi); opening(M, F, l, lo, r, hi, { r: s, door: false, wood, ground: false, S: M.stone, gutted: b.ruin }); } else wall(a, -0.6, z, H);
+    if (!b.ruin && !b.style && w > 3 && clear > 1.8 && s() < 0.5) { const u = a + w * (win ? (m > a + w / 2 ? 0.16 : 0.84) : 0.3 + s() * 0.4), e = 0.34 + s() * 0.14, [x, , zz] = F.at(u, 0, 0.02); box(q, M.wall, x, zz, F.u[0], F.u[2], e, 0.24, y + v - 0.4, y + H + 1.5 + s() * 0.9, skin.color, true); }
+  }
 }
 
 // the part of a shared wall that nobody ever built against: fewer windows than a front has,
@@ -145,7 +176,12 @@ function roof(q, b, near, r) {
         const e = 0.13; q.quad(M.roof, [O[j][0], yo - e, O[j][1]], [O[i][0], yo - e, O[i][1]], [O[i][0], yo, O[i][1]], [O[j][0], yo, O[j][1]]);
         q.quad(M.planks, [O[i][0], yo - e, O[i][1]], [O[j][0], yo - e, O[j][1]], [p[j][0], y - 0.03, p[j][1]], [p[i][0], y - 0.03, p[i][1]], { cast: false });
       }
-    } else if (d > 0.05) { const A = [p[j][0], y, p[j][1]], B = [p[i][0], y, p[i][1]], C = [I[i][0], yi, I[i][1]], D = [I[j][0], yi, I[j][1]]; if (near) q.quad(M.wall, A, B, C, D, { color: [0.5, 0.46, 0.4] }); else quadFar(q, A, B, C, D, 0, uv0, [0.5, 0.46, 0.4]); }
+    } else if (d > 0.05) { const A = [p[j][0], y, p[j][1]], B = [p[i][0], y, p[i][1]], C = [I[i][0], yi, I[i][1]], D = [I[j][0], yi, I[j][1]]; const { color, iron } = b.skin || { color: [0.5, 0.46, 0.4], iron: false };
+      if (!near) { quadFar(q, A, B, C, D, 0, uv0, iron ? RUST : color); continue; }
+      const l = Math.hypot(p[j][0] - p[i][0], p[j][1] - p[i][1]) || 1, nx = (p[j][1] - p[i][1]) / l, nz = -(p[j][0] - p[i][0]) / l, off = (P, w, v = 0) => [P[0] + nx * w, P[1] + v, P[2] + nz * w], w = iron ? 0.06 : 0; q.quad(iron ? M.zinc : M.wall, off(A, w), off(B, w), off(C, w), off(D, w), iron ? undefined : { color });
+      // the tiles that close the edge of the roof
+      for (const [P, Q] of [[B, C], [D, A]]) if (Math.hypot(Q[0] - P[0], Q[2] - P[2]) > 0.4) { const e = w + 0.05; q.quad(M.roof, off(P, e, -0.1), off(Q, e, -0.1), off(Q, e, 0.05), off(P, e, 0.05)); q.quad(M.roof, off(P, e, 0.05), off(Q, e, 0.05), off(Q, -0.12, 0.05), off(P, -0.12, 0.05)); }
+    }
   }
   if (Math.abs(size(I)) > 0.8) {
     const t = earcut(I.flat());

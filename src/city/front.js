@@ -54,7 +54,7 @@ export function facade(m, F, W, H, o) {
   if (!o.gutted && r() < 0.8) { const u = r() < 0.5 ? 0.02 : W - 0.09; F.block(m.iron, u, v + 0.15, u + 0.07, H - 0.02, 0.036, 0.11); }
 }
 
-function opening(m, F, a, lo, z, hi, { r, door, wood, ground, S, gutted }) {
+export function opening(m, F, a, lo, z, hi, { r, door, wood, ground, S, gutted }) {
   const D = 0.26, t = 0.17;
   // cut-stone frame, a hand's breadth proud of the wall
   F.block(S, a - t, lo, a, hi + t, 0, 0.06); F.block(S, z, lo, z + t, hi + t, 0, 0.06);
