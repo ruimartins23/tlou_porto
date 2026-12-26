@@ -2,6 +2,7 @@
 //   node tools/people.mjs <folder with base.obj, default.mhskel, ... and assets/> [ids...]
 // Each person becomes one skinned mesh (public/people/<id>.bin), one colour atlas and one
 // normal atlas, so a body on screen is a single draw call however it is dressed.
+// Afterwards: tools/tuck.py takes away the skin under the clothes, tools/hair.py paints the hair.
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
@@ -22,11 +23,11 @@ export const CAST = {
     // the sportswear print goes: plain cloth over the badge, then one faded wool colour
     patch: [[813, 235, 96, 625, 235]], plain: { color: '#6a6254', boxes: [[0, 0, 1024, 440], [720, 560, 1024, 900]] } },
   woman2:  { body: { 'female-young': 0.6, 'female-old': 0.4 }, tall: 1.63, skin: 'middleage_caucasian_female', wear: ['male_casualsuit03', 'shoes03'], hair: 'bob01', brow: 'eyebrow001' },
-  amelia:  { body: { 'female-old': 0.9, 'female-young': 0.1 }, tall: 1.62, skin: 'old_caucasian_female', wear: ['male_casualsuit06', 'shoes02'], hair: 'short02', brow: 'eyebrow001', dye: '#dcd7ce', lift: 3, plain: { color: '#5d6a63', boxes: [[0, 0, 1024, 435]] } },
-  amparo:  { body: { 'female-old': 1 }, tall: 1.55, skin: 'old_caucasian_female', wear: ['male_casualsuit03', 'shoes02'], hair: 'braid01', brow: 'eyebrow001', dye: '#d6d1c8', lift: 5.5 },
+  amelia:  { body: { 'female-old': 0.9, 'female-young': 0.1 }, tall: 1.62, skin: 'old_caucasian_female', wear: ['male_casualsuit06', 'shoes02'], hair: 'short02', brow: 'eyebrow001', plain: { color: '#5d6a63', boxes: [[0, 0, 1024, 435]] } },
+  amparo:  { body: { 'female-old': 1 }, tall: 1.55, skin: 'old_caucasian_female', wear: ['male_casualsuit03', 'shoes02'], hair: 'braid01', brow: 'eyebrow001' },
   // the one you see most of, and mostly from behind
-  ines:    { body: { 'female-young': 1 }, tall: 1.72, skin: 'young_caucasian_female', wear: ['male_casualsuit05', 'shoes04'], hair: 'ponytail01', brow: 'eyebrow001', dye: '#6a5142' },
-  beatriz: { body: { 'female-child': 0.75, 'female-young': 0.25 }, tall: 1.42, skin: 'young_caucasian_female', wear: ['male_casualsuit05', 'shoes04'], hair: 'braid01', brow: 'eyebrow001', dye: '#8b6a50', lift: 3.4 },
+  ines:    { body: { 'female-young': 1 }, tall: 1.72, skin: 'young_caucasian_female', wear: ['male_casualsuit05', 'shoes04'], hair: 'ponytail01', brow: 'eyebrow001' },
+  beatriz: { body: { 'female-child': 0.75, 'female-young': 0.25 }, tall: 1.42, skin: 'young_caucasian_female', wear: ['male_casualsuit05', 'shoes04'], hair: 'braid01', brow: 'eyebrow001' },
 };
 
 // the bones the game animates, each with the MakeHuman bone whose head it takes
@@ -202,16 +203,16 @@ async function atlas(id, tex, c) {
           xd.putImageData(im, x + x1, y + y1);
         }
       }
-      if (j.slot === 'hair' && (c.dye || c.lift)) {
-        const im = xd.getImageData(x, y, s, s), D = im.data, k = [1, 3, 5].map((i) => parseInt((c.dye || '#ffffff').slice(i, i + 2), 16) / 255), up = c.lift || 1.25;
-        for (let i = 0; i < D.length; i += 4) { const l = Math.min(255, (D[i] * 0.4 + D[i + 1] * 0.45 + D[i + 2] * 0.15) * up + (c.lift ? 26 : 0)); for (let a = 0; a < 3; a++) D[i + a] = l * k[a]; }
+      if (j.slot === 'hair' && c.dye) {
+        const im = xd.getImageData(x, y, s, s), D = im.data, k = [1, 3, 5].map((i) => parseInt(c.dye.slice(i, i + 2), 16) / 255);
+        for (let i = 0; i < D.length; i += 4) { const l = Math.min(255, (D[i] * 0.4 + D[i + 1] * 0.45 + D[i + 2] * 0.15) * 1.25); for (let a = 0; a < 3; a++) D[i + a] = l * k[a]; }
         xd.putImageData(im, x, y);
       }
       if (j.a) { xd.globalCompositeOperation = 'multiply'; xd.globalAlpha = 0.8; xd.save(); xd.beginPath(); xd.rect(x, y, s, s); xd.clip(); xd.drawImage(await load(j.a), x, y, s, s); xd.restore(); xd.globalCompositeOperation = 'source-over'; xd.globalAlpha = 1; }
       if (j.n) xn.drawImage(await load(j.n), x / 2, y / 2, s / 2, s / 2);
     }
     return [cd.toDataURL('image/webp', 0.86), cn.toDataURL('image/webp', 0.84)];
-  }, { jobs, c: { patch: c.patch, plain: c.plain, dye: c.dye, lift: c.lift } });
+  }, { jobs, c: { patch: c.patch, plain: c.plain, dye: c.dye } });
   out.forEach((u, i) => fs.writeFileSync(path.join(OUT, `${id}_${'dn'[i]}.webp`), Buffer.from(u.split(',')[1], 'base64')));
 }
 fs.mkdirSync(OUT, { recursive: true });

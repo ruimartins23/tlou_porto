@@ -732,3 +732,17 @@ with it, the sound of it follows, and `src/engine/strays.js` lets leaves go from
 - **No cost worth measuring.** At 2556 x 1406: chapter 8 at 103 frames a second (103 before), chapter 11
   at 108 (109 before).
 - **Puddles in the storm** still held a tenth of the sunset, which read as patches of sun on the road.
+
+## Hair, and props that had lost their shape
+
+The patches on Beatriz's head were studio lights photographed into the scanned hair, brightened until
+they went flat. `tools/hair.py` keeps only the direction of the strands from the scan and paints them
+again from root to tip, for Beatriz, Ines, Amparo and Amelia, with eyebrows to match.
+
+- **Soft edges.** Strands thinner than a pixel are scattered and the smoothing turns that into softness
+  (`src/engine/thread.js`). In low quality there is no smoothing, so the edge is cut clean instead.
+- **Skin under clothes** is removed (`tools/tuck.py`), so it cannot poke through a shoulder.
+- **Props.** The basket had been cut to so few triangles that only threads of it were left, and the
+  manhole cover was no longer round. All 43 were checked on one sheet; three were made again.
+- **Speed,** old and new run one after the other: chapter 8 at 102 and 100 frames a second, chapter 11
+  at 108 and 109.

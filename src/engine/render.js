@@ -21,6 +21,7 @@ import { SunAir } from './air.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ClipShadows, LAYER, mask } from './shadows.js';
 import { NOISE, shared } from './materials.js';
+import { fray, thread } from './thread.js';
 import { look, after } from '../city/batch.js';
 
 export const VIEW_LAYER = LAYER.HAND;
@@ -166,7 +167,7 @@ export class Engine {
     this.shadows?.dispose();
     this.shadows = new ClipShadows(this.sun, this.u.sunDir.value, { res: q.shadow, sizes: q.rings });
     this.sun.shadow.shadowNode = this.shadows;
-    this.pipeline?.dispose?.(); this.air?.dispose(); this.air = null;
+    this.pipeline?.dispose?.(); this.air?.dispose(); this.air = null; this.temporal?.dispose(); this.temporal = null;
     const post = this.pipeline = new THREE.RenderPipeline(renderer);
     post.outputColorTransform = false;
 
@@ -257,7 +258,7 @@ export class Engine {
   }
 
   render() {
-    const c = this.camera, h = this.handCamera;
+    const c = this.camera, h = this.handCamera; thread.value = this.temporal?._jitterIndex ?? 0; fray.value = this.temporal ? 1 : 0;
     c.updateMatrixWorld();
     c.matrixWorld.decompose(h.position, h.quaternion, h.scale);
     const hf = c.fov * (72 / (this.baseFov || 72)); if (h.fov !== hf) { h.fov = hf; h.updateProjectionMatrix(); }

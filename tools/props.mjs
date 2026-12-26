@@ -21,11 +21,11 @@ const JOBS = {
 };
 // things people left behind: [triangles, texture size, nodes to leave out, which texture set]
 const LEFT = {
-  concrete_road_barrier_02: [700, 1024], old_military_crate: [1500, 512, /_b(_|$)|cloth_b/], wooden_crate_02: [900, 512], old_tyre: [420, 512], barrel_03: [620, 512], metal_trash_can: [1100, 512, /rust/, /can_diff|can_nor|can_arm/],
+  concrete_road_barrier_02: [700, 1024], old_military_crate: [1500, 512, /_b(_|$)|cloth_b/], wooden_crate_02: [900, 512], old_tyre: [1100, 512], barrel_03: [620, 512], metal_trash_can: [1100, 512, /rust/, /can_diff|can_nor|can_arm/],
   painted_wooden_bench: [600, 512], flood_lights: [2600, 512, /^(?!.*standing_double_a)|cable/, /lights_(diff|nor|arm)/], wheelchair_01: [6500, 512], vintage_suitcase: [1500, 512, /_02_/, /suitcase_01/], plastic_monobloc_chair_01: [1400, 512], old_bed_frame: [3600, 512],
   medical_box: [900, 512], portable_generator: [4200, 512, /glass/, /generator_(diff|nor|arm)/], metal_office_desk: [1500, 512], chemistry_set: [6000, 512, /glass/, /chemistry_set_(diff|nor|arm)/], utility_box_02: [900, 512], cardboard_box_01: [900, 512],
-  wicker_basket_01: [2400, 512], vintage_radio_transceiver: [5200, 1024, /antenna|cable|plug|headset|micro/, /transceiver_(diff|nor|arm)/], vintage_oil_lamp: [2600, 512, /glass|flame/, /lamp_(diff|nor|arm)/], ammo_box: [1300, 512], binder_notebook: [2600, 512, /_closed/], crowbar_01: [1100, 512],
-  gothic_statue: [3600, 1024], horse_statue_01: [6500, 1024, null, /statue_01_(diff|nor|arm)/], large_iron_gate: [4200, 512], water_manhole_cover: [500, 512], steel_frame_shelves_01: [900, 512], folding_wooden_stool: [1200, 512],
+  wicker_basket_01: [9500, 512], vintage_radio_transceiver: [5200, 1024, /antenna|cable|plug|headset|micro/, /transceiver_(diff|nor|arm)/], vintage_oil_lamp: [2600, 512, /glass|flame/, /lamp_(diff|nor|arm)/], ammo_box: [1300, 512], binder_notebook: [2600, 512, /_closed/], crowbar_01: [1100, 512],
+  gothic_statue: [3600, 1024], horse_statue_01: [6500, 1024, null, /statue_01_(diff|nor|arm)/], large_iron_gate: [4200, 512], water_manhole_cover: [2600, 512], steel_frame_shelves_01: [900, 512], folding_wooden_stool: [1200, 512],
 };
 const only = process.argv.slice(3), jobs = Object.fromEntries(Object.entries({ ...JOBS, ...Object.fromEntries(Object.keys(LEFT).map((k) => [k, { all: [[/./, LEFT[k][0]]] }])) }).filter(([k]) => !only.length || only.includes(k) || (only[0] === 'left' && LEFT[k])));
 const COMP = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }, NUM = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };

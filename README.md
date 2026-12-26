@@ -108,7 +108,9 @@ The city is built by [`src/city/`](src/city/), square by square, in workers. The
 | | |
 |---|---|
 | `node tools/porto.mjs <osm.json> <dem.tif>` then `node tools/bounce.mjs` | the city, its ground and its light, from an OpenStreetMap extract and a Copernicus elevation tile. Run both after changing how the map is read. `public/skylight.bin` holds the light of the four halls, which do not move |
-| `node tools/people.mjs <makehuman> [who…]` | the people |
+| `node tools/people.mjs <makehuman> [who…]` | the people. Run the next two after it, in this order |
+| `python tools/tuck.py public/people [who…]` | takes away the skin that clothes hide, so none of it shows through |
+| `python tools/hair.py <folder of MakeHuman hair> public/people [who…]` | paints the hair and eyebrows strand by strand, following the scans |
 | `python tools/plants.py <folder of scans> public/tex/leaves.webp public/tex` | the long grass, the vines and the scrub, laid out from scanned blades and leaves |
 | `node tools/props.mjs <folder of glTF props>` | the props |
 | `tools/voices/` | the voices: `lines.mjs` lists every line in the script, `make.py` speaks the new ones and listens back to check them. A line that is rewritten has to be recorded again, or it is read in silence |

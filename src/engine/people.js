@@ -7,9 +7,10 @@
 import * as THREE from 'three';
 import {
   texture, uv, uniform, mix, smoothstep, float, vec2, vec3, normalMap, positionWorld, normalWorldGeometry, normalize,
-  positionGeometry, step, dot,
+  positionGeometry, step, dot, interleavedGradientNoise, screenCoordinate,
 } from 'three/tsl';
 import { NOISE, skySeen } from './materials.js';
+import { fray, thread } from './thread.js';
 import { track, tex, BASE } from './assets.js';
 import { loadMotion, sample, mix as blend, stretch, gait, fit, clip, poseBuffer, AT, BONES as MOVED, STILL, UPPER, ARMS, TRUNK, LEGS } from './motion.js';
 
@@ -86,7 +87,8 @@ function dress(id) {
   c = mix(c, mix(c, vec3(lum), U.rot.mul(0.62)).mul(U.tint), cloth);
   // living eyes are wet, and brighter than the socket they sit in; the others have clouded over
   const sat = smoothstep(0.12, 0.42, c.r.sub(c.b));
-  const alive = mix(c.mul(1.25), vec3(0.62, 0.40, 0.22).mul(c.r).add(vec3(0.010, 0.008, 0.005)), sat), clouded = mix(c.mul(vec3(0.62, 0.40, 0.33)), vec3(0.36, 0.37, 0.33), sat.mul(0.8));
+  // the scan's iris is a deep red: the colour goes, its pattern stays, and it comes out hazel brown
+  const alive = mix(c.mul(1.25), vec3(0.72, 0.40, 0.17).mul(c.r).mul(1.15).add(vec3(0.006, 0.004, 0.002)), smoothstep(0.015, 0.06, c.r.sub(c.b))), clouded = mix(c.mul(vec3(0.62, 0.40, 0.33)), vec3(0.36, 0.37, 0.33), sat.mul(0.8));
   c = mix(c, mix(alive, clouded, U.rot), eye);
   // mud climbs from the hem; damp and soot settle in patches
   const mud = smoothstep(0.95, 0.05, P.y.add(n1.r.mul(0.7)).sub(0.2)).mul(0.8).add(smoothstep(0.5, 0.8, n1.b).mul(0.7)).mul(U.dirt).min(1).mul(float(1).sub(eye));
@@ -94,7 +96,10 @@ function dress(id) {
   const gore = smoothstep(0.66, 0.78, n1.a.mul(0.55).add(n2.a.mul(0.45)).add(smoothstep(0.9, 1.5, P.y).mul(0.1))).mul(U.blood).mul(float(1).sub(eye));
   c = mix(c, vec3(0.052, 0.014, 0.009), gore.mul(0.82).mul(float(1).sub(hair.mul(0.8))));
   m.colorNode = c;
-  m.opacityNode = D.a;
+  // a hair is thinner than a pixel: where it ends, and in the brows, each pixel is there some of
+  // the time, and the frames blend that into an edge that is soft instead of a cut-out
+  const brow = step(0.625, uvw.x).mul(step(uvw.x, 0.75)).mul(step(0.75, uvw.y)).mul(step(uvw.y, 0.875));
+  m.opacityNode = D.a.add(interleavedGradientNoise(screenCoordinate.xy.add(thread.mul(5.588238))).sub(0.5).mul(0.86).mul(fray).mul(hair.add(brow)));
   m.alphaTest = 0.45;
   m.roughnessNode = mix(mix(mix(mix(float(0.86), mix(float(0.44), float(0.66), n3.g), skin), float(0.55), hair), float(0.34), gore.mul(0.8)), mix(float(0.09), float(0.3), U.rot), eye);
   m.emissiveNode = c.mul(eye).mul(mix(float(0.10), float(0.05), U.rot));      // the light that gets in under a lid
