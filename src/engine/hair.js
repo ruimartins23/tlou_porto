@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 // from: how far above the head joint the tie is; back: how far behind it; loose: 1 a tail, less for a braid
-const STYLE = { ponytail01: { from: 0.05, back: 0.1, loose: 1, stiff: 0.2, wisps: 46, fringe: 1 }, braid01: { from: -0.045, back: 0.05, loose: 0.62, stiff: 0.3, wisps: 42, fringe: 0 }, bob01: { wisps: 44 }, short01: { wisps: 0 }, short02: { wisps: 34 }, short03: { wisps: 20 }, short04: { wisps: 20 } };
+const STYLE = { ponytail01: { from: 0.05, back: 0.1, loose: 1, stiff: 0.2, wisps: 30, fringe: 1 }, braid01: { from: -0.045, back: 0.05, loose: 0.62, stiff: 0.3, wisps: 28, fringe: 0 }, bob01: { wisps: 44 }, short01: { wisps: 0 }, short02: { wisps: 34 }, short03: { wisps: 20 }, short04: { wisps: 20 } };
 const rng = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 export function hairOf(g, meta) {
@@ -34,7 +34,7 @@ export function hairOf(g, meta) {
     for (let k = 0; k < how.wisps; k++) {
       const i = from[Math.floor(r() * from.length)], o = [N.getX(i), N.getY(i), N.getZ(i)], p = [P.getX(i), P.getY(i), P.getZ(i)], a = [p[0] - C[0], p[1] - C[1], p[2] - C[2]], l = Math.hypot(...a) || 1; if (o[0] * a[0] + o[1] * a[1] + o[2] * a[2] < 0) for (let e = 0; e < 3; e++) o[e] = a[e] / l;
       // it sets off the way the rest is combed, towards the tie, and only a little away from it
-      const to = knot.map((e, a) => e - p[a]), tl = Math.hypot(...to) || 1, up = 0.25 + r() * 0.9, f = to.reduce((e, v, a) => e + (v / tl) * o[a], 0), d = to.map((e, a) => e / tl - o[a] * f + o[a] * 0.1 + (r() - 0.5) * 0.7), m = Math.hypot(...d) || 1; strand(p, d.map((e) => e / m), o, 0.035 + r() * 0.07, 0.00034 + r() * 0.0002, 2.4, 0.35, [U.getX(i), U.getY(i)], r(), up);
+      const to = knot.map((e, a) => e - p[a]), tl = Math.hypot(...to) || 1, up = 0.25 + r() * 0.9, f = to.reduce((e, v, a) => e + (v / tl) * o[a], 0), d = to.map((e, a) => e / tl - o[a] * f + o[a] * 0.1 + (r() - 0.5) * 0.7), m = Math.hypot(...d) || 1; strand(p, d.map((e) => e / m), o, 0.03 + r() * 0.045, 0.00026 + r() * 0.00016, 2.4, 0.1, [U.getX(i), U.getY(i)], r(), up * 0.6);
     }
     // and a few that have come out of the tie, before each ear
     if (how.fringe) for (const side of [-1, 1]) {

@@ -216,6 +216,13 @@ export class Body {
   set(name, q) { this.turn[name].copy(q); }
   euler(name, x, y, z, order = 'YXZ') { this.turn[name].setFromEuler(_e.set(x, y, z, order)); }
 
+  // On a seat whose top is `at.top` over the ground at `at`: legs down, hands in the lap, looking `look` to the side.
+  sat(at, dt, look = 0) {
+    const s = this.s; s.sit = s.chair = 1; s.amp = s.run = s.crouch = 0; s.look += (look - s.look) * (1 - Math.exp(-dt * 2.2)); this.top = at.top + 0.085;
+    this.group.position.set(at.x, at.y, at.z); this.group.rotation.y = at.yaw + Math.PI; this.pose(dt);
+  }
+  getUp() { this.s.sit = this.s.chair = 0; this.top = null; this.s.look = 0; }
+
   // Sitting, kneeling, lying against a wall: poses made for one place in the story.
   _posed() {
     const s = this.s, dead = this.kind === 'infected' || this.kind === 'eco', b = this.bones;
@@ -224,7 +231,7 @@ export class Body {
     const L = Math.sin(ph), C = Math.cos(ph);
 
     // ---- trunk. Weight goes over the standing foot; shoulders turn against the hips.
-    const crouch = s.crouch, bend = lerp(0.03 + (dead ? 0.16 : 0), 0.34, run * a) + crouch * 0.5 + s.lunge * 0.42 - (s.sit || 0) * 0.42;
+    const crouch = s.crouch, bend = lerp(0.03 + (dead ? 0.16 : 0), 0.34, run * a) + crouch * 0.5 + s.lunge * 0.42 - (s.sit || 0) * (s.chair ? -0.07 : 0.42);
     const sway = C * 0.05 * a * (dead ? 2.1 : 1), yaw = L * 0.13 * a;
     const jerk = dead ? Math.sin(s.t * 7.1) * Math.sin(s.t * 1.3) * 0.05 : 0;
     this.euler('hips', bend * 0.22, yaw, sway * 0.6 + lean * 0.4);
@@ -247,7 +254,7 @@ export class Body {
       el = lerp(el, 0.42 + Math.sin(s.t * 2.3 + sg * 2) * 0.1 - s.lunge * 0.2, reach);
       out = lerp(out, 0.02 - s.lunge * 0.12, reach);
       if (s.aim > 0) { f = lerp(f, S === 'R' ? -1.36 : -1.24, s.aim); el = lerp(el, S === 'R' ? 0.12 : 0.42, s.aim); out = lerp(out, S === 'R' ? -0.16 : -0.42, s.aim); }
-      if (s.sit) { f = lerp(f, S === 'R' ? -0.15 : -0.5, s.sit); el = lerp(el, S === 'R' ? 0.55 : 1.1, s.sit); }
+      if (s.chair) { f = -0.20 - 0.05 * sg; el = 0.22 + 0.08 * sg; out = -0.02; } else if (s.sit) { f = lerp(f, S === 'R' ? -0.15 : -0.5, s.sit); el = lerp(el, S === 'R' ? 0.55 : 1.1, s.sit); }
       const lower = this.drop[S] + 0, side = sg * out;
       _p.copy(this.turn.chest);
       this.turn[`clav.${S}`].copy(_p).multiply(_q.setFromAxisAngle(Z, -sg * reach * 0.12 + sg * br * 0.008));
@@ -274,7 +281,7 @@ export class Body {
       const stride = lerp(0.44, 0.66, run) * a * lame;
       let hip = -l * stride - (run * a) * 0.16, knee = Math.max(0, c) * lerp(0.95, 1.75, run) * a * lame + 0.05 + run * a * 0.25;
       hip -= sink; knee += sink * 1.9;
-      if (s.sit) { hip = lerp(hip, S === 'L' ? -2.2 : -1.5, s.sit); knee = lerp(knee, S === 'L' ? 1.95 : 0.15, s.sit); }
+      if (s.chair) { hip = -1.42 - 0.05 * sg; knee = 1.38 + 0.16 * sg; } else if (s.sit) { hip = lerp(hip, S === 'L' ? -2.2 : -1.5, s.sit); knee = lerp(knee, S === 'L' ? 1.95 : 0.15, s.sit); }
       const spread = -sg * (0.03 + crouch * 0.1);
       this.euler(`thigh.${S}`, hip, yaw * 0.4, spread);
       this.euler(`shin.${S}`, hip + knee, yaw * 0.4, spread * 0.4);
@@ -301,7 +308,7 @@ export class Body {
     if (s.fall > 0) this._fall(s.fall);
     if (s.fall > 0 || s.sit > 0) {
       const floor = this._lowest();
-      h.position.y = -floor;
+      h.position.y = s.chair && this.top ? Math.max(-floor, this.top) : -floor;
       if (s.fall > 0) this._restArms(floor, ease(Math.max(0, Math.min(1, (s.fall - 0.35) / 0.5))));
     }
     this._apply(); this._hair(dt);

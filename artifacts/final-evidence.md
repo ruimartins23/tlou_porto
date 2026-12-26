@@ -848,3 +848,30 @@ Changing the quality in the middle of a game used to put out the sun until the p
 material had been built around the old shadow maps, and those were thrown away. The maps are now resized
 where they are. `artifacts/qualitycheck.mjs` measures the sunny and the shaded side of a street on every
 setting; the version before fails it.
+
+## The whole game, played from start to finish at normal speed
+
+25 minutes and 5.4 km on foot in a real browser window on a 5K screen, with the fights fought. It reached the
+end with no errors. What it found that the short tests had missed:
+
+- **Somebody out of thin air.** An enemy whose chapter began while you were looking at its spot was held back
+  until you were twelve metres away, and then simply appeared. Now whoever belongs to the next stretch of
+  street is already there before it comes into sight, and anybody who is late comes round the nearest corner,
+  out of view and at least fifteen metres away (`roundTheCorner` in `src/main.js`). The story bot fails if
+  anybody appears in plain sight or stands in the air, and it fails on the version before.
+- **Sound that slowed the game.** If the sound card stalls, no voice ever reports that it has ended. Each one
+  was kept and moved about on every frame, until that took nine tenths of the time and 78 frames a second had
+  become 13. A voice now ends when its time is up, and nothing is moved unless it has to be. `audiocheck.mjs`
+  stalls the sound on purpose.
+- **Checkpoints.** A death at the top of Aliados cost 250 metres. A new one is made every 75 metres or so, as
+  long as nobody is near, everywhere but on the bridge.
+- **Things that looked wrong.** Pale discs that stood for fungus in the station are now brackets like the ones
+  on the infected; the curtain in the shelter has a weave and torn edges and moves in the wind; the grass comes
+  up to the side of the steps; and tram wires on the bridge no longer end in mid-air.
+
+## The bench on the hill
+
+Inês used to name the towers of Porto with her back to them. Now the two of them sit down, side by side, with
+her pack on the grass and the Clérigos and the Sé on the skyline in front (`sit` in `src/story.js`, `sat` in
+`src/engine/people.js`, `sitting` in `src/engine/follow.js`). Everything else on the screen goes away until they
+get up.

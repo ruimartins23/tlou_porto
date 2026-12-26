@@ -79,7 +79,20 @@ export class Ines {
   die() { this.act('death', { dur: 2.0, only: null, fade: 0.12, tag: 'death', hold: true }); this.gone = true; }
   wake() { this.acts.length = 0; this.gone = false; this.body.s.flinch = 0; this.fresh = true; }
 
+  // Sat down beside somebody: the pack is off and on the ground, and nothing is in her hands.
+  rest(dt, at) {
+    const P = this.player, B = this.body, s = B.s, G = B.group;
+    if (!this.resting) {
+      this.resting = true; this.acts.length = 0; B.over.length = 0; Object.assign(s, { crouch: 0, aim: 0, flinch: 0 }); B.tilt.x = B.tilt.z = 0; this.pack.group.visible = false; for (const k in this.weapons.models) this.weapons.models[k].visible = false;
+      const g = this.down ||= new THREE.Group(); if (!g.children.length) { const o = this.pack.group.clone(); o.position.set(0, this.pack.H / 2 - this.pack.cy, -this.pack.cz); o.quaternion.identity(); o.scale.setScalar(1); o.visible = true; g.add(o); }
+      const c = Math.cos(at.yaw), n = Math.sin(at.yaw), side = 0.98, back = 0.02; g.position.set(at.at.x + c * side + n * back, 0, at.at.z - n * side + c * back); g.position.y = this.world.groundAt(g.position.x, g.position.z, at.y + 1); g.rotation.set(-0.12, at.yaw + Math.PI - 0.35, 0.04); g.visible = true; this.group.parent.add(g);
+    }
+    B.sat(at, dt, Math.max(-0.7, Math.min(0.7, wrap(P.yaw - at.yaw) * 0.6 + (this.voice?.() ?? 0))));
+  }
+
   update(dt, view) {
+    if (this.player.seat) return this.rest(dt, this.player.seat);
+    if (this.resting) { this.resting = false; this.body.getUp(); this.pack.group.visible = true; if (this.down) this.down.visible = false; this.stow(); this.face = this.player.yaw + Math.PI; this.fresh = true; }
     const P = this.player, W = this.weapons, B = this.body, s = B.s, G = B.group, v = this.speed = P.vault ? 0 : Math.hypot(P.vel.x, P.vel.z), heading = Math.atan2(P.vel.x, P.vel.z), gun = W.activeWeapon?.kind === 'gun';
     this.front = Math.max(0, this.front - dt); const look = P.yaw + Math.PI;
     // Something is on her: she squares up to it and gives ground facing it. Only a run turns her

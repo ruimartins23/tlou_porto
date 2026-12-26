@@ -55,6 +55,8 @@
   body.talking #vitals, body.talking #stance { opacity: 0.18; transition: opacity 0.3s ease; }
   body.talking #tutorial.show { opacity: 0; }
   body.talking #marker, body.talking #prompt { visibility: hidden; }
+  /* sat down with somebody: nothing on the picture but the picture, and what is said */
+  body.seated #vitals, body.seated #stance, body.seated #marker, body.seated #prompt, body.seated #crosshair, body.seated #objective, body.seated #tutorial, body.seated #toast, body.seated #street { opacity: 0 !important; transition: opacity 0.5s ease; }
 
   #objective {
     position: absolute; top: 24px; left: 50%; transform: translateX(-50%);

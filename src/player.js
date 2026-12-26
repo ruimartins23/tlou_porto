@@ -117,7 +117,7 @@ export class Player {
   }
 
   get canControl() {
-    return this.enabled && !this.frozen && !(this.uiBlocked && this.uiBlocked());
+    return this.enabled && !this.frozen && !this.seat && !(this.uiBlocked && this.uiBlocked());
   }
 
   get moving() {

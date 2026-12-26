@@ -37,6 +37,9 @@ const FIND = {   // prompt, toast
 const TURNS = 3, TURN = 2.6;
 let seed = 77; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
+// from the bench on the hill: the Clérigos and the Sé, side by side; and how high its seat is
+const VIEW = 0.47, SEAT = 0.5;
+
 export class Story {
   constructor(scene, world, ui, audio, player, follower, weapons) {
     Object.assign(this, { scene, world, ui, audio, player, follower, weapons });
@@ -74,7 +77,7 @@ export class Story {
     use('desk', [139, -840], 2.8, tx('Open Mariana\'s drawer', 'Abrir a gaveta da Mariana'), () => this.stage === 5 && !this.s.letter, () => this.desk());
     use('amparo', 'amparo', 3, tx('Speak to Dona Amparo', 'Falar com a Dona Amparo'), () => this.stage === 6 && !this.s.crank, () => this.barter());
     use('crank', 'tower', 2.8, tx('Turn the handle', 'Dar à manivela'), () => this.stage === 7 && this.flags.towerFoot && this.turning <= 0 && this.s.wound < TURNS, () => this.wind());
-    use('bench', 'morro', 3.2, tx('Sit down with Beatriz', 'Sentar-te com a Beatriz'), () => this.stage === 10, () => this.hill());
+    use('bench', 'bench', 3.4, tx('Sit down with Beatriz', 'Sentar-te com a Beatriz'), () => this.stage === 10, () => this.hill());
     use('launch', [-30, 308.4], 3.2, tx('Let Beatriz put the boat in the river', 'Deixar a Beatriz pôr o barco no rio'), () => this.stage === 11 && this.s.boat && !this.s.sailed, () => this.launch());
     use('amelia', 'amelia', 3, tx('Speak to Dr. Amélia', 'Falar com a Dra. Amélia'), () => this.stage === 12, () => this.finale());
     this.sets();
@@ -106,7 +109,7 @@ export class Story {
     { const v = this.at('tower'), T = this.at('clerigosTower'), yaw = Math.atan2(v.x - T.x, v.z - T.z), g = new THREE.Group(); box(1.5, 0.16, 0.9, M.graniteBig, 0, 0.08, 0, g); for (const x of [-0.62, 0.62]) { box(0.09, 1.35, 0.09, M.iron, x, 0.75, -0.25, g); box(0.09, 1.35, 0.09, M.iron, x, 0.75, 0.25, g); box(0.09, 0.09, 0.6, M.iron, x, 1.42, 0, g); } const wheel = (r, t, x, y, m) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, t, 28), m); o.rotation.z = Math.PI / 2; o.position.set(x, y, 0); o.castShadow = true; return o; }; this.drum = new THREE.Group(); this.drum.position.y = 0.92; this.drum.add(wheel(0.21, 0.9, 0, 0, M.wood), wheel(0.36, 0.05, -0.5, 0, M.rust), wheel(0.36, 0.05, 0.5, 0, M.rust)); g.add(this.drum);
       this.handle = new THREE.Group(); this.handle.position.set(0.72, 0.92, 0); box(0.04, 0.42, 0.05, M.iron, 0.05, 0.19, 0, this.handle); box(0.26, 0.05, 0.05, M.woodDark, 0.17, 0.38, 0, this.handle); this.handle.visible = false; g.add(this.handle); const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 9, 6), M.wood); rope.position.set(0, 5.4, -0.16); g.add(rope); g.position.copy(v); g.rotation.y = yaw; this.scene.add(g); w.physics.addBox(v.x, v.z, 0.8, 0.4, v.y, v.y + 1.45, yaw); this.lampAt(v, 1.9, 0xffb060, 2.6, 7); this.towerYaw = yaw; }
     // a bench with a view
-    { const v = this.at('morro'), o = this.scan('painted_wooden_bench', 1.15); o.position.copy(v); o.rotation.y = Math.PI; this.scene.add(o); w.physics.addBox(v.x, v.z, 0.68, 0.3, v.y, v.y + 0.5); }
+    { const v = this.at('bench'), o = this.bench = this.scan('painted_wooden_bench', 1); o.scale.set(1.25, 0.76, 0.96); o.position.copy(v); o.rotation.y = VIEW + Math.PI; this.scene.add(o); w.physics.addBox(v.x, v.z, 0.74, 0.25, v.y, v.y + 0.5, VIEW); }
     // the two gates on the deck
     const gate = (z) => { const [x, zz] = onDeck(z), g = new THREE.Group(); for (let i = 0; i < 3; i++) box(0.86, 3.0, 0.06, M.metal, (i - 1) * 0.84, 1.5, 0, g); box(2.6, 0.12, 0.1, M.woodDark, 0, 0.7, 0.07, g); box(2.6, 0.12, 0.1, M.woodDark, 0, 2.3, 0.07, g); g.position.set(x, DECK, zz); g.rotation.y = DECK_YAW; this.scene.add(g); const b = w.physics.addBox(x, zz, 1.3, 0.12, DECK - 0.5, DECK + 3, DECK_YAW); return { g, b, x, z: zz, mask: b.mask }; };
     this.gateN = gate(-120); this.gateS = gate(228); this.setGate(this.gateS, false);
@@ -366,7 +369,21 @@ export class Story {
   }
   shutGate() { this.setGate(this.gateS, true); this.s.crossed = true; this.audio.play('gateSlam', this.at('deckSouth')); delete this.s.waves.surge; delete this.s.waves.surgeMore; for (const e of this.enemies) if (/^surge/.test(e.wave || '')) e.setActive(false); this.setStage(10); this.setCheckpoint(this.at({ xz: onDeck(236), y: DECK }), DECK_YAW + Math.PI, 10); this.ui.toast(tx('You drag the iron shut. They hit it like the sea.', 'Arrastas o portão. Batem nele como o mar.')); }
   // ---- the hill
-  hill() { this.audio.music.moment('hill', 3); this.say(S.HILL, { onEnd: () => { this.setStage(11); this.setCheckpoint(this.at('morro'), 0.6, 11); } }); }
+  hill() {
+    this.audio.music.moment('hill', 3); this.sit(true);
+    this.say(S.HILL, { onEnd: () => { this.sit(false); this.setStage(11); this.setCheckpoint(this.at('morro'), VIEW, 11); } });
+  }
+  // The two of them on the bench, with the river below and everything they have come through on the other side of
+  // it. The body sits; where you stand does not change until you get up.
+  sit(on, now = false) {
+    const P = this.player, F = this.follower, B = this.bench, cut = (fn) => { if (now) return fn(); this.ui.fade(true); setTimeout(() => { fn(); this.ui.fade(false); }, 820); };
+    if (on === !!this.seated) return; this.seated = on;
+    if (!on) { cut(() => { document.body.classList.remove('seated'); P.seat = F.seat = null; F.teleportTo(this.at('morro').add(new THREE.Vector3(-1.3, 0, 0.7))); }); return; }
+    cut(() => {
+      if (!this.seated) return; const c = Math.cos(VIEW), s = Math.sin(VIEW), seat = (side, back) => ({ x: B.position.x + c * side + s * back, y: B.position.y, z: B.position.z - s * side + c * back, yaw: VIEW, top: SEAT, at: B.position }), m = this.at('morro');
+      P.teleport(m.x, m.y, m.z, VIEW); P.pitch = 0; document.body.classList.add('seated'); P.seat = seat(0.33, 0.03); F.seat = seat(-0.33, 0.03);
+    });
+  }
   // ---- the caves
   finale() { this.player.frozen = true; this.say(S.FINALE(this.s), { choices: [{ label: tx('She stays. Make the cure. (I\'ll stay with her.)', 'Ela fica. Façam a cura. (Eu fico com ela.)'), onPick: () => { this.endingChoice = 'stay'; this.epilogue(); } }, { label: tx('The notebook stays. Beatriz comes with me.', 'O caderno fica. A Beatriz vem comigo.'), onPick: () => { this.endingChoice = 'leave'; this.epilogue(); } }] }); }
   epilogue() {
@@ -475,7 +492,7 @@ export class Story {
   }
   // put the furniture back the way the run has it: after a death, and after loading
   resumeScene() {
-    const s = this.s; this.queue.length = 0; this.player.frozen = false; this.handle.visible = !!this.flags.fitted; this.setGate(this.gateN, !s.waves.bells); this.setGate(this.gateS, s.crossed); this.audio.bells(s.bells); this.wounded.visible = !!this.flags.woundedReveal && this.mercy !== 'kill';
+    this.sit(false, true); const s = this.s; this.queue.length = 0; this.player.frozen = false; this.handle.visible = !!this.flags.fitted; this.setGate(this.gateN, !s.waves.bells); this.setGate(this.gateS, s.crossed); this.audio.bells(s.bells); this.wounded.visible = !!this.flags.woundedReveal && this.mercy !== 'kill';
     if (s.falcao && !s.page) s.falcao = null; const f = this.falcao; if (f && !f.dead) { f.idle = !this.flags.falcao || !!s.falcao; f.downed = false; f.hp = f.cfg.hp; f.figure.s.sit = s.falcao ? 0.8 : 0; if (this.stage === 9 && this.flags.falcao && !s.falcao) { f.state = 'chase'; f.noiseTarget = this.player.position.clone(); } }
   }
 

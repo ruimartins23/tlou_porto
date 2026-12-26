@@ -32,7 +32,18 @@ export class Follow {
   // the first thing in the way of the lens, from a to b, or the whole way
   free(a, dx, dy, dz, far) { const h = this.physics.raycast(a.x, a.y, a.z, dx, dy, dz, far + PAD, LENS); return h ? Math.max(0, h.t - PAD) : far; }
 
+  // Two people on a bench, from behind them, with what they are looking at beyond. It comes in slowly for as long
+  // as they sit there, and gives a little when you look about.
+  sitting(dt, p, baseFov, calm) {
+    const S = p.seat, c = this.camera; if (this.last !== 'seat') { this.last = 'seat'; this.t = 0; this.ox = this.oy = 0; } this.t += dt;
+    const w = Math.atan2(Math.sin(p.yaw - S.yaw), Math.cos(p.yaw - S.yaw)), lim = (v, m) => m * Math.tanh(v / m), f = 1 - Math.exp(-dt * 4); this.ox += (lim(w, 0.5) - this.ox) * f; this.oy += (lim(p.pitch, 0.22) - this.oy) * f;
+    const in_ = calm ? 0.5 : 1 - Math.exp(-this.t / 38), back = 3.1 - 0.75 * in_, yaw = S.yaw + this.ox, cs = Math.cos(S.yaw), sn = Math.sin(S.yaw); this.axes(yaw, this.oy + 0.012);
+    const A = _p.set(S.at.x, S.y + 1.32 - 0.08 * in_, S.at.z), d = Math.max(1.1, this.free(A, sn, 0, cs, back)); c.rotation.order = 'YXZ'; c.rotation.set(this.oy + 0.012, yaw, 0); c.position.set(A.x + sn * d + cs * 0.12, A.y, A.z + cs * d - sn * 0.12);
+    const fov = baseFov * 0.6; if (Math.abs(c.fov - fov) > 0.02) { c.fov = fov; c.updateProjectionMatrix(); } c.updateMatrixWorld(); this.ears.position.copy(c.position).lerp(A, 0.65); this.fresh = true; this.fov = 0.6;
+  }
+
   update(dt, p, view, { baseFov = 72, calm = false, spot = null } = {}) {
+    if (p.seat) return this.sitting(dt, p, baseFov, calm);
     const v = VIEWS[view], k = (r) => (this.fresh ? 1 : 1 - Math.exp(-dt * r)), quick = view === 'aim' || this.last === 'aim' ? 11 : 4.5;
     this.back += (v.back - this.back) * k(quick); this.side += (v.side - this.side) * k(quick); this.up += (v.up - this.up) * k(quick); this.fov += (v.fov - this.fov) * k(quick); this.last = view;
     // her shoulders, a moment behind her

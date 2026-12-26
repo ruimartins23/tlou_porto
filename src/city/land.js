@@ -28,7 +28,7 @@ export class Land {
     this.vol = light.subarray(0, LX * LY * LZ * 4); this.tops = light.subarray(LX * LY * LZ * 4, LX * LY * LZ * 4 + Math.round(map.box.x2 - map.box.x1) * Math.round(map.box.z2 - map.box.z1)); this.shade = light.subarray(LX * LY * LZ * 4 + this.tops.length);
     this.TW = Math.round(this.box.x2 - this.box.x1); this.TD = Math.round(this.box.z2 - this.box.z1);
     this.L = [LX, LY, LZ, C, STEP];
-    cordon(this); this._stairs();
+    cordon(this); this._stairs(); this._verges();
     greening(this); this._textures(bounce);
   }
 
@@ -36,6 +36,17 @@ export class Land {
   _stairs() {
     this.flights = flights(this.map, this); this.stair = new Map();
     for (const f of this.flights) { if (f.steep) continue; const x2 = f.x1 + f.ux * f.L, z2 = f.z1 + f.uz * f.L, h = f.hw; for (let i = Math.floor((Math.min(f.x1, x2) - h) / 4); i <= Math.floor((Math.max(f.x1, x2) + h) / 4); i++) for (let j = Math.floor((Math.min(f.z1, z2) - h) / 4); j <= Math.floor((Math.max(f.z1, z2) + h) / 4); j++) { const k = i * 9973 + j; if (this.stair.has(k)) this.stair.get(k).push(f); else this.stair.set(k, [f]); } }
+  }
+
+  // The map paints a path as wide as it was surveyed, and the steps drawn on it are narrower: what is left over
+  // is a ragged strip of paving on a bank. Where open ground lies just beyond it, that comes up to the stone.
+  _verges() {
+    const { K, KW, KD, kinds, box } = this, cell = (x, z) => { const i = Math.floor((x - box.x1) / K), j = Math.floor((z - box.z1) / K); return i < 0 || j < 0 || i >= KW || j >= KD ? -1 : j * KW + i; }, was = kinds.slice(), open = (n) => n >= 0 && (was[n] === 3 || was[n] === 4);
+    for (const f of this.flights) for (let t = 0.6; t < f.L - 0.6; t += K / 2) for (const sd of [-1, 1]) {
+      const r = span(f, t, sd), at = (s) => cell(f.x1 + f.ux * t - f.uz * s * sd, f.z1 + f.uz * t + f.ux * s * sd); if (r < 0.8) continue;
+      let to = 0; for (let s = r + 0.25; s <= r + 2.6; s += K / 2) { const n = at(s); if (n < 0 || this.flight(f.x1 + f.ux * t - f.uz * s * sd, f.z1 + f.uz * t + f.ux * s * sd, 1e3)) break; if (open(n) && open(at(s + K))) { to = s; break; } }
+      if (to) for (let s = r - 0.7, k = was[at(to)]; s < to; s += K / 2) { const n = at(s); if (n >= 0 && kinds[n] < 3) kinds[n] = k; }
+    }
   }
 
   // the stair at this point, if one is there and no higher than `maxY`

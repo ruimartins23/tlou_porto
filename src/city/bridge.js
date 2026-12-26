@@ -64,6 +64,18 @@ export function buildBridge(world, land, at) {
   for (const z of BREAK) world.solid(-HALF, HALF, LOW, LOW + 1.1, z - 0.1, z + 0.1, BODY);
   // the metro ran up here: two tracks let into the slabs, and the wires that fed it
   const steel = []; for (const x of [-2.55, -1.12, 1.12, 2.55]) block(x, UP + 0.012, (NORTH + SOUTH) / 2, 0.07, 0.03, SOUTH - NORTH, steel); put(steel, M.rust, false);
-  for (let z = NORTH + 12, i = 0; z < SOUTH; z += 27, i++) for (const e of [-1, 1]) { beam(e * (HALF - 0.12), UP, z, e * (HALF - 0.12), UP + 6.6, z, 0.13); if (i % 5 !== 2) { beam(e * (HALF - 0.12), UP + 6.2, z, e * 1.7, UP + 6.35, z, 0.05); if (z + 27 < SOUTH && (i * 3 + e) % 4 !== 1) for (let k = 0; k < 6; k++) { const a = k / 6, b = (k + 1) / 6, sag = (t) => UP + 6.1 - 4 * t * (1 - t) * 0.35; beam(e * 1.8, sag(a), z + 27 * a, e * 1.8, sag(b), z + 27 * b, 0.02); } } iron(world).addCylinder(e * (HALF - 0.12), z, 0.1, UP, UP + 6, ALL); }
+  // one pair of poles in five has lost its arms: a wire strung to those is down, off the last arm that still
+  // has it and away along the deck
+  const arm = (i) => i >= 0 && i % 5 !== 2 && NORTH + 12 + i * 27 < SOUTH;
+  for (let z = NORTH + 12, i = 0; z < SOUTH; z += 27, i++) for (const e of [-1, 1]) {
+    const px = e * (HALF - 0.12); beam(px, UP, z, px, UP + 6.6, z, 0.13); iron(world).addCylinder(px, z, 0.1, UP, UP + 6, ALL); if (!arm(i)) continue;
+    beam(px, UP + 6.2, z, e * 1.7, UP + 6.35, z, 0.05); beam(e * 1.8, UP + 6.35, z, e * 1.8, UP + 6.08, z, 0.03);
+    const sag = (t) => UP + 6.1 - 4 * t * (1 - t) * 0.35; if (arm(i + 1) && (i * 3 + e) % 4 !== 1) for (let k = 0; k < 6; k++) beam(e * 1.8, sag(k / 6), z + 4.5 * k, e * 1.8, sag((k + 1) / 6), z + 4.5 * (k + 1), 0.02);
+    for (const d of [-1, 1]) if (!arm(i + d) && i + d >= 0 && z + d * 27 < SOUTH && (i + e) % 2) {
+      let p = [e * 1.8, UP + 6.08, z]; const to = (x, y, zz) => { beam(...p, x, y, zz, 0.02); p = [x, y, zz]; };
+      for (let k = 1; k <= 9; k++) { const t = k / 9; to(e * (1.8 + 0.12 * Math.sin(t * 5)), UP + 6.08 * (1 - t) ** 0.92 + 0.03, z + d * (0.9 * t ** 3)); }
+      for (let k = 1; k <= 22; k++) to(e * (1.8 + 0.95 * (1 - Math.exp(-k / 9)) + 0.22 * Math.sin(k * 0.9 + i)), UP + 0.03, z + d * (0.9 + k * 0.6));
+    }
+  }
   put(rail, M.iron, false); put(parts, M.iron);
 }

@@ -890,6 +890,7 @@ export class Follower {
 
   update(dt, t, playerPos, playerYaw, playerMoving) {
     if (!this.active) return;
+    if (this.seat) { this.resting = true; this.group.visible = true; this.figure.sat(this.seat, dt, 0.34 + 0.2 * Math.sin(t * 0.31)); return; } if (this.resting) { this.resting = false; this.figure.getUp(); }
     const p = this.group.position, x0 = p.x, z0 = p.z;
     const feet = playerPos.y - EYE;
     const dx = playerPos.x - p.x, dz = playerPos.z - p.z;

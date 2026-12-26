@@ -44,7 +44,7 @@ There is more off the road than on it: an old woman in the market, a boat, a wal
 - **Light** — sun that bounces off the house across the street, eyes that adjust when you go indoors, haze with shafts in it, puddles and a river that mirror the real city.
 - **Ambience that changes with the ground under you** — the river on the quays, wind across the terraces, room tone and dripping in the station and the cellars, the herd rumbling under the bridge. Every place has its own echo, and a guitarra portuguesa keeps you company when nothing is hunting you.
 - **Taught by playing** — the opening lessons wait for you to actually crouch, listen and craft rather than flashing a message you can miss, and step aside on their own if you already know the game.
-- **Saves and settings** — checkpoint saves with Continue on the title screen; three difficulties; sensitivity, field of view, brightness, separate volumes for voices and music, reduced motion, and a graphics-quality preset.
+- **Saves and settings** — checkpoint saves, about every 75 metres when nobody is near, with Continue on the title screen; three difficulties; sensitivity, field of view, brightness, separate volumes for voices and music, reduced motion, and a graphics-quality preset.
 - **Controllers** — Xbox and PlayStation pads, with their own button labels.
 - **Fully bilingual** — English / European Portuguese, switchable live, and remembered.
 

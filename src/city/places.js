@@ -16,7 +16,7 @@ export const PLACES = {
   bolhaoGate: site('market', 11, 22, -166), bolhaoHall: site('market', 14, 22, -181), amparo: site('market', -8, 25.6, -190),
   batalhaSlope: [306, -673], dJoao: [381, -783], clerigosFoot: [24, -581], tower: [-131.6, -543], clerigosTower: [-138.6, -549], caldeireiros: [20, -512], souto: [134, -362], escura: [130, -281],
   seNorth: site('se', 65, 28, -80), seMid: site('se', 74, 28, -62), wounded: site('se', 79.6, 28, -70.6), seSouth: [136, -250], vimara: [228, -247], bridgeGate: deck(-128), deckNorth: deck(-104), deckFalcao: deck(12), deckMid: deck(36), deckTorn: deck(120), deckSouth: deck(226),
-  morro: [334, 330], morroGate: [340, 262], serraFoot: [246, 360], pilar: [218, 405], torres: [128, 466], gaiaQuay: [30, 352], cavesDoor: site('caves', 60, 0, 120), amelia: site('caves', 63, 0, 141),
+  morro: [316.4, 327.6], bench: [315, 325.4], morroGate: [340, 262], serraFoot: [246, 360], pilar: [218, 405], torres: [128, 466], gaiaQuay: [30, 352], cavesDoor: site('caves', 60, 0, 120), amelia: site('caves', 63, 0, 141),
 };
 export function place(world, p, dy = 0) {
   if (typeof p === 'string') p = PLACES[p] ?? (() => { throw new Error('no such place: ' + p); })();
