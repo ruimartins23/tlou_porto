@@ -23,6 +23,8 @@ import { Tutorial } from './tutorial.js';
 import { Company } from './company.js';
 import { Pad } from './pad.js';
 import { Weather } from './weather.js';
+import { wind } from './engine/wind.js';
+import { Strays } from './engine/strays.js';
 import { Navigator } from './engine/nav.js';
 import { light, groundMaterial, clock as gameClock } from './engine/materials.js';
 import { stage } from './engine/stage.js';
@@ -738,7 +740,7 @@ const clock = new THREE.Timer();
 // Everything time-driven reads `simT`, so freezing it also stills the sky, the ash,
 // the grain and the title drift — the frame a capture gets is the frame it asked for.
 let frozen = false;
-let simT = 0;
+let simT = 0, blownAt = 0;
 
 // Dynamic resolution. The target is 60 frames a second: when a second averages longer than
 // that, the city is drawn a step smaller before it is rebuilt at full size. A 60Hz screen
@@ -968,7 +970,7 @@ function frame(at) {
   _eyeAt.copy(eye);
   engine.u.exposure.value = iris(seen) * Settings.brightness;
   engine.u.haze.value = 0.10 + 0.90 * Math.min(1, seen * 2.2);
-  weather.calm = Settings.reducedMotion;
+  weather.calm = Settings.reducedMotion; { const gone = frozen ? 0 : Math.max(0, Math.min(0.05, t - blownAt)); weather.blow(gone); strays.update(gone, eye); blownAt = t; }      // on the game's clock: it stops when the game does
   weather.update(dt, camera.position, Math.min(1, seen * 1.8));
   if (!window.__simOnly) engine.render();      // the checks run the game without drawing it
   adaptResolution(raw);
@@ -1003,6 +1005,7 @@ function frame(at) {
 // is seen the driver compiles it mid-frame and the game hitches as you enter new areas.
 await texturesReady();                              // the scans, the city's and everybody's
 light(scene);
+const strays = new Strays(scene, world.land, world.physics);
 const staged = stage(scene, { batched: city.batched });
 engine.shadows.reset();
 engine.render();
@@ -1102,7 +1105,7 @@ installTestHooks({
     frozen = on;
     // freezing for a capture also pins the clock and re-poses everything that drifts,
     // so the same state renders the same frame on every run
-    if (on) { simT = 120; world.stabilise(); world.update(simT, 0); engine.u.time.value = propTime.value = simT; $('toast').style.opacity = 0; }
+    if (on) { simT = 120; wind.pin(); weather.lull = 120; strays.hide(); world.stabilise(); world.update(simT, 0); engine.u.time.value = propTime.value = simT; $('toast').style.opacity = 0; }
   },
   setReducedMotion: (on) => {
     player.reducedMotion = on;

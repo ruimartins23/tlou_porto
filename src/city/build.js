@@ -330,10 +330,11 @@ function shrub(q, [x, z, R, H], near) {
 }
 
 // A clump of long grass: two pictures of one, crossed, and leaning a little. `kind` 0 green,
-// 1 turning, 2 straw, 3 gone to seed.
+// 1 turning, 2 straw, 3 gone to seed. In place of a normal it carries its height, for the wind.
+const FOOT = [0, 0, 0];
 function clump(q, x, y, z, w, h, kind, t, cl, lean = 0) {
   const X = kind & 1 ? 0.5 : 0, Y = kind > 1 ? 0 : 0.5;
-  for (const s of [t, t + 1.2 + lean]) { const e = Math.cos(s) * w, f = Math.sin(s) * w, lx = -f / w * lean * h, lz = e / w * lean * h; q.quad(M.tuft, [x - e, y, z - f], [x + e, y, z + f], [x + e + lx, y + h, z + f + lz], [x - e + lx, y + h, z - f + lz], { color: cl, uv: [X, Y, X + 0.5, Y, X + 0.5, Y + 0.5, X, Y + 0.5] }); }
+  for (const s of [t, t + 1.2 + lean]) { const e = Math.cos(s) * w, f = Math.sin(s) * w, lx = -f / w * lean * h, lz = e / w * lean * h; q.quad(M.tuft, [x - e, y, z - f], [x + e, y, z + f], [x + e + lx, y + h, z + f + lz], [x - e + lx, y + h, z - f + lz], { color: cl, uv: [X, Y, X + 0.5, Y, X + 0.5, Y + 0.5, X, Y + 0.5], round: [FOOT, FOOT, [0, h, 0], [0, h, 0]] }); }
 }
 function grass(q, [x, z, n, w, tall]) {
   const r = rng(x * 11.3 + z * 2.9), drift = r(); n = Math.round(n * 1.9);

@@ -716,3 +716,19 @@ about 900 separate orders a frame, not on the drawing itself.
 
 The old drawing is still there with `?loose`, which is how the two were compared: 0.01 to 0.26 % of
 pixels differ, all of them where a character breathes. The WebGL fallback keeps the old path.
+
+## Wind
+
+`src/engine/wind.js` is one wind for everything: gusts that travel in from the sea, stronger as the
+clouds close and the rain starts. Grass bends by its height, leaves sway and tremble, the rain slants
+with it, the sound of it follows, and `src/engine/strays.js` lets leaves go from the trees near you.
+"Reduced motion" cuts it to less than a third. It runs on the game's clock, so a pause holds it still.
+
+- **No smearing.** The picture is steadied from frame to frame, so every moving leaf also says where it
+  was a frame ago. Without that a gale turned the vines to blocks.
+- **No added flicker** on a walk through the vineyard: 2.2 % of the picture with no wind, 2.2 % in a
+  breeze, 2.5 % in a gale. The reference has to be taken with the wind held at the same moment,
+  otherwise plain movement counts as flicker.
+- **No cost worth measuring.** At 2556 x 1406: chapter 8 at 103 frames a second (103 before), chapter 11
+  at 108 (109 before).
+- **Puddles in the storm** still held a tenth of the sunset, which read as patches of sun on the road.

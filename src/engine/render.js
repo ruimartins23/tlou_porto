@@ -132,7 +132,8 @@ export class Engine {
     this.dome = dome;
     this.scene.add(dome);
     // the same light from the sky, with the gold taken out of it as the weather closes in
-    const e = pmremTexture(env).rgb, grey = min(dot(e, vec3(0.35, 0.5, 0.15)), 0.55);
+    // behind closed cloud there is no low sun left to shine in a puddle, not even a tenth of one
+    const open = pmremTexture(env).rgb, e = mix(open, min(open, vec3(0.6)), smoothstep(0.1, 0.8, this.u.storm)), grey = min(dot(e, vec3(0.35, 0.5, 0.15)), 0.55);
     this.scene.environmentNode = mix(e, vec3(0.80, 0.93, 1.08).mul(grey), this.u.storm.mul(0.9)).mul(this.u.flash.mul(2.6).add(1));
 
     // air: thick over the river and in the low streets, thinner up at the Sé, gold towards

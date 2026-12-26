@@ -24,6 +24,12 @@ const r = await p.evaluate(async () => {
   const wait = (n) => new Promise((ok) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : ok()); f(); });
   w.setStage(2, true); const slide = document.getElementById('set-bright'), ex = async (v) => { slide.value = v; slide.dispatchEvent(new Event('input', { bubbles: true })); await wait(3); return g.engine.u.exposure.value; };
   const lo = await ex(slide.min), hi = await ex(slide.max); out.bright = [lo, hi, +slide.min, +slide.max]; await ex(1);
+  // the wind: a breeze, a gale, a kinder one for whoever asked for less motion, and none while the game is held
+  const blows = (stage, calm) => { w.setStage(stage, true); w.lull = 0; w.calm = calm; w.blow(0.05); return w.wind.force; }, moves = (n) => { const a = w.wind.at; for (let k = 0; k < n; k++) w.blow(0.05); return w.wind.at - a; };
+  out.wind = [blows(2, false), blows(9, false), blows(9, true)]; w.calm = false; const T = window.__THREE_GAME_TEST_HOOKS__; out.runs = moves(20); const seen = () => { const a = w.wind.at; return wait(12).then(() => w.wind.at - a); };
+  g.player.teleport(146, g.world.groundAt(146, -462, 200), -462, 2.9); w.setStage(9, true); for (let k = 0; k < 900; k++) { await wait(1); if (g.ui.dialogueActive) g.ui.endDialogue(); }
+  let m; g.scene.traverse((o) => { if (o.name === 'stray leaves') m = o; }); const M = new g.THREE.Matrix4(), V = new g.THREE.Vector3(); let on = 0, low = 0, held = 0; for (let k = 0; k < m.count; k++) { m.getMatrixAt(k, M); if (Math.abs(M.elements[0]) + Math.abs(M.elements[1]) + Math.abs(M.elements[2]) < 1e-6) continue; on++; V.setFromMatrixPosition(M); if (V.y < g.world.land.at(V.x, V.z) - 0.05) low++; if (g.world.physics.inside(V.x, V.y + 0.15, V.z)) held++; } out.leaves = [on, low, held];
+  out.free = await seen(); T.setPausedForScreenshot(true); await wait(2); out.held = await seen(); T.setPausedForScreenshot(false);
   return out;
 });
 const ok = (n, c, d) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${n.padEnd(46)} ${d}`); if (!c) bad++; };
@@ -38,5 +44,8 @@ ok('reduced motion takes the flash out', r.calm < 0.25, f(r.calm));
 ok('a walker hears a step when dry, misses it in rain', r.steps[0] && !r.steps[1], f(r.steps));
 ok('under thunder a shot is missed, a brick is not', !r.shot && r.brick, f([r.shot, r.brick]));
 ok('the brightness slider changes the picture', r.bright[1] / r.bright[0] > (r.bright[3] / r.bright[2]) * 0.95, f(r.bright));
+ok('a breeze, then a gale, and gentler on request', r.wind[0] > 0.2 && r.wind[1] > r.wind[0] * 2 && r.wind[2] < r.wind[1] * 0.4 && r.runs > 0.5, f([...r.wind, r.runs]));
+ok('nothing sways while the picture is held', r.held === 0 && r.free > 0.05, f([r.free, r.held]));
+ok('leaves come down, none in a wall or the ground', r.leaves[0] > 15 && r.leaves[1] === 0 && r.leaves[2] <= r.leaves[0] * 0.05, f(r.leaves));
 ok('no page errors', !errs.length, errs[0] || 'none');
 await b.close(); process.exit(bad ? 1 : 0);

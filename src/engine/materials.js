@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { Fn, vec2, vec3, vec4, float, step, texture, texture3D, positionWorld, positionView, positionGeometry, normalGeometry, normalWorldGeometry, cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, log2, mrt, packNormalToRGB, normalView, cross, dFdx, dFdy, cameraPosition, fwidth, If, Loop, Break, int, ivec2, min, atan, uv, renderGroup, interleavedGradientNoise, screenCoordinate } from 'three/tsl';
 import { tex } from './assets.js';
+import { blown } from './wind.js';
 
 // Four octaves of tiling value noise per channel, each channel its own field.
 function makeNoise(size = 256) {
@@ -352,6 +353,8 @@ export function ironwork(map, o) {
 // ground it stands on is, with the sun coming through from behind.
 export function turf() {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.95, alphaTest: 0.4 }), at = attribute('uv', 'vec2'), t = texture(tex('grass', true), at), shade = attribute('color', 'vec3'); m.name = 'grass';
+  // its normal is always up, so what is stored there is how tall it stands: the foot of a blade says 0
+  const rise = attribute('normal', 'vec3').y; m.positionNode = blown(rise.mul(0.34), rise.mul(0.03), rise.mul(0.058));
   const L = normalize(vec3(-160, 76, 95)), V = normalize(positionWorld.sub(cameraPosition)), less = max(log2(min(fwidth(at.x), fwidth(at.y)).mul(1024)), 0);
   // blades are thinner than a picture point a few steps away: keep the clump as full as it was
   const flat = normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), a = t.a.mul(less.mul(0.42).add(1)).mul(smoothstep(0.06, 0.26, abs(dot(flat, V)))).mul(smoothstep(0.5, 1.1, positionView.length()));
@@ -363,7 +366,7 @@ export function turf() {
 // crown it belongs to, so a tree is lit as one round thing and not as a hundred flat cards.
 export function foliage() {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.88, alphaTest: 0.42 }), at = attribute('uv', 'vec2'), t = texture(tex('leaves', true), at), shade = attribute('color', 'vec3');
-  const L = normalize(vec3(-160, 76, 95)), V = normalize(positionWorld.sub(cameraPosition)), N = normalize(attribute('normal', 'vec3')); m.name = 'leaves';
+  const L = normalize(vec3(-160, 76, 95)), V = normalize(positionWorld.sub(cameraPosition)), N = normalize(attribute('normal', 'vec3')); m.name = 'leaves'; m.positionNode = blown(float(0.085), float(0.014));
   // smaller copies of the picture average the gaps in, and a far tree would go bald
   const less = max(log2(min(fwidth(at.x).mul(2048), fwidth(at.y).mul(1024))), 0);
   // Walking through vines, what hangs between the camera and her back is left out, and anything at the lens

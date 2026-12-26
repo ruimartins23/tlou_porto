@@ -131,8 +131,11 @@ export class GameAudio {
     };
     const m = MIX[zone] || MIX.city;
     const keys = ['river', 'wind', 'room', 'herd'];
-    keys.forEach((k, i) => { if (this.beds[k]) this.beds[k].target = m[i]; });
+    keys.forEach((k, i) => { if (this.beds[k]) this.beds[k].target = m[i]; }); this.open = m[1]; this.setWind(this.gale ?? 0.34);
   }
+
+  // The same wind that moves the leaves: about what each place always had on a still evening, twice that in the storm.
+  setWind(force) { this.gale = force; if (this.beds && this.open !== undefined) this.beds.wind.target = this.open * (0.62 + 1.1 * force); }
 
   setRain(level, outdoors) {
     if (!this.beds) return;

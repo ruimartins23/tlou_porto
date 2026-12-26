@@ -16,6 +16,8 @@ import { RIVER as WATER_Y } from './city/land.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { tex } from './engine/assets.js';
+import { blown } from './engine/wind.js';
+import { attribute } from 'three/tsl';
 import { azulejoMuralTexture, ivyTexture, azulejoTexture, rand, resetSeed, withSeed } from './textures.js';
 import { surface, corrugated } from './engine/materials.js';
 import { Mesher } from './engine/mesher.js';
@@ -689,14 +691,16 @@ export class World {
         const g = new THREE.PlaneGeometry(0.5, 0.36), uv = g.attributes.uv;
         for (let i = 0; i < uv.count; i++) uv.setXY(i, X + uv.getX(i) * 0.5, Y + uv.getY(i) * 0.5);      // one clump of the four on the sheet
         g.translate(0, 0.165, 0);
+        g.setAttribute('rise', new THREE.BufferAttribute(new Float32Array(uv.count).map((_, i) => (g.attributes.position.getY(i) > 0.1 ? 0.36 : 0)), 1));
         g.rotateY(rot);
         return g;
       };
       this._grassGeo = mergeGeometries([quad(0, 0.5, 0.5), quad(Math.PI / 2, 0, 0.5)]);
-      this._grassMat = new THREE.MeshStandardMaterial({
+      this._grassMat = new THREE.MeshStandardNodeMaterial({
         map: tex('grass', true), alphaTest: 0.35,
-        side: THREE.DoubleSide, roughness: 1, depthWrite: true,
+        side: THREE.DoubleSide, roughness: 1,
       });
+      const rise = attribute('rise', 'float'); this._grassMat.positionNode = blown(rise.mul(0.34), rise.mul(0.03), rise.mul(0.058));
     }
     const inst = new THREE.InstancedMesh(this._grassGeo, this._grassMat, count);
     inst.receiveShadow = true;

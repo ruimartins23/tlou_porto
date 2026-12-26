@@ -78,6 +78,7 @@ export class Rain {
     this.drops.visible = this.rings.visible = on;
     if (!on) return;
     this.drops.count = Math.max(1, Math.round(DROPS * k)); this.rings.count = SPLASHES;
+    this.dir.value.copy(this.fall).normalize();
     this.pixel.value = 2 * Math.tan(this.engine.camera.fov * Math.PI / 360) / this.engine.renderer.domElement.height;
     const o = this.offset.value.addScaledVector(this.fall, dt);
     for (const c of ['x', 'y', 'z']) o[c] = ((o[c] % SPAN[c]) + SPAN[c]) % SPAN[c];

@@ -36,7 +36,7 @@ There is more off the road than on it: an old woman in the market, a boat, a wal
 - **A paper map** (`M`) — the real street plan, where you have walked, the way on, and what Inês has pencilled over it.
 - **Voices** — every line is spoken, in both languages. The Corvos talk among themselves; the infected still mutter the last thing they were saying; Beatriz warns you about what is behind you. Everything shouted is captioned.
 - **Nobody stops the game to talk** — conversations go on while you walk, search and swing. They break off when a fight starts and pick up after it. Only a question that needs your answer holds the world still.
-- **Weather** — a storm comes in over the course of the evening. Rain hides your footsteps.
+- **Weather** — a storm comes in over the course of the evening. Rain hides your footsteps. The wind rises with it: grass, vines and trees lean, the rain slants, and leaves blow down the streets.
 - **Over her shoulder** — the camera walks behind Inês, comes in close when she aims, slips past walls instead of through them, and looks down over her head when she is backed into a corner. You see what she carries: the plank and the sawn-off on her pack, the revolver at her hip.
 - **Bodies with weight** — recorded human movement for everyone, with each foot planted where it lands. She leans into a turn and needs a moment to start and stop. Nobody dies the same way twice: they fall from the pose they were in, the way the blow sends them, onto whatever is really there.
 - **Sound you can place** — guns, reloads, blows, steps and falls are recordings, and each comes from where it happens: late from far away, dull behind a wall, and different on stone, earth, iron, boards and water.

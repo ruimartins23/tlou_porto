@@ -3,6 +3,7 @@
 // footsteps and shortens sight, and thunder will cover a gunshot for those who wait for it.
 import { rain, overcast } from './engine/materials.js';
 import { Rain } from './engine/rain.js';
+import { wind, FROM_SEA } from './engine/wind.js';
 
 //                 cloud  rain
 const BY_STAGE = { 5: [0.24, 0], 6: [0.5, 0], 7: [0.74, 0.08], 8: [0.92, 0.55], 9: [1, 1], 10: [0.62, 0.12], 11: [0.4, 0], 12: [0.34, 0] };
@@ -16,7 +17,7 @@ export class Weather {
     engine.rain = this.rain;
     this.goal = CLEAR; this.cloud = 0; this.fall = 0;
     this.toStrike = 14; this.strikeT = 9; this.power = 0; this.claps = []; this.rollT = 0;
-    this.outdoors = 1; this.calm = false;          // calm: reduced motion, no hard flashes
+    this.wind = wind; this.lull = 0; this.outdoors = 1; this.calm = false;          // calm: reduced motion, no hard flashes
     this.struck = 0;
   }
 
@@ -38,6 +39,14 @@ export class Weather {
     this.power = 0.45 + near * 0.55; this.strikeT = 0; this.struck++;
     this.toStrike = 12 + Math.random() * 14;
     this.claps.push({ t: 0.5 + (1 - near) * 2.2, near });
+  }
+
+  // An evening breeze that rises with the cloud and blows hard in the rain, and never quite
+  // steadily: it drops for a few seconds and comes back.
+  blow(dt) {
+    this.lull += dt; const t = this.lull, ebb = 0.8 + 0.2 * Math.sin(t * 0.19) * Math.sin(t * 0.071 + 1);
+    const force = (0.34 + 0.28 * this.cloud + 0.6 * this.fall) * ebb;
+    wind.blow(dt, this.calm ? force * 0.3 : force); this.audio.setWind(force); const d = this.rain.fall, k = 1.1 + 1.9 * force; d.x = FROM_SEA.x * k; d.z = FROM_SEA.y * k;
   }
 
   update(dt, eye, outdoors) {
