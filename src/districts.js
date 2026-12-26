@@ -7,7 +7,7 @@ import { woodTexture, rand, withSeed } from './textures.js';
 import { house } from './houses.js';
 import { Face } from './engine/quads.js';
 import { buildBridge } from './city/bridge.js';
-import { clerigos, camara, beyond } from './city/landmarks.js';
+import { clerigos, camara, beyond, suburbs, warnings } from './city/landmarks.js';
 import { RIVER as WATER_Y } from './city/land.js';
 import { dress } from './city/dress.js';
 import { saoBento, se as seFront, pillory } from './city/monuments.js';
@@ -246,7 +246,7 @@ function buildSe(world) {
     const d = prop('large_castle_door', part), K = 1.86;
     d.scale.set(K, K, K); d.rotation.y = -Math.PI / 2;
     const [ox, oy] = part === 'left' ? [-0.99, 1.16] : part === 'right' ? [0.9, 1.16] : [0, 0];
-    d.position.set(WF - 0.06, 28.62 + oy * K, -60 + ox * K); add(d);
+    d.position.set(WF - 0.24, 28.62 + oy * K, -60 + ox * K); add(d);
   }
   seFront(world, { WF, Y: 28, zn: -73, zs: -47 });
   const steps = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.6, 8), M.granite);
@@ -575,6 +575,8 @@ export function buildDistricts(world, land) {
   world.frame({ a: [0, 0, 0], o, yaw }, (w) => buildBridge(w, land, at)); world.onBridge = at; world.offBridge = (x, z) => ({ x: (x - o[0]) * c - (z - o[2]) * n, z: (x - o[0]) * n + (z - o[2]) * c });
   clerigos(world, land); camara(world, land);
   beyond(world, land, world.mats.hillside);
+  if (world.city) suburbs(world, land, world.city.mats.far, world.mats.canopy);
+  warnings(world, land);
   buildBoats(world); buildCrows(world); dress(world, land);
   world.mesher.build(world.scene);
 }

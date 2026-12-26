@@ -227,6 +227,13 @@ function wall(q, w, near) {
     for (const [is, x, y, z] of [[w.post, ...a], [w.last, ...b]]) if (is) box(q, M.iron, x, z, ux, uz, 0.028, 0.028, y, y + w.h + 0.07);      // the posts it hangs on
     return; }
   if (!near) { box(q, M.far, x, z, ux, uz, w.L / 2 + 0.02, w.t / 2, w.y1, w.y2, [0.36, 0.34, 0.30]); return; }
+  if (w.kind === 'cordon') {      // three slabs of concrete dropped between posts, iron on top, sheets where it was mended
+    const r = rng((w.x1 * 31 + w.z1 * 17) | 0), H = (w.y2 - w.y1) / 3, dull = [0.5, 0.49, 0.46];
+    for (let k = 0; k < 3; k++) box(q, M.stone, x + (r() - 0.5) * 0.02, z + (r() - 0.5) * 0.02, ux, uz, w.L / 2, w.t / 2 - (k % 2) * 0.025 - 0.02, w.y1 + H * k, w.y1 + H * (k + 1) - 0.03);
+    box(q, M.plinth, w.x1, w.z1, ux, uz, 0.16, w.t / 2 + 0.1, w.y1, w.y2 + 0.12); box(q, M.plinth, x, z, ux, uz, w.L / 2, w.t / 2 + 0.2, w.y1, Math.max(w.b1, w.b2) + 0.35);
+    if (r() < 0.28) { const a = -0.3 + r() * 0.2, y = Math.max(w.b1, w.b2) + 0.5 + r() * 0.8; for (const s of [-1, 1]) box(q, M.zinc, x + ux * a - uz * s * (w.t / 2 + 0.03), z + uz * a + ux * s * (w.t / 2 + 0.03), ux, uz, 0.9 + r() * 0.7, 0.02, y, y + 1.7 + r()); }
+    const a = [w.x1, w.y2, w.z1], b = [w.x2, w.y2, w.z2]; q.quad(M.rail, a, b, [b[0], b[1] + 0.62, b[2]], [a[0], a[1] + 0.62, a[2]], { us: Math.round(w.L / 0.6), vs: 1 }); return;
+  }
   const big = w.kind === 'city_wall';
   box(q, big ? M.slabs : M.rubble, x, z, ux, uz, w.L / 2 + 0.02, w.t / 2, w.y1, w.y2 - 0.12); box(q, M.stone, x, z, ux, uz, w.L / 2 + 0.02, w.t / 2 + 0.06, w.y2 - 0.12, w.y2);
 }

@@ -647,6 +647,29 @@ weathered render or iron sheets, stains are irregular, and the lodge has buttres
 fall under the limit, so a change of 1.09% against a limit of 1% was "updated" without being written and
 failed on the next run. Use `--update-snapshots=all`.
 
+## The Sé, the edge of the map, and the last of the shimmer
+
+**Railings.** Softening only the thinnest bars took the worst spot in Rua das Flores from 15 % of railing pixels to
+6 %, level with Garrett and Formosa. Four other settings were tried and measured first; none of them helped.
+
+**The edge of the map.** Streets used to run out into bare hills. The army's quarantine wall now stands just inside
+the edge, from house to house and down to the water, solid to walk into, with a warning board where each street meets
+it. Behind it rows of houses and trees climb the outer hills on both banks. All 610 places the story uses can still
+be walked to.
+
+**The front of the Sé.** Uneven hand-squared granite in place of small regular courses; quoins, arcaded string
+courses, shafts and mouldings round the great arch; and a carved portal with paired columns, a broken pediment and a
+figure in the niche. The wall no longer shows through the panels of the door.
+
+**Played in a real browser window** at 2560 x 1410: 46 s in chapters 2 and 8, no errors, no frame over 27 ms, 65 to
+68 frames a second. That was below the last version, and switching the new skyline on and off showed why: it was drawn
+whole even behind the player. Cut into slices it costs 0.1 to 0.3 ms instead of up to 1.3, and the same street runs at
+about 79.
+
+**A check that measured the wind.** "The caves ring longer than the street" had failed now and then, and was put down
+to a busy machine. It was recording everything that went through the echo, not only its own click. Each room is now
+measured by itself: the caves ring a hundred times longer, and the check fails if the two rooms are swapped.
+
 ## Not covered
 
 - **The sound, by ear.** Voices, music and echoes were checked by measurement and by a speech recogniser.

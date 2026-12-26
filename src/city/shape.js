@@ -66,9 +66,24 @@ export function building(raw, i, land) {
 }
 
 // A wall as straight runs with a height for each.
-const HIGH = { wall: 1.7, retaining_wall: 0.95, city_wall: 1.3, fence: 1.15, hedge: 1.2 };
+const HIGH = { cordon: 4.4, wall: 1.7, retaining_wall: 0.95, city_wall: 1.3, fence: 1.15, hedge: 1.2 };
+// Eight years ago the army closed the city with whatever stood in the way and concrete for the
+// rest. It runs just inside the edge of the map, from house to house and down to the water.
+export function cordon(land, inset = 9) {
+  const { box, map } = land; if (map.sealed) return map.sealed; const S = 4, x1 = box.x1 + inset, x2 = box.x2 - inset, z1 = box.z1 + inset, z2 = box.z2 - inset, near = [];
+  for (const [q] of map.buildings) { let edge = false; for (let i = 0; i < q.length && !edge; i += 2) { const x = q[i] / 20, z = q[i + 1] / 20; edge = Math.min(x - box.x1, box.x2 - x, z - box.z1, box.z2 - z) < inset + 40; } if (edge) near.push(q); }
+  const inside = (x, z) => near.some((q) => { let c = false; for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) { const ax = q[i] / 20, az = q[i + 1] / 20, bx = q[j] / 20, bz = q[j + 1] / 20; if ((az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az) + ax) c = !c; } return c; });
+  const out = [];
+  for (const [a, b] of [[[x1, z1], [x2, z1]], [[x2, z1], [x2, z2]], [[x2, z2], [x1, z2]], [[x1, z2], [x1, z1]]]) {
+    const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / S), P = Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]), wet = P.map(([x, z]) => land.at(x, z) < 1.2), shut = P.map((p) => inside(...p)); let run = [];
+    const end = () => { if (run.length >= 4) out.push([run, 'cordon', 0]); run = []; };
+    for (let i = 0; i < n; i++) { if ((shut[i] && shut[i + 1]) || (wet[i] && wet[i + 1])) { end(); continue; } if (!run.length) run.push(Math.round(P[i][0] * 20), Math.round(P[i][1] * 20)); run.push(Math.round(P[i + 1][0] * 20), Math.round(P[i + 1][1] * 20)); } end();
+  }
+  map.walls.push(...out); return map.sealed = { x1, x2, z1, z2, runs: out.length };
+}
+
 export function wallRuns(raw, land) {
-  const [q, kind, h10] = raw, out = [], h = h10 ? h10 / 10 : HIGH[kind] ?? 1.5, t = kind === 'city_wall' ? (h > 5 ? 1.6 : 0.7) : kind === 'fence' ? 0.05 : 0.38;
+  const [q, kind, h10] = raw, out = [], h = h10 ? h10 / 10 : HIGH[kind] ?? 1.5, t = kind === 'cordon' ? 0.34 : kind === 'city_wall' ? (h > 5 ? 1.6 : 0.7) : kind === 'fence' ? 0.05 : 0.38;
   // the map has a few leftover scraps of railing, a stride long, standing in the road by themselves
   if (kind === 'fence') { let all = 0; for (let k = 0; k + 3 < q.length; k += 2) all += Math.hypot(q[k + 2] - q[k], q[k + 3] - q[k + 1]) / 20; if (all < 4) return out; }
   if (h < 0.3) return out; const own = ((Math.abs(q[0] * 7 + q[1] * 13) % 6) | 0) * 0.011;      // where two walls meet, one is a finger higher

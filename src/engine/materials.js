@@ -203,9 +203,11 @@ export function surface(o) {
   }
   // cut stone: blocks laid in courses, each with its own tone, the joints sunk between them
   if (o.courses) {
-    const [bw, bh, jw = 0.012, deep = 0.55] = o.courses, row = g.uv.y.div(bh).floor().toVar(), q = vec2(g.uv.x.div(bw).add(row.mod(2).mul(0.5)), g.uv.y.div(bh)).toVar(), cell = q.floor().toVar(), f = q.fract().toVar();
+    // `uneven`: hand-squared stone, no two courses cut to the same length, each face a little out of true
+    const [bw0, bh, jw = 0.012, deep = 0.55] = o.courses, row = g.uv.y.div(bh).floor().toVar(), rh = o.uneven ? hashOf(vec2(row, 3.7)).toVar() : null, bw = o.uneven ? rh.mul(0.75).add(0.7).mul(bw0).toVar() : float(bw0), q = vec2(g.uv.x.div(bw).add(o.uneven ? rh.mul(17.3) : row.mod(2).mul(0.5)), g.uv.y.div(bh)).toVar(), cell = q.floor().toVar(), f = q.fract().toVar();
     const d = vec2(min(f.x, f.x.oneMinus()).mul(bw), min(f.y, f.y.oneMinus()).mul(bh)).toVar(), px = positionWorld.sub(cameraPosition).length().mul(0.0011).toVar(), soft = max(px, jw * 0.6).toVar();
     const j = smoothstep(soft.add(jw), jw * 0.4, min(d.x, d.y)).mul(smoothstep(0.09, 0.02, px)).toVar();
+    if (o.uneven) { const t = hashOf(cell.add(41.3)).toVar(), v = hashOf(cell.add(9.1)).toVar(); color = color.mul(mix(vec3(0.93, 0.96, 1.0), vec3(1.07, 1.01, 0.92), t)).mul(v.sub(0.5).mul(o.uneven).add(1)); n = n.add(vec3(t.sub(0.5), v.sub(0.5), 0).mul(0.22)); }
     color = color.mul(hashOf(cell.add(o.courses[0])).sub(0.5).mul(0.26).add(1)).mul(mix(vec3(1), vec3(deep).mul(vec3(1.02, 1, 0.94)), j)); ao = ao.mul(mix(float(1), float(0.55), j));
     n = n.add(vec3(select(d.x.lessThan(d.y), f.x.sub(0.5).sign(), float(0)), select(d.y.lessThanEqual(d.x), f.y.sub(0.5).sign(), float(0)), 0).mul(j.mul(0.7)));
   }
@@ -332,8 +334,10 @@ export function bark() {
 export function ironwork(map, o) {
   const t = texture(map, uv()).r, fine = max(fwidth(uv().x).mul(0.6), fwidth(uv().y)), sheet = uniform(0.0016), make = (name, extra) => { const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, ...o, ...extra }); m.name = name; return m; };
   const bars = make('railing', { transparent: true, depthWrite: false, forceSinglePass: true }), trace = make('railing, where it is', {});
-  bars.opacityNode = t; bars.aoNode = skySeen(positionWorld, normalize(normalWorldGeometry)); trace.maskNode = t.greaterThan(mix(0.3, -0.01, smoothstep(sheet, sheet.mul(1.7), fine))); trace.maskShadowNode = t.greaterThan(0.35);
-  trace.mrtNode = mrt({ output: vec4(packNormalToRGB(normalView), 0) });      // 0: something you see through, for temporal.js
+  const soft = bars.userData.soft = uniform(1.2); bars.opacityNode = texture(map, uv()).bias(soft).r; bars.aoNode = skySeen(positionWorld, normalize(normalWorldGeometry)); trace.maskNode = t.greaterThan(mix(0.3, -0.01, smoothstep(sheet, sheet.mul(1.7), fine))); trace.maskShadowNode = t.greaterThan(0.35);
+  const near = uniform(0.5), thin = smoothstep(sheet.mul(near), sheet.mul(1.7), fine);
+  trace.mrtNode = mrt({ output: vec4(packNormalToRGB(normalView), thin.oneMinus()) });      // 0: something you see through, for temporal.js. Close by, a bar is wide enough to be followed like anything else
+  trace.userData.near = near;
   trace.userData.sheet = sheet; return { bars, trace };
 }
 

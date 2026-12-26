@@ -1,7 +1,7 @@
 // CINZA — the ground Porto stands on. Heights every two metres from the real hills, what the
 // ground is made of every half metre, the line of the river bank, and how much sky is seen
 // from where. Everything else in the city asks here before it puts a foot down.
-import { separate } from './shape.js';
+import { separate, cordon } from './shape.js';
 import { Batch } from './batch.js';
 import * as THREE from 'three';
 import { track, BASE } from '../engine/assets.js';
@@ -27,6 +27,7 @@ export class Land {
     this.vol = light.subarray(0, LX * LY * LZ * 4); this.tops = light.subarray(LX * LY * LZ * 4, LX * LY * LZ * 4 + Math.round(map.box.x2 - map.box.x1) * Math.round(map.box.z2 - map.box.z1)); this.shade = light.subarray(LX * LY * LZ * 4 + this.tops.length);
     this.TW = Math.round(this.box.x2 - this.box.x1); this.TD = Math.round(this.box.z2 - this.box.z1);
     this.L = [LX, LY, LZ, C, STEP];
+    cordon(this);
     this._textures(bounce);
   }
 
