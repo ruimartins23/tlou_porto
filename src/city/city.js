@@ -9,6 +9,7 @@ import { surface, farCity, foliage, bark, card } from '../engine/materials.js';
 import { LAYER } from '../engine/shadows.js';
 import { building, wallRuns, churchFront, TILE } from './shape.js';
 import { Batch } from './batch.js';
+import { Arena } from './arena.js';
 import { BODY, SHOT, SIGHT, ALL } from '../engine/physics.js';
 
 const NEAR = 105, KEEP = 140;        // metres from the player to the edge of a detailed square
@@ -28,7 +29,7 @@ export class City {
     };
     this.shape = new THREE.MeshBasicNodeMaterial({ fog: false }); this.shape.name = 'city shape';
     this.tiles = new Map(); this.jobs = new Map(); this.next = 0; this.ready = []; this.queue = []; this.detail = 1;
-    this.stats = { near: 0, far: 0, built: 0 };
+    this.stats = { near: 0, far: 0, built: 0 }; this.sorted = new THREE.Vector3(1e9, 0, 0);
   }
 
   // Start the builders and raise the whole city once, plainly.
@@ -55,6 +56,26 @@ export class City {
     const loose = new Map(); for (const { t, d } of got) for (const c of d.loose) { if (!loose.has(c.mat)) loose.set(c.mat, []); loose.get(c.mat).push({ t, c }); }
     for (const [mat, l] of loose) { const C = l.map((x) => x.c); let b = 0; const items = l.map(({ t, c }) => { const it = { t, box: Batch.box(c.p), i: move(c.i, b) }; b += c.p.length / 3; return it; }), cast = mat !== 'tuft'; put({ position: join(C, 'p', 3), normal: join(C, 'n', 3), uv: join(C, 'uv', 2), color: C.every((c) => c.c) ? join(C, 'c', 3) : null }, items, this.mats[mat], null, cast).layers.enable(cast ? LAYER.CITY : LAYER.FLAT); }
     this.stats.verts = base;
+  }
+
+  // Room for the detailed squares, made while the curtain is still down.
+  arenas(renderer) {
+    if (!this.batched) return; const m = this.mats, solid = {}, only = (l) => (q) => q.set(l), also = (l) => (q) => q.enable(l), lit = () => {}, bare = ['position', 'normal'];
+    for (const k of ['wall', 'tiles0', 'tiles1', 'tiles2', 'tiles3', 'slabs', 'stone', 'plinth', 'roof', 'iron', 'planks', 'zinc', 'paint', 'glass', 'dark', 'rubble', 'steps', 'bark', 'ashlar', 'azul']) solid[k] = { mat: m[k], layers: lit };
+    solid['#shape'] = { mat: this.shape, uses: bare, layers: only(LAYER.CITY), cast: true }; solid['#flat'] = { mat: this.shape, uses: bare, layers: only(LAYER.FLAT) };
+    this.solid = new Arena(renderer, this.root, { layout: { position: 3, normal: 3, color: 3 }, kinds: solid, verts: 1.5e6, pages: 2 });
+    this.cards = new Arena(renderer, this.root, { layout: { position: 3, normal: 3, uv: 2, color: 3 }, verts: 3.2e5, kinds: {
+      rail: { mat: m.rail, uses: [...bare, 'uv'], layers: lit }, '#rail': { mat: m.railTrace, uses: [...bare, 'uv'], layers: only(LAYER.CITY), cast: true }, leaf: { mat: m.leaf, layers: also(LAYER.CITY), cast: true }, tuft: { mat: m.tuft, layers: also(LAYER.FLAT) } } });
+  }
+
+  // One detailed square, ready to be written in.
+  _plot(d) {
+    const cube = (b) => new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5])), all = [];
+    if (d.p.length) { const draws = d.parts.filter((p) => p.i.length).map((p) => [p.mat, p.from, p.i.length]); if (d.shape.length) draws.push(['#shape', 0, d.shape.length]); if (d.flat.length) draws.push(['#flat', d.shape.length, d.flat.length]); all.push(this.solid.plan({ position: d.p, normal: d.n, color: d.c }, d.ix, draws, cube(d.box))); }
+    for (const c of d.loose) all.push(this.cards.plan({ position: c.p, normal: c.n, uv: c.uv, color: c.c || new Float32Array(c.p.length).fill(1) }, c.i, c.mat === 'rail' ? [['rail', 0, c.i.length], ['#rail', 0, c.i.length]] : [[c.mat, 0, c.i.length]], cube(c.box)));
+    // the big pieces one a frame, the odds and ends together
+    const [first, ...rest] = all, small = rest.flatMap((a) => a.steps), steps = d.p.length ? [...first.steps, () => small.forEach((s) => s())] : [() => all.forEach((a) => a.steps.forEach((s) => s()))];
+    return { steps, show: () => all.forEach((a) => a.show()), drop: () => all.forEach((a) => a.drop()) };
   }
 
   _plain(t, on) { t.hidden = !on; if (t.far) t.far.visible = on; }
@@ -86,13 +107,14 @@ export class City {
     return g;
   }
 
-  _drop(g) { g.removeFromParent(); for (const o of g.userData.geos) o.dispose(); }
+  _drop(g) { if (g.drop) return g.drop(); g.removeFromParent(); for (const o of g.userData.geos) o.dispose(); }
 
   _far(t, p) { const h = TILE / 2; return Math.hypot(Math.max(0, Math.abs(p.x - t.cx) - h), Math.max(0, Math.abs(p.z - t.cz) - h)); }
 
   // Keep the detailed squares round the player. One is put up or taken down per frame.
   update(p, shadows) {
     this.batch?.sort(p); this.land.batch?.sort(p);
+    if (this.solid && (this.fresh || this.sorted.distanceToSquared(p) > 150)) { this.fresh = false; this.sorted.copy(p); this.solid.sort(p); this.cards.sort(p); }
     for (const t of this.tiles.values()) {
       const d = this._far(t, p);
       if (d < NEAR * this.detail && !t.want) { t.want = true; this.queue.push(t); }
@@ -103,8 +125,16 @@ export class City {
       while (this.queue.length && this.jobs.size < this.workers.length) { const t = this.queue.shift(); t.asked = true; this._ask(t, true).then((d) => { t.asked = false; this.ready.push([t, d]); }); }
     }
     // what was asked for and is no longer wanted costs nothing and must not pile up
-    let next = this.ready.shift(); while (next && !(next[1] ? next[0].want : next[0].near && !next[0].want)) next = this.ready.shift();
-    if (!next) return;
+    const R = this.ready; while (R.length && !(R[0][1] ? R[0][0].want : R[0][0].near && !R[0][0].want)) { this.putting?.drop(); this.putting = null; R.shift(); }
+    if (!R.length) return;
+    // a square is written in over a few frames, and shown when all of it is there
+    if (this.solid && R[0][1]) {
+      const [t, d] = R[0], plot = this.putting ||= d.p.length || d.loose.length ? this._plot(d) : { steps: [], empty: true };
+      if (plot.steps.length) { plot.steps.shift()(); if (plot.steps.length) return; }
+      R.shift(); this.putting = null; if (plot.empty) return; plot.show(); this.fresh = true; this.stats.built++; t.near = plot; this._plain(t, false);
+      if (shadows) for (const r of shadows.rings.slice(2)) r.seen.set(1e6, 0, 0); return;
+    }
+    const next = R.shift();
     const [t, d] = next;
     if (d && t.want) { t.near = this._mesh(d, t, true); if (t.near) { this.root.add(t.near); this._plain(t, false); } }
     else if (t.near && !t.want) { this._drop(t.near); t.near = null; this._plain(t, true); }

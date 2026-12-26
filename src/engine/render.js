@@ -6,7 +6,7 @@
 //   the lit scene                  sun in cascaded shadow, skylight from the baked volume
 //   temporal upscaling             drawn smaller, rebuilt at full size from many frames
 //   light in the air               the sun's shadow maps, walked through
-//   the weapon in hand             its own pass, so it never sinks into a wall
+//   rain                           its own pass, at full size, and only when there is any
 //   bloom, film response, grade
 import { teach } from './bounce.js';
 import * as THREE from 'three';
@@ -21,6 +21,7 @@ import { SunAir } from './air.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ClipShadows, LAYER, mask } from './shadows.js';
 import { NOISE } from './materials.js';
+import { look, after } from '../city/batch.js';
 
 export const VIEW_LAYER = LAYER.HAND;
 
@@ -66,7 +67,7 @@ export class Engine {
   }
 
   async init() {
-    await this.renderer.init();
+    await this.renderer.init(); const { scene } = this;
     // A shader once made is kept. Left alone, three drops each one the moment nothing on
     // screen wears it, and makes it again, in the middle of a frame, when you turn back.
     this.renderer._nodes.nodeBuilderCache.delete = () => false;
@@ -79,7 +80,15 @@ export class Engine {
       if (wait || o.scene !== this.scene) return make(o, wait);
       const mine = []; make(o, mine); for (const p of mine) { this.making.add(p); p.then(() => { this.making.delete(p); this.made++; }); }
     };
+    // Three can ask the card whether a thing could be seen, but it ends the question even when
+    // the thing was never drawn, its shader still being made, and that throws the whole pass away.
+    const end = back.finishRender.bind(back), told = back.resolveOccludedAsync.bind(back);
+    back.finishRender = (ctx) => { const d = back.get(ctx); if (ctx.occlusionQueryCount > 0 && !d.lastOcclusionObject?.occlusionTest) d.occlusionQueryIndex = Math.max(d.occlusionQueryIndex, ctx.occlusionQueryCount); return end(ctx); };
+    back.resolveOccludedAsync = (ctx) => { const d = back.get(ctx); if (d.currentOcclusionQueryObjects?.includes(undefined)) d.currentOcclusionQueryObjects = null; return told(ctx); };
     this.renderer._pipelines._releaseProgram = this.renderer._pipelines._releasePipeline = () => {};
+    // At the start of a pass the big batches find out what its camera sees.
+    const r = this.renderer, walk = r._projectObject;
+    r._projectObject = function (o, camera, ...rest) { if (o !== scene) return walk.call(this, o, camera, ...rest); const hidden = look(camera); walk.call(this, o, camera, ...rest); after(hidden); };
     // The river's mirror is drawn from inside another pass. What follows it in that pass would
     // be taken for lit the way the mirror was, and get a second shader made for nothing.
     const lights = this.renderer.lighting, done = lights.finishRender.bind(lights);
@@ -194,6 +203,9 @@ export class Engine {
 
     const hand = pass(scene, this.handCamera, { samples: q.taa ? 4 : 0 });
     const h = hand.getTextureNode();
+    // Only the rain is drawn there now. Dry, two empty frames wipe it clean and then it rests.
+    const drawHand = hand.updateBefore.bind(hand); let rest = 2;
+    hand.updateBefore = (frame) => { if (this.rain?.drops.visible || this.rain?.rings.visible) rest = 2; else if (rest-- <= 0) { rest = 0; return; } drawHand(frame); };
     this.rain?.wire(this.scaled.at(-1).getTextureNode('depth'), camera);
     this.setScale(1);
     let far = img.rgb;
@@ -249,7 +261,11 @@ export class Engine {
     this.dome?.position.copy(h.position);
     this._ahead.set(0, 0, -1).applyQuaternion(h.quaternion).setY(0).normalize();
     this.shadows.update(h.position, this._ahead);
+    // Everything is where it is for the whole frame. Left to itself each of the seven passes
+    // would walk the scene and work it all out again.
+    this.scene.updateMatrixWorld(); this.scene.matrixWorldAutoUpdate = false;
     this.pipeline.render();
+    this.scene.matrixWorldAutoUpdate = true;
   }
 
   // Passes run once per animation frame however often they are asked for. Timings that draw

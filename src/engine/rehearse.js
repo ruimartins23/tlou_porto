@@ -4,6 +4,7 @@
 // textures sent to the card, and that can take longer than a whole frame. So one of each is
 // drawn behind the loading curtain, the hidden ones too, and nothing has a first time later.
 import * as THREE from 'three';
+import { rehearsal } from '../city/batch.js';
 
 const kindOf = (o, m) => `${m.uuid}|${Object.keys(o.geometry.attributes).sort()}|${o.isSkinnedMesh ? 's' : ''}|${o.isInstancedMesh || o.count > 1 ? o.uuid : ''}|${o.receiveShadow}|${o.castShadow}|${o.layers.mask}`;
 
@@ -35,7 +36,7 @@ export async function rehearse(engine, { extra = [], water = null, batch = 48, l
   const eye = engine.camera, was = [eye.position.clone(), eye.quaternion.clone()], cull = water?.frustumCulled;
   if (water) { eye.position.set(water.position.x, water.position.y + 9, water.position.z); eye.quaternion.set(0, 0, 0, 1); water.frustumCulled = false; }
   // a WebGL that cannot make shaders on the side makes each while everything waits: do what fits
-  const back = engine.renderer.backend, old = !back.isWebGPUBackend && !back.parallel, began = performance.now(); if (old) { batch = 8; limit = 9000; }
+  rehearsal.on = true; const back = engine.renderer.backend, old = !back.isWebGPUBackend && !back.parallel, began = performance.now(); if (old) { batch = 8; limit = 9000; }
   for (let i = 0, n; i < cast.length; i += n) {
     if (i < kinds && performance.now() - began > limit) i = kinds;
     n = i < kinds ? Math.min(batch, kinds - i) : 700;
@@ -49,7 +50,7 @@ export async function rehearse(engine, { extra = [], water = null, batch = 48, l
     progress(Math.min(1, (i + n) / kinds) * 0.3);
     await new Promise((ok) => setTimeout(ok));
   }
-  if (water) { eye.position.copy(was[0]); eye.quaternion.copy(was[1]); water.frustumCulled = cull; }
+  rehearsal.on = false; if (water) { eye.position.copy(was[0]); eye.quaternion.copy(was[1]); water.frustumCulled = cull; }
   wings.removeFromParent(); for (const o of [...wings.children]) o.removeFromParent();
   // they are all being made at once now, on every core there is
   await engine.ready((k) => progress(0.3 + k * 0.7));

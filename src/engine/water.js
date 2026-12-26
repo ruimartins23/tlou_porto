@@ -36,6 +36,12 @@ export function makeWater({ x1, x2, z1, z2, y, time }) {
   const eye = mirror.reflector.getVirtualCamera.bind(mirror.reflector);
   mirror.reflector.getVirtualCamera = (camera) => { const v = eye(camera); v.layers.set(0); return v; };
   mesh.add(mirror.target);
+  // Drawing the city twice is only worth it to somebody who can see the river. The water goes
+  // last, so the graphics card can say whether any of it showed between the houses, and until
+  // it does the mirror keeps the picture it had.
+  mesh.occlusionTest = true; mesh.renderOrder = 6;
+  const reflect = mirror.reflector.updateBefore.bind(mirror.reflector);
+  mirror.reflector.updateBefore = (frame) => { if (!frame.renderer.isOccluded(mesh)) reflect(frame); };
   const on = uniform(1);
 
   m.colorNode = mix(vec3(0.030, 0.040, 0.030), vec3(0.060, 0.066, 0.046), smoothstep(0.8, 1.6, h0));

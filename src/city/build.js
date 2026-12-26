@@ -328,20 +328,21 @@ function grass(q, [x, z, n, w, tall]) {
 // Everything solid shares one set of corners; each material, and the plain shape that casts
 // the shadows, is a list of which corners it uses.
 function pack(q) {
-  const all = [...q.buckets.values()], solid = all.filter((b) => !SOLID.has(b.mat.uuid)), cards = all.filter((b) => SOLID.has(b.mat.uuid)), move = [], parts = [];
+  // what casts a shadow comes first, so that its plain copy is one stretch of the same list
+  const all = [...q.buckets.values()], solid = all.filter((b) => !SOLID.has(b.mat.uuid)).sort((a, b) => !!b.cast - !!a.cast), cards = all.filter((b) => SOLID.has(b.mat.uuid)), move = [], parts = [];
   const n = solid.reduce((s, b) => s + b.p.length / 3, 0), p = new Float32Array(n * 3), nr = new Float32Array(n * 3), c = new Float32Array(n * 3).fill(1); let uv = null, look = null, at = 0;
-  const ni = solid.reduce((s, b) => s + (b.cast ? b.i.length : 0), 0), shape = new Uint32Array(ni), rest = []; let si = 0;
+  const ix = new Uint32Array(solid.reduce((s, b) => s + b.i.length, 0)); let si = 0, casts = 0;
   for (const b of solid) {
     p.set(b.p, at * 3); nr.set(b.n, at * 3); if (b.c.length) c.set(b.c, at * 3);
     if (b.mat.uuid === 'far') { uv ||= new Float32Array(n * 2); look ||= new Float32Array(n * 2); uv.set(b.uv, at * 2); look.set(b.look, at * 2); }
-    const i = new Uint32Array(b.i.length); for (let k = 0; k < i.length; k++) i[k] = b.i[k] + at; if (b.cast) { shape.set(i, si); si += i.length; } else for (const k of i) rest.push(k);
-    parts.push({ mat: b.mat.uuid, i }); move.push(i.buffer); at += b.p.length / 3;
+    const from = si; for (const k of b.i) ix[si++] = k + at; if (b.cast) casts = si;
+    parts.push({ mat: b.mat.uuid, from, i: ix.subarray(from, si) }); at += b.p.length / 3;
   }
-  const flat = new Uint32Array(rest); move.push(p.buffer, nr.buffer, c.buffer, shape.buffer, flat.buffer); if (uv) move.push(uv.buffer, look.buffer);
+  move.push(p.buffer, nr.buffer, c.buffer, ix.buffer); if (uv) move.push(uv.buffer, look.buffer);
   const loose = cards.map((b) => { const o = { mat: b.mat.uuid, p: new Float32Array(b.p), n: new Float32Array(b.n), uv: new Float32Array(b.uv), c: b.c.length ? new Float32Array(b.c) : null, i: new Uint32Array(b.i) }; move.push(o.p.buffer, o.n.buffer, o.uv.buffer, o.i.buffer); if (o.c) move.push(o.c.buffer); return o; });
   // how big it is, measured here so the picture never has to wait for it
   const box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
   for (let k = 0; k < p.length; k += 3) for (let a = 0; a < 3; a++) { const v = p[k + a]; if (v < box[a]) box[a] = v; if (v > box[a + 3]) box[a + 3] = v; }
   for (const o of loose) { const b = o.box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let k = 0; k < o.p.length; k += 3) for (let a = 0; a < 3; a++) { const v = o.p[k + a]; if (v < b[a]) b[a] = v; if (v > b[a + 3]) b[a + 3] = v; } }
-  return { p, n: nr, c, uv, look, shape, flat, parts, loose, box, move };
+  return { p, n: nr, c, uv, look, ix, shape: ix.subarray(0, casts), flat: ix.subarray(casts), parts, loose, box, move };
 }

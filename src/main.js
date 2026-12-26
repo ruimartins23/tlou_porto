@@ -121,11 +121,11 @@ window.addEventListener('resize', resize);
 const audio = new GameAudio();
 const [land] = await Promise.all([Land.load(), loadProps()]);
 const world = new World(scene, engine.u.time, land);
-const city = world.city = new City(scene, land, world, { batched: engine.renderer.backend.isWebGPUBackend === true });
+const city = world.city = new City(scene, land, world, { batched: engine.renderer.backend.isWebGPUBackend === true && !location.search.includes('loose') });
 city.solids(world.physics);
 buildDistricts(world, land);
 land.build(scene, groundMaterial(land, await stackOf(['stone_tiles_03', 'large_grey_tiles', 'worn_asphalt', 'rock_ground_02', 'leafy_grass'], BASE)), world.mats.graniteBig, city.shape, LAYER, city.batched);
-await city.raise();
+await city.raise(); city.arenas(renderer);
 // Merge the static city into one mesh per material per spatial cell. The scene is ~2600
 // separately-added meshes and almost every one was its own draw call; the triangle count
 // was never the problem. Originals stay in the graph (hidden) so ground and line-of-sight
@@ -957,7 +957,7 @@ function frame() {
 
   engine.u.time.value = propTime.value = gameClock.value = t;
   near.update(camera.position, dt);
-  city.update(camera.position, engine.shadows);
+  city.update(camera.position, engine.shadows); staged.batch?.sort(camera.position);
   const eye = started ? player.position : camera.position;
   enterRoom(eye);
   engine.u.floor.value = land.at(camera.position.x, camera.position.z) - 4;
@@ -1001,7 +1001,7 @@ function frame() {
 // is seen the driver compiles it mid-frame and the game hitches as you enter new areas.
 await texturesReady();                              // the scans, the city's and everybody's
 light(scene);
-const staged = stage(scene);
+const staged = stage(scene, { batched: city.batched });
 engine.shadows.reset();
 engine.render();
 // every light placed at build time also lights the weapon layer (lights added later go
@@ -1091,12 +1091,8 @@ installTestHooks({
   setEnemiesActive: (on) => { combatArmed = on; for (const e of enemies) if (!e.dead) e.setActive(on && due(e, story) && e.group.position.distanceTo(player.position) < 100); },
   setTestMode: (on) => { testMode = on; if (on) document.exitPointerLock?.(); },
   clearanceAhead: () => {
-    const rc = new THREE.Raycaster(camera.position.clone(), player.forward(), 0.2, 60);
-    rc.camera = camera;
-    const inCam = (o) => { let q = o; while (q) { if (q === camera) return true; q = q.parent; } return false; };
-    const hit = rc.intersectObjects(scene.children, true)
-      .filter((h) => h.object.isMesh && h.object.visible && !inCam(h.object))[0];
-    return hit ? hit.distance : 60;
+    const o = player.position, d = player.forward(), h = world.physics.raycast(o.x, o.y, o.z, d.x, d.y, d.z, 60);
+    return h ? h.t : 60;
   },
   // run the game forward without drawing it
   advance: (sec) => { for (let n = Math.round(sec * 60); n > 0; n--) tick(1 / 60); },
