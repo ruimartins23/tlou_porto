@@ -794,6 +794,8 @@ What was wrong, and what was done:
   side and a kerb on the high side. Where it doubles back the two flights share the corner.
 - **Feet on the treads.** The player, Beatriz and the infected walk on the stairs themselves; before, they
   walked on the hill underneath.
+- **Dark triangles on banks.** Ground steeper than about fifty degrees was painted by the rules for walls,
+  one facet at a time. Now a hillside stays ground, and near a cliff it changes grain by grain.
 - **Capping stones** on walls had no underside, and from below you saw the sky through them.
 
 `artifacts/staircheck.mjs` walks 185 flights, up and down, in the middle and along both edges, and again

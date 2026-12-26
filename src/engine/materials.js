@@ -140,7 +140,8 @@ function project(o) {
   const P = o.local ? positionGeometry.mul(o.local) : positionWorld;
   const N = (o.local ? normalize(normalGeometry) : normalize(normalWorldGeometry)).toVar();
   const an = abs(N).toVar();
-  const up = an.y.greaterThan(max(an.x, an.z).mul(o.roof ? 0.35 : 0.85)).toVar();
+  // a hillside is ground however steep it is: only near a cliff does it turn into a wall, and it does so grain by grain, not triangle by triangle
+  const up = an.y.greaterThan(max(an.x, an.z).mul(o.soil ? interleavedGradientNoise(screenCoordinate.xy).mul(0.22).add(0.3) : o.roof ? 0.35 : 0.85)).toVar(), level = o.soil ? smoothstep(0.55, 0.88, an.y).toVar() : select(up, float(1), float(0));
   const sy = sign(N.y);
   // which way the wall faces, to the nearest sixteenth of a turn: streets run at any angle
   const part = Math.PI / 8, q = atan(N.x, N.z).div(part).round().mul(part).toVar(), H = vec2(sin(q), cos(q)).toVar();
@@ -155,7 +156,7 @@ function project(o) {
   const uv = select(up, uvUp, vec2(along, P.y)).toVar();
   const T = select(up, tUp, T0).toVar();
   const B = select(up, bUp, vec3(0, 1, 0)).toVar();
-  return { P, N, uv, T, B, up };
+  return { P, N, uv, T, B, up, level };
 }
 
 const turn = (uv, a) => vec2(uv.x.mul(Math.cos(a)).sub(uv.y.mul(Math.sin(a))), uv.x.mul(Math.sin(a)).add(uv.y.mul(Math.cos(a))));
@@ -223,12 +224,12 @@ export function surface(o) {
     // Rain runs down where a gutter leaked or a sill drips, not every so many metres: two runs of
     // different width that never fall into step, and only in some places.
     const streak = texture(NOISE, vec2(g.uv.x.div(5.3).add(mid.r.mul(0.012)), g.uv.y.div(31))).b.mul(0.6).add(texture(NOISE, vec2(g.uv.x.div(1.7).add(0.37), g.uv.y.div(13))).g.mul(0.4)).toVar();
-    const k = smoothstep(0.5, 0.78, streak).mul(smoothstep(0.34, 0.62, far.r.mul(0.55).add(mid.b.mul(0.45))).mul(0.85).add(0.15)).mul(o.grime).mul(select(g.up, float(0.3), float(1)));
+    const k = smoothstep(0.5, 0.78, streak).mul(smoothstep(0.34, 0.62, far.r.mul(0.55).add(mid.b.mul(0.45))).mul(0.85).add(0.15)).mul(o.grime).mul(mix(float(1), float(0.3), g.level));
     color = color.mul(mix(vec3(1), vec3(0.46, 0.43, 0.38), k));
   }
   if (o.moss) {
     const k = smoothstep(float(0.72).sub(float(o.moss).mul(0.4)), 0.8, mid.b.mul(0.6).add(far.g.mul(0.4)).add(float(1).sub(ao).mul(0.35)))
-      .mul(select(g.up, float(1), float(0.45))).mul(0.85).toVar();
+      .mul(mix(float(0.45), float(1), g.level)).mul(0.85).toVar();
     color = mix(color, vec3(0.075, 0.095, 0.032).mul(D.g.mul(1.6).add(0.45)), k);
     rough = mix(rough, float(0.97), k);
   }
@@ -237,9 +238,9 @@ export function surface(o) {
     // damp first darkens the joints, then stands in the low places and goes still
     const low = far.g.mul(0.6).add(mid.r.mul(0.4)).toVar();
     const rained = smoothstep(0.13, 0.30, openAt(positionWorld.add(vec3(0, 1.2, 0))).a).toVar();     // not under a roof
-    const damp = max(smoothstep(0.34, 0.62, low.add(float(1).sub(ao).mul(0.25))), rain.mul(0.82)).mul(wetness).mul(select(g.up, float(1), float(0.25))).mul(rained).toVar();
+    const damp = max(smoothstep(0.34, 0.62, low.add(float(1).sub(ao).mul(0.25))), rain.mul(0.82)).mul(wetness).mul(mix(float(0.25), float(1), g.level)).mul(rained).toVar();
     const edge = float(1).sub(float(o.wet).mul(0.39)).sub(rain.mul(0.07)).toVar();
-    const pool = mirror = smoothstep(edge, edge.add(0.075), low.add(float(1).sub(D.g).mul(0.14))).mul(wetness).mul(select(g.up, float(1), float(0))).mul(rained).toVar();
+    const pool = mirror = smoothstep(edge, edge.add(0.075), low.add(float(1).sub(D.g).mul(0.14))).mul(wetness).mul(g.level).mul(rained).toVar();
     color = color.mul(mix(float(1), float(0.56), damp)).mul(mix(float(1), float(0.62), pool));
     rough = mix(mix(rough, rough.mul(0.62), damp), float(0.045), pool);
     n = mix(n, vec3(0, 0, 1), pool.mul(0.94));
@@ -298,7 +299,7 @@ export function groundMaterial(land, stack) {
   const pick = (...v) => v.slice(1).reduce((a, q, i) => select(kind.greaterThan(i + 0.5), q, a), v[0]);
   // setts, slabs, asphalt, earth, grass
   return surface({
-    name: 'ground', stack, layer: int(kind), size: pick(float(2.9), float(3.1), float(4.2), float(3.4), float(2.6)),
+    name: 'ground', soil: true, stack, layer: int(kind), size: pick(float(2.9), float(3.1), float(4.2), float(3.4), float(2.6)),
     tint: pick(vec3(0.98, 0.99, 1.04), vec3(1.0, 1.02, 1.08), vec3(0.74, 0.75, 0.77), vec3(0.96, 0.90, 0.80), vec3(0.80, 0.85, 0.60)).mul(edge),
     moss: pick(float(0.42), float(0.34), float(0.30), float(0.55), float(0.2)), wet: pick(float(0.9), float(0.55), float(0.85), float(0.5), float(0.1)), bump: 1.25, vary: 0.32,
   });
