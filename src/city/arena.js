@@ -3,7 +3,7 @@
 // the lists of the materials it uses. Nothing is made and nothing thrown away on the way.
 import * as THREE from 'three';
 import { IndirectStorageBufferAttribute } from 'three/webgpu';
-import { shell, wire } from './batch.js';
+import { shell, wire, plainly } from './batch.js';
 
 // Which stretches of a buffer are free.
 class Room {
@@ -25,6 +25,7 @@ class Page {
     for (const [k, size] of Object.entries(layout)) this.attr[k] = make(new THREE.BufferAttribute(new Float32Array(verts * size), size), back.createAttribute);
     this.index = make(new THREE.BufferAttribute(new Uint32Array(n), 1), back.createIndexAttribute);
     this.args = make(new IndirectStorageBufferAttribute(new Uint32Array(SLOTS * 5), 5), back.createIndirectStorageAttribute);
+    this.numbers = new Uint32Array(SLOTS * 5); plainly(arena.renderer, this.args, this.numbers);
     for (const [kind, k] of Object.entries(arena.kinds)) {
       const set = { cells: [] }, m = wire(shell(Object.fromEntries((k.uses || Object.keys(layout)).map((a) => [a, this.attr[a]])), this.index, this.args, k.mat), set);
       m.name = 'street'; m.userData.own = m.userData.baked = m.userData.city = true; m.castShadow = !!k.cast; m.receiveShadow = true; k.layers(m.layers); arena.root.add(m); this.sets.set(kind, set);
@@ -36,7 +37,7 @@ class Page {
 export class Arena {
   // layout: { position: 3, … }; kinds: { name: { mat, uses, layers(l), cast } }
   constructor(renderer, root, { layout, kinds, verts, pages = 1 }) {
-    Object.assign(this, { back: renderer.backend, root, layout, kinds, verts }); this.pages = []; for (let i = 0; i < pages; i++) this.pages.push(new Page(this));
+    Object.assign(this, { renderer, back: renderer.backend, root, layout, kinds, verts }); this.pages = []; for (let i = 0; i < pages; i++) this.pages.push(new Page(this));
   }
 
   // data: { position, normal, … }, i: indices from 0, draws: [[kind, from, count]]. Gives back the
@@ -46,8 +47,8 @@ export class Arena {
     for (const p of this.pages) { v = p.verts.take(nv); if (v < 0) continue; x = p.idx.take(ni); if (x < 0) { p.verts.give(v, nv); continue; } s = p.slots.take(draws.length); if (s < 0) { p.verts.give(v, nv); p.idx.give(x, ni); continue; } page = p; break; }
     if (!page) { if (nv > this.verts) this.verts = nv; page = new Page(this); this.pages.push(page); v = page.verts.take(nv); x = page.idx.take(ni); s = page.slots.take(draws.length); }
     const args = new Uint32Array(draws.length * 5); draws.forEach(([, from, count], k) => args.set([count, 1, x + from, v, 0], k * 5));
-    const cells = draws.map(([kind], k) => [page.sets.get(kind), { box, spans: [{ box, at: (s + k) * 20 }] }]);
-    const steps = Object.entries(this.layout).map(([k, size]) => () => page.write(page.attr[k], v * size, data[k])); steps.push(() => { page.write(page.index, x, i); page.write(page.args, s * 5, args); });
+    const cells = draws.map(([kind, , count], k) => [page.sets.get(kind), { box, spans: [{ box, n: count, at: (s + k) * 20 }] }]);
+    const steps = Object.entries(this.layout).map(([k, size]) => () => page.write(page.attr[k], v * size, data[k])); steps.push(() => { page.write(page.index, x, i); page.numbers.set(args, s * 5); });
     return {
       steps, show: () => { for (const [set, c] of cells) set.cells.push(c); },
       drop: () => { for (const [set, c] of cells) { const k = set.cells.indexOf(c); if (k >= 0) set.cells.splice(k, 1); } page.verts.give(v, nv); page.idx.give(x, ni); page.slots.give(s, draws.length); },

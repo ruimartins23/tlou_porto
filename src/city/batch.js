@@ -6,13 +6,16 @@ import { IndirectStorageBufferAttribute } from 'three/webgpu';
 
 const _m = new THREE.Matrix4(), _f = new THREE.Frustum(), _b = new THREE.Box3(), _c = new THREE.Vector3();
 const KNOWN = new Set();
+// One square is in the lists of a dozen materials, with the same box in each: asked once a pass.
+let turn = 0;
+const sees = (b) => (b.turn === turn ? b.seen : (b.turn = turn, b.seen = _f.intersectsBox(b)));
 export const rehearsal = { on: false };          // behind the loading curtain everything is drawn once, seen or not
 
 // Work out what this camera sees, for every batch at once, at the start of a pass. Those that
 // show nothing are hidden while the scene is walked, and `after` puts them back.
 export function look(camera) {
   _f.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
-  const out = [];
+  const out = []; turn++;
   for (const m of KNOWN) if (m.visible && m.layers.test(camera.layers) && !m.userData.look(camera)) { m.visible = false; out.push(m); }
   return out;
 }
@@ -24,13 +27,14 @@ export function wire(mesh, set) {
   mesh.frustumCulled = false; mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
   mesh.raycast = () => {};          // the whole city is one of these: whoever wants to know what is in the way asks the physics
   mesh.userData.look = (camera) => {
-    let out = lists.get(camera), n = 0; if (!out) lists.set(camera, out = []);
-    for (const c of set.cells) if (_f.intersectsBox(c.box)) for (const s of c.spans) if (!s.off && !s.t?.hidden && (c.spans.length === 1 || _f.intersectsBox(s.box))) out[n++] = s.at;
+    let out = lists.get(camera), n = 0, sum = 0; if (!out) lists.set(camera, out = []);
+    for (const c of set.cells) if (sees(c.box)) for (const s of c.spans) if (!s.off && !s.t?.hidden && sees(s.box)) { out[n++] = s.at; sum += s.n; }
     if (!n && rehearsal.on) out[n++] = set.cells[0]?.spans[0].at ?? 0;
-    out.length = n; return n > 0;
+    out.length = n; out.sum = sum; return n > 0;
   };
   // passes are drawn inside one another, so each camera keeps its own list
-  mesh.onBeforeRender = (r, s, camera) => { g.indirectOffset = lists.get(camera) || []; };
+  let told = !set.args;
+  mesh.onBeforeRender = (r, s, camera) => { if (!told && r.backend.has(g.indirect) && r.backend.get(g.indirect).buffer) { told = true; plainly(r, g.indirect, set.args); } const l = g.indirectOffset = lists.get(camera) || []; mesh.userData.drawn = l.sum || 0; };
   return mesh;
 }
 export const unwire = (mesh) => KNOWN.delete(mesh);
@@ -40,6 +44,16 @@ export const shell = (attributes, index, args, material) => {
   const g = everywhere(new THREE.BufferGeometry()); for (const [k, a] of Object.entries(attributes)) if (a) g.setAttribute(k, a);
   g.setIndex(index); g.setIndirect(args, []); return new THREE.Mesh(g, material);
 };
+
+// Three knows long lists of draws only as draws whose numbers are read on the graphics card,
+// and the browser has every one of those looked over by a program of its own before it is let
+// through. The numbers are ours: where we still have them, they are said out loud.
+const said = new WeakMap();
+export function plainly(renderer, args, numbers) { const b = renderer.backend.get(args).buffer; if (b) said.set(b, numbers); }
+if (typeof GPURenderPassEncoder !== 'undefined') {
+  const P = GPURenderPassEncoder.prototype, asked = P.drawIndexedIndirect;
+  P.drawIndexedIndirect = function (buffer, at) { const n = said.get(buffer), k = at >> 2; if (!n) return asked.call(this, buffer, at); if (n[k]) this.drawIndexed(n[k], 1, n[k + 2], n[k + 3], 0); };
+}
 
 export class Batch {
   constructor() { this.at = new THREE.Vector3(1e9, 0, 0); this.eye = new THREE.Vector3(1e9, 0, 0); this.sets = []; }
@@ -59,10 +73,10 @@ export class Batch {
     const args = new Uint32Array(items.length * 5), cells = new Map();
     items.forEach((it, k) => {
       args[k * 5] = it.count; args[k * 5 + 1] = 1; args[k * 5 + 2] = it.from; it.box.getCenter(_c);
-      const id = size ? `${Math.floor(_c.x / size)}|${Math.floor(_c.z / size)}` : k; let c = cells.get(id); if (!c) cells.set(id, c = { box: new THREE.Box3(), spans: [] });
-      c.box.union(it.box); c.spans.push({ t: it.t, box: it.box, at: k * 20, far: it.far, c: it.far ? it.box.getCenter(new THREE.Vector3()) : null, off: false });
+      const id = size ? `${Math.floor(_c.x / size)}|${Math.floor(_c.z / size)}` : k; let c = cells.get(id); if (!c) cells.set(id, c = { box: size ? new THREE.Box3() : it.box, spans: [] });
+      if (size) c.box.union(it.box); c.spans.push({ t: it.t, box: it.box, n: it.count, at: k * 20, far: it.far, c: it.far ? it.box.getCenter(new THREE.Vector3()) : null, off: false });
     });
-    const set = { cells: [...cells.values()] }; set.fades = set.cells.flatMap((c) => c.spans.filter((s) => s.far)); this.sets.push(set);
+    const set = { cells: [...cells.values()], args }; set.fades = set.cells.flatMap((c) => c.spans.filter((s) => s.far)); this.sets.push(set);
     return wire(shell(attributes, index, new IndirectStorageBufferAttribute(args, 5), material), set);
   }
 

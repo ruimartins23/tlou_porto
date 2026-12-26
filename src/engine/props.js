@@ -2,12 +2,12 @@
 // doors, boulders. One geometry and one material each, however many of them there are.
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { texture, normalMap, vec2, vec3, float, mix, smoothstep, attribute, positionWorld, normalWorldGeometry, normalize, normalView, positionViewDirection, abs, pow, dot, uv, uniform } from 'three/tsl';
+import { texture, normalMap, vec2, vec3, float, mix, smoothstep, attribute, positionWorld, normalWorldGeometry, normalize, normalView, positionViewDirection, abs, pow, dot, uv } from 'three/tsl';
 
 // The game's own clock, set once a frame. Fire and dust stop when the game does.
-export const time = uniform(0);
+export const time = shared(0);
 import { tex, track, BASE } from './assets.js';
-import { NOISE, skySeen } from './materials.js';
+import { NOISE, skySeen, shared } from './materials.js';
 
 const DATA = {}, GEO = new Map(), MAT = new Map();
 

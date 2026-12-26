@@ -20,7 +20,7 @@ import { Temporal } from './temporal.js';
 import { SunAir } from './air.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ClipShadows, LAYER, mask } from './shadows.js';
-import { NOISE } from './materials.js';
+import { NOISE, shared } from './materials.js';
 import { look, after } from '../city/batch.js';
 
 export const VIEW_LAYER = LAYER.HAND;
@@ -58,9 +58,9 @@ export class Engine {
     this.handCamera.layers.set(VIEW_LAYER);
 
     this.u = {
-      time: uniform(0), exposure: uniform(1), listen: uniform(0), grain: uniform(0.035), vignette: uniform(0.17),
-      sunDir: uniform(new THREE.Vector3(0, 1, 0)), haze: uniform(1), hurt: uniform(0),
-      floor: uniform(0), storm: uniform(0), flash: uniform(0), beams: uniform(1),
+      time: shared(0), exposure: shared(1), listen: shared(0), grain: shared(0.035), vignette: shared(0.17),
+      sunDir: shared(new THREE.Vector3(0, 1, 0)), haze: shared(1), hurt: shared(0),
+      floor: shared(0), storm: shared(0), flash: shared(0), beams: shared(1),
     };
     this.quality = null;
     this._ahead = new THREE.Vector3();
@@ -86,8 +86,10 @@ export class Engine {
     back.finishRender = (ctx) => { const d = back.get(ctx); if (ctx.occlusionQueryCount > 0 && !d.lastOcclusionObject?.occlusionTest) d.occlusionQueryIndex = Math.max(d.occlusionQueryIndex, ctx.occlusionQueryCount); return end(ctx); };
     back.resolveOccludedAsync = (ctx) => { const d = back.get(ctx); if (d.currentOcclusionQueryObjects?.includes(undefined)) d.currentOcclusionQueryObjects = null; return told(ctx); };
     this.renderer._pipelines._releaseProgram = this.renderer._pipelines._releasePipeline = () => {};
-    // At the start of a pass the big batches find out what its camera sees.
-    const r = this.renderer, walk = r._projectObject;
+    // At the start of a pass the big batches find out what its camera sees. Three counts the
+    // whole of a batch as drawn, whatever was left off the list.
+    const r = this.renderer, walk = r._projectObject, count = r.info.update.bind(r.info);
+    r.info.update = (o, n, k) => count(o, o.userData.drawn ?? n, k);
     r._projectObject = function (o, camera, ...rest) { if (o !== scene) return walk.call(this, o, camera, ...rest); const hidden = look(camera); walk.call(this, o, camera, ...rest); after(hidden); };
     // The river's mirror is drawn from inside another pass. What follows it in that pass would
     // be taken for lit the way the mirror was, and get a second shader made for nothing.

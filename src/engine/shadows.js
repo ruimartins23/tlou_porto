@@ -6,8 +6,8 @@
 // player has walked far enough to need it. All three slide in whole texels, so an edge
 // never crawls.
 import * as THREE from 'three';
-import { sunAt } from './materials.js';
-import { Fn, shadow, normalWorldGeometry, positionWorld, uniform, dot, abs, max, mix, smoothstep, float } from 'three/tsl';
+import { sunAt, shared } from './materials.js';
+import { Fn, shadow, normalWorldGeometry, positionWorld, dot, abs, max, mix, smoothstep, float } from 'three/tsl';
 
 // what a camera can be asked to see
 export const LAYER = { DRAW: 0, HAND: 1, MOVING: 2, CITY: 3, FLAT: 4 };
@@ -39,7 +39,7 @@ export class ClipShadows extends THREE.ShadowBaseNode {
       c.updateProjectionMatrix();
       s.autoUpdate = false; s.needsUpdate = true;
       lw.shadow = s;
-      return { size, texel, lw, node: shadow(lw, s), centre: uniform(new THREE.Vector3(1e6, 0, 0)), seen: new THREE.Vector3(1e6, 0, 0) };
+      return { size, texel, lw, node: shadow(lw, s), centre: shared(new THREE.Vector3(1e6, 0, 0)), seen: new THREE.Vector3(1e6, 0, 0) };
     });
     this._t = new THREE.Vector3();
   }
@@ -67,7 +67,7 @@ export class ClipShadows extends THREE.ShadowBaseNode {
   reset() { this.frame = 0; for (const r of this.rings) { r.seen.set(1e6, 0, 0); r.lw.shadow.needsUpdate = true; } }
 
   setup() {
-    const R = uniform(this.right), U = uniform(this.up), S = uniform(this.toSun);
+    const R = shared(this.right), U = shared(this.up), S = shared(this.toSun);
     return Fn((builder) => {
       this.setupShadowPosition(builder);
       const out = (r) => {

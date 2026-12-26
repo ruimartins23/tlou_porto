@@ -8,7 +8,7 @@
 // pools where noise says the ground is low, moss on what faces up, grime, and plaster that
 // has fallen away to the masonry behind it.
 import * as THREE from 'three';
-import { Fn, vec2, vec3, vec4, float, step, texture, texture3D, positionWorld, positionView, positionGeometry, normalGeometry, normalWorldGeometry, cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, log2, mrt, packNormalToRGB, normalView, cross, dFdx, dFdy, cameraPosition, fwidth, If, Loop, Break, int, ivec2, min, atan, uv } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, step, texture, texture3D, positionWorld, positionView, positionGeometry, normalGeometry, normalWorldGeometry, cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, log2, mrt, packNormalToRGB, normalView, cross, dFdx, dFdy, cameraPosition, fwidth, If, Loop, Break, int, ivec2, min, atan, uv, renderGroup } from 'three/tsl';
 import { tex } from './assets.js';
 
 // Four octaves of tiling value noise per channel, each channel its own field.
@@ -43,10 +43,13 @@ function makeNoise(size = 256) {
   return t;
 }
 export const NOISE = makeNoise();
-export const wetness = uniform(1);            // 1 after rain, 0 bone dry
-export const rain = uniform(0);               // how hard it is raining now
-export const overcast = uniform(0);           // 1 when the storm has closed over the sun
-export const clock = uniform(0);              // seconds of game time, stands still on pause
+// What is the same for everything in the picture goes to the card once a pass. Left in each
+// thing's own block, one tick of the clock had the block of every last chair sent again.
+export const shared = (v) => uniform(v).setGroup(renderGroup);
+export const wetness = shared(1);             // 1 after rain, 0 bone dry
+export const rain = shared(0);               // how hard it is raining now
+export const overcast = shared(0);           // 1 when the storm has closed over the sun
+export const clock = shared(0);              // seconds of game time, stands still on pause
 
 // Drops landing in standing water: the slope of the rings they leave. Each cell of a grid
 // is hit in its own time, somewhere new every time, and two grids keep it from showing.
@@ -71,13 +74,13 @@ open.format = THREE.RGBAFormat; open.needsUpdate = true;
 const flat = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat); flat.needsUpdate = true;
 export const sky = {
   tall: texture(flat),                        // each square metre: how high the city stands, how high its shadow, the ground in two bytes
-  tallSize: uniform(new THREE.Vector2(1, 1)),
+  tallSize: shared(new THREE.Vector2(1, 1)),
 
   // the volume follows the hills: its floor is the ground, wherever that is
   // a hall or a cellar has a finer volume of its own; the one we are in or nearest to
-  room: texture3D(open), roomAt: uniform(new THREE.Matrix4().makeTranslation(1e6, 0, 0)), roomMin: uniform(new THREE.Vector3(0, 0, 0)), roomMax: uniform(new THREE.Vector3(1, 1, 1)), roomOrg: uniform(new THREE.Vector3()), roomSize: uniform(new THREE.Vector3(1, 1, 1)),
-  tex: texture3D(open), min: uniform(new THREE.Vector3(-1e4, -1e4, -1e4)), size: uniform(new THREE.Vector3(2e4, 2e4, 2e4)),
-  floor: uniform(0.17),                       // light that has bounced its way in regardless
+  room: texture3D(open), roomAt: shared(new THREE.Matrix4().makeTranslation(1e6, 0, 0)), roomMin: shared(new THREE.Vector3(0, 0, 0)), roomMax: shared(new THREE.Vector3(1, 1, 1)), roomOrg: shared(new THREE.Vector3()), roomSize: shared(new THREE.Vector3(1, 1, 1)),
+  tex: texture3D(open), min: shared(new THREE.Vector3(-1e4, -1e4, -1e4)), size: shared(new THREE.Vector3(2e4, 2e4, 2e4)),
+  floor: shared(0.17),                       // light that has bounced its way in regardless
 };
 // The sun does not move: over every square metre, how high you must be to stand in its light.
 // This is the shadow of the whole city at any distance; the shadow maps only add what is near.

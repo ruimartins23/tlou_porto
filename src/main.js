@@ -934,7 +934,7 @@ function tick(dt) {
 // same goes for a title screen nobody is looking at: left open in another tab, it kept the
 // graphics card so busy that nothing else in the browser could get hold of it.
 let still = 0; addEventListener('resize', () => { still = 0; });
-function frame() {
+function frame(at) {
   requestAnimationFrame(frame);
   const away = !document.hasFocus(); still = !testMode && !frozen && ((paused && (!settingsOpen || away)) || (!started && away)) ? still + 1 : 0; if (still > 120 && still % 24) return;
   const cpu0 = performance.now();
@@ -946,7 +946,9 @@ function frame() {
   // running a counted number of frames, and with a wall-clock delta those frames advance
   // the world by a slightly different amount every run — enough for enemy AI to land
   // somewhere else and for a pixel baseline to compare against noise rather than render.
-  const raw = Math.min(clock.update().getDelta(), 0.05);
+  // Time is the screen's, not the moment this line is reached: that wanders by milliseconds
+  // from frame to frame, and every step taken by it is a little too long or too short.
+  const raw = Math.max(0, Math.min(clock.update(at).getDelta(), 0.05));
   const dt = frozen ? 0 : (testMode ? 1 / 60 : raw);
   // A slow frame is simulated as several short steps, never as one long one.
   const steps = Math.max(1, Math.ceil(dt / 0.024));
