@@ -1,7 +1,7 @@
 // CINZA — the ground Porto stands on. Heights every two metres from the real hills, what the
 // ground is made of every half metre, the line of the river bank, and how much sky is seen
 // from where. Everything else in the city asks here before it puts a foot down.
-import { separate, cordon } from './shape.js';
+import { separate, cordon, flights, climb, span } from './shape.js';
 import { greening } from './wild.js';
 import { Batch } from './batch.js';
 import * as THREE from 'three';
@@ -28,14 +28,42 @@ export class Land {
     this.vol = light.subarray(0, LX * LY * LZ * 4); this.tops = light.subarray(LX * LY * LZ * 4, LX * LY * LZ * 4 + Math.round(map.box.x2 - map.box.x1) * Math.round(map.box.z2 - map.box.z1)); this.shade = light.subarray(LX * LY * LZ * 4 + this.tops.length);
     this.TW = Math.round(this.box.x2 - this.box.x1); this.TD = Math.round(this.box.z2 - this.box.z1);
     this.L = [LX, LY, LZ, C, STEP];
-    cordon(this);
+    cordon(this); this._stairs();
     greening(this); this._textures(bounce);
+  }
+
+  // stairs are walked on as they are drawn: a slope through the middle of the treads
+  _stairs() {
+    this.flights = flights(this.map, this); this.stair = new Map();
+    for (const f of this.flights) { if (f.steep) continue; const x2 = f.x1 + f.ux * f.L, z2 = f.z1 + f.uz * f.L, h = f.hw; for (let i = Math.floor((Math.min(f.x1, x2) - h) / 4); i <= Math.floor((Math.max(f.x1, x2) + h) / 4); i++) for (let j = Math.floor((Math.min(f.z1, z2) - h) / 4); j <= Math.floor((Math.max(f.z1, z2) + h) / 4); j++) { const k = i * 9973 + j; if (this.stair.has(k)) this.stair.get(k).push(f); else this.stair.set(k, [f]); } }
+  }
+
+  // the stair at this point, if one is there and no higher than `maxY`
+  flight(x, z, maxY) {
+    const l = this.stair.get(Math.floor(x / 4) * 9973 + Math.floor(z / 4)); if (!l) return null; let best = null;
+    for (const f of l) { const dx = x - f.x1, dz = z - f.z1, t = dx * f.ux + dz * f.uz, s = dz * f.ux - dx * f.uz; let y; if (t < 0) { if (!f.bend || dx * dx + dz * dz > f.hw * f.hw || dx * f.bend.ux + dz * f.bend.uz < 0) continue; y = f.y0; } else if (t > f.L || Math.abs(s) > span(f, t, Math.sign(s)) + 0.001) continue; else y = climb(f, t); if (y <= maxY && (best === null || y > best)) best = y; }
+    return best;
   }
 
   _textures(bounce) {
     const { box, TW, TD } = this, [LX, LY, LZ, C, STEP] = this.L, all = new Uint8Array(TW * TD * 4);
     for (let j = 0, o = 0; j < TD; j++) for (let i = 0; i < TW; i++, o += 4) { const n = j * TW + i, h = Math.max(0, Math.round((this.at(box.x1 + i + 0.5, box.z1 + j + 0.5) + 10) * 100)); all[o] = this.tops[n]; all[o + 1] = this.shade[n]; all[o + 2] = h >> 8; all[o + 3] = h & 255; }
-    const two = new Uint8Array(this.KW * this.KD * 2); for (let n = 0; n < this.kinds.length; n++) { two[n * 2] = this.kinds[n]; two[n * 2 + 1] = this.side[n]; }
+    // One byte says what lies in each half metre and how it meets its neighbours. Paved: the kind and
+    // how much of the ground round about is paved, so that the edge of a path is a line and not a row
+    // of squares. Open ground: how much of it is grass, and the same. groundMaterial reads it back.
+    const { KW, KD, kinds } = this, M = KW * KD, w = KW >> 1, d = KD >> 1, two = new Uint8Array(M * 2); let num = new Float32Array(w * d), den = new Float32Array(w * d);
+    for (let j = 0; j < d * 2; j++) for (let i = 0, o = j * KW, c = (j >> 1) * w; i < w * 2; i++) { const k = kinds[o + i]; if (k === 3 || k === 4) { den[c + (i >> 1)]++; if (k === 4) num[c + (i >> 1)]++; } }
+    const spread = (a) => { const t = new Float32Array(w * d), o = new Float32Array(w * d); for (let j = 0; j < d; j++) for (let i = 1, n = j * w + 1; i < w - 1; i++, n++) t[n] = a[n - 1] + a[n] + a[n + 1]; for (let n = w; n < w * d - w; n++) o[n] = (t[n - w] + t[n] + t[n + w]) / 9; return o; };
+    for (let k = 0; k < 2; k++) { num = spread(num); den = spread(den); }
+    // a tent five squares wide, in whole numbers: 81 parts to the whole
+    const tent = (of) => { const a = new Uint8Array(M), t = new Uint8Array(M), o = new Uint8Array(M); for (let n = 0; n < M; n++) a[n] = of(kinds[n]); for (let n = 2; n < M - 2; n++) t[n] = a[n - 2] + 2 * (a[n - 1] + a[n + 1]) + 3 * a[n] + a[n + 2]; for (let n = 2 * KW; n < M - 2 * KW; n++) o[n] = t[n - 2 * KW] + 2 * (t[n - KW] + t[n + KW]) + 3 * t[n] + t[n + 2 * KW]; return o; };
+    const paved = tent((k) => (k < 3 ? 1 : 0)), dry = tent((k) => (k === 5 ? 0 : 1));
+    for (let j = 0, n = 0; j < KD; j++) for (let i = 0; i < KW; i++, n++) {
+      const k = kinds[n], p = dry[n] ? paved[n] / dry[n] : 0; two[n * 2 + 1] = this.side[n];
+      if (k < 3 || (k === 5 && p > 0.5)) { two[n * 2] = (k < 3 ? k : 0) * 28 + Math.round((Math.max(0.56, p) - 0.5) * 54); continue; }
+      const c = Math.min(d - 1, j >> 1) * w + Math.min(w - 1, i >> 1), a = c + (i & 1 ? (c % w < w - 1 ? 1 : 0) : (c % w ? -1 : 0)), e = j & 1 ? (c < w * d - w ? w : 0) : (c >= w ? -w : 0), D = (den[c] * 2 + den[a]) * 2 + den[c + e] * 2 + den[a + e];
+      const g = k !== 5 && D > 0.01 ? ((num[c] * 2 + num[a]) * 2 + num[c + e] * 2 + num[a + e]) / D : k === 3 ? 0 : 1; two[n * 2] = 90 + Math.round(g * 12) * 12 + Math.round(Math.min(0.44, p) * 22);
+    }
     const k = new THREE.DataTexture(two, this.KW, this.KD, THREE.RGFormat); k.minFilter = k.magFilter = THREE.NearestFilter; k.unpackAlignment = 1; k.needsUpdate = true; this.kindTex = k;
     // slice by slice, the light of the sky below and the sun's second journey above it
     const both = new Uint8Array(this.vol.length * 2), S = LX * LY * 4; for (let k = 0; k < LZ; k++) { both.set(this.vol.subarray(k * S, (k + 1) * S), k * S * 2); both.set(bounce.subarray(k * S, (k + 1) * S), k * S * 2 + S); }

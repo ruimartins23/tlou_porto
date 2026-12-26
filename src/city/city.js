@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mats, blueTiles } from '../houses.js';
 import { surface, farCity, foliage, bark, turf } from '../engine/materials.js';
 import { LAYER } from '../engine/shadows.js';
-import { building, wallRuns, churchFront, TILE } from './shape.js';
+import { building, wallRuns, churchFront, span, TILE } from './shape.js';
 import { Batch } from './batch.js';
 import { Arena } from './arena.js';
 import { BODY, SHOT, SIGHT, ALL } from '../engine/physics.js';
@@ -160,6 +160,11 @@ export class City {
     const { map } = this.land;
     map.buildings.forEach((raw, i) => { const b = building(raw, i, this.land); physics.addPrism(b.p.flat(), b.y - 1, b.y + b.H + 0.4, ALL); if (b.style !== 'church') return;
       const f = churchFront(b, this.land); if (f) physics.addBox(f.mid[0] - f.D[0] * 0.75, f.mid[1] - f.D[1] * 0.75, f.w / 2, 0.75, f.lo - 0.5, b.y + b.H, Math.atan2(f.D[0], f.D[1]), ALL); });
+    // the stone under a stair, where its side stands higher than a step: nobody walks in under the treads
+    for (const f of this.land.flights) if (!f.steep && f.side > 0.6) for (let i = 0; i < f.n; i++) {
+      const t0 = f.ts[i], t1 = f.ts[i + 1], at = (t, sd) => { const s = sd * Math.max(0, span(f, t, sd) - 0.03); return [f.x1 + f.ux * t - f.uz * s, f.z1 + f.uz * t + f.ux * s]; }; if (t1 - t0 < 0.02) continue;
+      const ring = [...at(t0, -1), ...at(t1, -1), ...at(t1, 1), ...at(t0, 1)]; physics.addPrism(ring, f.ys[i] - 4, f.ys[i] - 0.4).stair = true;
+    }
     for (const w of map.walls) for (const r of wallRuns(w, this.land)) physics.addBox((r.x1 + r.x2) / 2, (r.z1 + r.z2) / 2, r.L / 2, r.t / 2, r.y1, r.y2, -Math.atan2(r.z2 - r.z1, r.x2 - r.x1), r.kind === 'fence' ? BODY : ALL);
     for (let i = 0; i < map.trees.length; i += 2) { const x = map.trees[i] / 20, z = map.trees[i + 1] / 20, y = this.land.at(x, z); physics.made('wood', () => physics.addCylinder(x, z, 0.26, y - 0.5, y + 3)); }
   }

@@ -277,15 +277,18 @@ export function groundMaterial(land, stack) {
     const share = (f) => [float(1).sub(f.x).mul(float(1).sub(f.y)), f.x.mul(float(1).sub(f.y)), float(1).sub(f.x).mul(f.y), f.x.mul(f.y)];
     // the kerb is a ruled line; where earth and tar give out is not
     const f0 = vec2(0).toVar(), at0 = read(q, f0), w0 = share(f0); let s = float(0); at0.forEach((t, a) => { s = s.add(t.g.mul(w0[a])); }); const kerb = s.sub(0.5).mul(2.5).toVar();
-    const f1 = vec2(0).toVar(), at1 = read(q.add(wob.mul(0.55)), f1), w = share(f1).map((v) => v.toVar()), k = at1.map((t) => t.r.mul(255).add(0.5).floor().toVar());
-    const best = float(-1).toVar(), out = float(0).toVar(), tar = float(0).toVar();
-    for (let a = 0; a < 4; a++) { let t = w[a]; for (let c = 0; c < 4; c++) if (c !== a) t = t.add(select(k[c].equal(k[a]), w[c], float(0))); const v = t.toVar(); If(v.greaterThan(best), () => { best.assign(v); out.assign(k[a]); }); tar.addAssign(select(k[a].equal(2), w[a], select(k[a].equal(0), w[a].negate(), float(0)))); }
-    If(out.lessThan(2.5), () => { out.assign(select(kerb.greaterThan(0), float(1), select(tar.greaterThan(0), float(2), float(0)))); });
-    // grass gives out into bare earth blade by blade, not along a line
-    let grass = float(0), earth = float(0); for (let a = 0; a < 4; a++) { grass = grass.add(select(k[a].greaterThan(3.5), w[a], float(0))); earth = earth.add(select(k[a].equal(3), w[a], float(0))); }
-    const thin = grass.div(max(grass.add(earth), 0.001)).add(texture(NOISE, P.xz.div(2.3)).b.sub(0.5).mul(0.9)).add(texture(NOISE, P.xz.div(0.47)).r.sub(0.5).mul(0.8)).add(interleavedGradientNoise(screenCoordinate.xy).sub(0.5).mul(0.34));
-    If(out.greaterThan(2.5).and(grass.greaterThan(0)).and(earth.greaterThan(0)), () => { out.assign(select(thin.greaterThan(0.5), float(4), float(3))); });
-    return vec2(min(out, 4), kerb);
+    // see Land._textures for what the byte means
+    const f1 = vec2(0).toVar(), at1 = read(q.add(wob.mul(0.42)), f1), w = share(f1).map((v) => v.toVar()), out = float(0).toVar(); let paved = float(0), tar = float(0), grass = float(0), open = float(0);
+    at1.forEach((t, a) => {
+      const v = t.r.mul(255).add(0.5).floor().toVar(), wild = v.greaterThan(89.5), u = v.sub(90).toVar(), g = u.div(12).floor().toVar(), k = v.div(28).floor().toVar();
+      paved = paved.add(w[a].mul(select(wild, u.sub(g.mul(12)).div(22), v.sub(k.mul(28)).div(54).add(0.5)))); tar = tar.add(select(wild, float(0), select(k.equal(2), w[a], select(k.equal(0), w[a].negate(), float(0)))));
+      open = open.add(select(wild, w[a], float(0))); grass = grass.add(select(wild, w[a].mul(g).div(12), float(0)));
+    });
+    const lay = paved.toVar(), hard = tar.toVar(), turf = grass.div(max(open, 0.001)).toVar();
+    // grass thins out into bare earth over a few metres, tuft by tuft, not along a line
+    const thin = turf.add(texture(NOISE, P.xz.div(9.7)).b.sub(0.5).mul(1.3).add(texture(NOISE, turn(P.xz, 0.7).div(4.1)).r.sub(0.5).mul(1.0)).add(texture(NOISE, turn(P.xz, 1.9).div(1.73)).g.sub(0.5).mul(0.6)).add(interleavedGradientNoise(screenCoordinate.xy).sub(0.5).mul(0.6)).mul(turf.mul(float(1).sub(turf)).mul(4)));
+    out.assign(select(lay.greaterThan(0.5), select(kerb.greaterThan(0), float(1), select(hard.greaterThan(0), float(2), float(0))), select(thin.greaterThan(0.5), float(4), float(3))));
+    return vec2(out, kerb);
   })().toVar();
   const kind = laid.x, off = laid.y, paved = select(kind.lessThan(2.5), float(1), float(0));
   // the kerb: a line of long granite along the pavement's edge, and the gutter's shadow under it

@@ -116,3 +116,65 @@ export function churchFront(b, land) {
   let hi = -1e9, lo = 1e9; for (let i = 0; i <= 8; i++) { const q = P(t1 + ((t2 - t1) * i) / 8), g = land.at(q[0] + D[0] * 0.7, q[1] + D[1] * 0.7); hi = Math.max(hi, g); lo = Math.min(lo, g); }
   const mid = P((t1 + t2) / 2); return { o: P(t1), mid, D, T, w: t2 - t1, hi, lo, door: land.at(mid[0] + D[0] * 0.7, mid[1] + D[1] * 0.7) };
 }
+
+// On the map a stairway runs on to the middle of the street it comes out in. The stairs
+// themselves stop at the kerb: this is the part of a flight that is not in the road.
+const ROAD = /^(primary|secondary|tertiary|residential|living_street|unclassified|service)/;
+function offRoad(roads, x1, z1, x2, z2) {
+  const near = roads.filter(([a, b, c, d, w]) => Math.min(a, c) - w < Math.max(x1, x2) && Math.max(a, c) + w > Math.min(x1, x2) && Math.min(b, d) - w < Math.max(z1, z2) && Math.max(b, d) + w > Math.min(z1, z2)); if (!near.length) return [x1, z1, x2, z2];
+  const inside = (x, z) => near.some(([a, b, c, d, w]) => { const u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v || 1))); return Math.hypot(a + u * t - x, b + v * t - z) < w; });
+  const n = Math.max(2, Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 0.25)), at = (i) => [x1 + (x2 - x1) * i / n, z1 + (z2 - z1) * i / n]; let i = 0, j = n; while (i < j && inside(...at(i))) i++; while (j > i && inside(...at(j))) j--;
+  return j > i ? [...at(i), ...at(j)] : null;
+}
+
+// Every flight of steps in the city: where each tread lies, for whoever draws it and for whoever
+// walks on it. A stairway is one steady climb from its foot to its head, however the ground rolls
+// under it: equal risers, treads as deep as the hill allows, a landing where it is level. It stands
+// clear of the bank on its upper side and comes down to the ground where it meets a street.
+export const RISER = 0.165;
+export function flights(map, land) {
+  const out = [], roads = [], meet = new Map(), key = (x, z) => `${x.toFixed(1)}|${z.toFixed(1)}`, D = 0.1;
+  for (const s of map.streets) if (!s[4] && ROAD.test(s[1])) for (let k = 0; k + 3 < s[0].length; k += 2) roads.push([s[0][k] / 20, s[0][k + 1] / 20, s[0][k + 2] / 20, s[0][k + 3] / 20, s[2] / 20]);
+  roads.push([264, -22.5, 270, -21, 4.5]);      // a foot of the high bridge stands on the Escadas do Codeçal: the stairs stop either side of it
+  const all = [];
+  const rise = (x, z) => { let m = -1e9; for (let a = 0; a < 8; a++) m = Math.max(m, land.at(x + Math.cos(a * 0.785) * 1.2, z + Math.sin(a * 0.785) * 1.2)); return Math.max(0, Math.min(0.6, m - land.at(x, z))); };
+  for (const s of map.streets) {
+    if (s[1] !== 'steps' || s[4] || !s[6]) continue;
+    // what is left of the way between the streets it crosses, cut where it turns to go down again
+    const runs = []; let run = []; const cut = () => { if (run.length > 1) runs.push(run); run = []; };
+    for (let k = 0; k + 3 < s[0].length; k += 2) { const a = [s[0][k] / 20, s[0][k + 1] / 20], c = [s[0][k + 2] / 20, s[0][k + 3] / 20], f = offRoad(roads, ...a, ...c); if (!f) { cut(); continue; } if (Math.hypot(c[0] - a[0], c[1] - a[1]) < 0.05) continue; if (f[0] !== a[0] || f[1] !== a[1]) cut(); if (!run.length) run.push([f[0], f[1]]); run.push([f[2], f[3]]); if (f[2] !== c[0] || f[3] !== c[1]) cut(); } cut();
+    for (let q = 0; q < runs.length; q++) { const r = runs[q], h = r.map((p) => land.at(...p)); let dir = 0, top = 0; for (let i = 1; i < r.length; i++) { const d = h[i] - h[top]; if (!dir) { if (Math.abs(d) > 0.5) { dir = Math.sign(d); top = i; } } else if (d * dir >= 0) top = i; else if (d * dir < -0.7) { runs.splice(q, 1, r.slice(0, top + 1), r.slice(top)); q--; break; } } }
+    // a tread longer than a stride is not a stair, it is a slope: leave it paved
+    for (const r of runs) { let S = 0; for (let i = 1; i < r.length; i++) S += Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]); const a = r[0], c = r[r.length - 1], up = Math.abs(land.at(...a) - land.at(...c)); if (up < 0.15 || up / S < 0.2) continue; all.push([s, r]); for (const p of [a, c]) meet.set(key(...p), (meet.get(key(...p)) || 0) + 1); }
+  }
+  {
+    for (let [s, r] of all) {
+      let a = r[0], c = r[r.length - 1], ends = [meet.get(key(...a)) > 1, meet.get(key(...c)) > 1]; if (land.at(...a) > land.at(...c)) { r = [...r].reverse(); ends = ends.reverse(); [a, c] = [c, a]; }
+      const hw = s[2] / 20, at0 = [0]; for (let i = 1; i < r.length; i++) at0.push(at0[i - 1] + Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1])); const S = at0[at0.length - 1], N = Math.max(2, Math.ceil(S / D)), step = S / N;
+      const ya = land.at(...a) + (ends[0] ? rise(...a) : 0) + 0.012, yb = land.at(...c) + (ends[1] ? rise(...c) : 0) + 0.012; if (yb - ya < 0.05) continue;
+      const mid = new Float32Array(N + 1); let y = new Float32Array(N + 1); for (let n = 0, i = 1, m = -1e9; n <= N; n++) { const t = n * step; while (i < r.length - 1 && t > at0[i]) i++; const L = at0[i] - at0[i - 1] || 1, ux = (r[i][0] - r[i - 1][0]) / L, uz = (r[i][1] - r[i - 1][1]) / L, d = t - at0[i - 1], g = (o) => land.at(r[i - 1][0] + ux * d - uz * o, r[i - 1][1] + uz * d + ux * o); mid[n] = g(0) + 0.012; const up = Math.max(g(hw), g(-hw), g(hw / 2), g(-hw / 2)) + 0.03 - mid[n]; m = Math.max(m, mid[n] + Math.max(0, Math.min(1.1, up, ya - mid[0] + 0.07 + t * 0.35, yb - mid[N] + 0.07 + (S - t) * 0.35))); y[n] = Math.max(ya, Math.min(yb, m)); }
+      for (let k = 0; k < 2; k++) { const w = y.slice(), R = 6; for (let n = 1; n < N; n++) { let v = 0; for (let o = -R; o <= R; o++) v += w[Math.max(0, Math.min(N, n + o))]; y[n] = v / (2 * R + 1); } } for (let n = 0, m = ya; n <= N; n++) { m = Math.max(m, Math.min(yb, mid[n])); y[n] = Math.max(y[n], m); } y[N] = yb;
+      const P = (t) => { const u = Math.max(0, Math.min(N - 1e-4, t / step)), i = u | 0; return y[i] + (y[i + 1] - y[i]) * (u - i); };
+      for (let i = 1, last = null; i < r.length; i++) {
+        const L = at0[i] - at0[i - 1]; if (L < 0.05) continue; const x1 = r[i - 1][0], z1 = r[i - 1][1], ux = (r[i][0] - x1) / L, uz = (r[i][1] - z1) / L, y0 = P(at0[i - 1]), y1 = P(at0[i]), n = Math.max(1, Math.round((y1 - y0) / RISER)), h = (y1 - y0) / n, ts = new Float32Array(n + 1), ys = new Float32Array(n);
+        for (let k = 0, t = 0; k < n; k++) { while (k && t < L && P(at0[i - 1] + t) < y0 + h * k - 1e-4) t += 0.02; ts[k] = Math.min(t, L); ys[k] = y0 + h * (k + 1); } ts[n] = L;
+        let side = 0; for (let k = 0; k < n; k++) for (const o of [hw, -hw]) for (const t of [ts[k], ts[k + 1]]) side = Math.max(side, ys[k] - land.at(x1 + ux * t - uz * o, z1 + uz * t + ux * o));
+        const f = { x: x1, z: z1, x1, z1, ux, uz, L, n, hw, ts, ys, y0, side, steep: (y1 - y0) / L > 1.3, bend: null, a: null, b: null };
+        if (last) { const c = Math.max(0.15, 1 + last.ux * ux + last.uz * uz); f.a = [-uz * last.ux + ux * last.uz, c]; last.b = [-last.uz * ux + last.ux * uz, c]; const x = last.ux * uz - last.uz * ux; if (Math.abs(x) > 0.12 || last.ux * ux + last.uz * uz < 0) f.bend = { ux: last.ux, uz: last.uz, side: x > 0 ? -1 : 1 }; } out.push(f); last = f;
+      }
+    }
+  }
+  return out;
+}
+
+// how far the stair reaches to one side (1 or -1) at `t`: where it turns, the two flights share the
+// corner along the line that halves it, and neither runs in under the other
+export function span(f, t, sd) {
+  let r = f.hw; if (f.a && sd * f.a[0] < 0) r = Math.min(r, (Math.max(0, t) * f.a[1]) / Math.abs(f.a[0])); if (f.b && sd * f.b[0] > 0) r = Math.min(r, (Math.max(0, f.L - t) * f.b[1]) / Math.abs(f.b[0])); return r;
+}
+
+// how high the stair is `t` metres along it: the tread, with a hand's breadth of slope at each riser
+export function climb(f, t) {
+  let a = 0, b = f.n - 1; while (a < b) { const m = (a + b + 1) >> 1; if (f.ts[m] <= t) a = m; else b = m - 1; } const y = f.ys[a], lo = a ? f.ys[a - 1] : f.y0, hi = a < f.n - 1 ? f.ys[a + 1] : y, e = Math.min(0.16, (f.ts[a + 1] - f.ts[a]) / 2) || 0.01, d = t - f.ts[a], u = f.ts[a + 1] - t;
+  return d < e ? (lo + y) / 2 + ((y - lo) / 2) * (d / e) : u < e ? (hi + y) / 2 - ((hi - y) / 2) * (u / e) : y;
+}

@@ -122,6 +122,7 @@ export class Physics {
     const list = this.triGrid.get(KEY(Math.floor(x / this.cell), Math.floor(z / this.cell)));
     let best = this.land ? this.land.floor(x, z) : null;
     if (best !== null && best > maxY) best = null;
+    if (this.land) { const s = this.land.flight(x, z, maxY); if (s !== null && (best === null || s > best)) best = s; }
     if (!list) return best;
     for (let i = 0; i < list.length; i++) {
       const y = triY(list[i], x, z);
@@ -135,6 +136,7 @@ export class Physics {
     out.length = 0;
     const g = this.land ? this.land.floor(x, z) : null;
     if (g !== null) out.push(g);
+    const s = this.land ? this.land.flight(x, z, Infinity) : null; if (s !== null) out.push(s);
     const list = this.triGrid.get(KEY(Math.floor(x / this.cell), Math.floor(z / this.cell)));
     if (!list) return out;
     for (let i = 0; i < list.length; i++) {

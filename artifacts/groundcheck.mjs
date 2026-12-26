@@ -13,14 +13,9 @@ const at = (x, z) => { const i = Math.max(0, Math.min(W - 1.001, (x - box.x1) / 
 const kindAt = (x, z) => { const i = Math.floor((x - box.x1) / K), j = Math.floor((z - box.z1) / K); return i < 0 || j < 0 || i >= KW || j >= KD ? 3 : kinds[j * KW + i]; };
 const rows = [], ok = (v, n, note) => rows.push([v, n, note]), where = (q) => q.slice(0, 5).map(([v, x, z]) => `${v.toFixed(2)} at ${x.toFixed(0)},${z.toFixed(0)}`).join('; ');
 
-// 1. the same sum build.js does
-const treads = []; let flights = 0;
-for (const s of M.streets) if (s[1] === 'steps' && !s[4] && s[6]) for (let k = 0; k + 3 < s[0].length; k += 2) {
-  const [x1, z1, x2, z2] = s[0].slice(k, k + 4).map((v) => v / 20), L = Math.hypot(x2 - x1, z2 - z1), r = Math.abs(at(x1, z1) - at(x2, z2)), t = L / Math.max(1, Math.round(r / 0.165));
-  if (L < 0.4 || r < 0.15 || t > 0.8) continue; flights++; if (t < 0.12) treads.push([t, x1, z1]);
-}
-const rule = fs.readFileSync(`${root}/src/city/build.js`, 'utf8').match(/L \/ n > ([\d.]+)\) return/);
-ok(rule && +rule[1] <= 0.9, 'no stair has treads longer than a stride', `${flights} flights, limit ${rule ? rule[1] : 'missing from build.js'} m`);
+// 1. the stairs as the game builds them: a stairway may have landings, but it is not a slope with lines across it
+const { Heights, flights: build } = await import("../src/city/shape.js"), F = build(M, new Heights({ h: H, W, D, G, box })), flights = F.length, depth = F.flatMap((f) => Array.from({ length: f.n }, (_, i) => f.ts[i + 1] - f.ts[i])).sort((a, b) => a - b), rise = F.flatMap((f) => Array.from(f.ys, (y, i) => y - (i ? f.ys[i - 1] : f.y0)));
+ok(depth[(depth.length * 0.85) | 0] <= 0.9 && Math.max(...rise) < 0.26, 'treads are a stride deep and risers a step high', `treads ${depth[depth.length >> 1].toFixed(2)} m, one in seven over ${depth[(depth.length * 0.85) | 0].toFixed(2)}, tallest riser ${Math.max(...rise).toFixed(2)}`);
 ok(flights > 40, 'the stairs of Porto are still there', `${flights} flights`);
 
 // 2.

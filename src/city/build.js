@@ -3,7 +3,7 @@
 import earcut from 'three/src/extras/lib/earcut.js';
 import { Quads, Face } from '../engine/quads.js';
 import { facade, opening, rng, WALLS, WOODS, lin } from './front.js';
-import { Heights, building, wallRuns, churchFront, TILE } from './shape.js';
+import { Heights, building, wallRuns, churchFront, flights, span, TILE } from './shape.js';
 import { Pen, front, flank, palace, WHITE, DOORS } from './sacred.js';
 
 const mat = (uuid, painted = false) => ({ uuid, userData: { painted } });
@@ -25,18 +25,7 @@ function setup({ map, heights }) {
   for (const w of map.walls) for (const r of wallRuns(w, land)) put(r.x1, r.z1, 'w', r);
   for (let i = 0; i < map.trees.length; i += 2) { const x = map.trees[i] / 20, z = map.trees[i + 1] / 20; put(x, z, 't', [x, z]); }
   if (map.wild) { const w = map.wild; for (let i = 0; i < w.trees.length; i += 3) put(w.trees[i], w.trees[i + 1], 't', w.trees.slice(i, i + 3)); for (const [k, l] of [['v', w.vines], ['h', w.shrubs], ['g', w.grass]]) for (const p of l) put(p[0], p[1], k, p); }
-  const roads = []; for (const s of map.streets) if (!s[4] && ROAD.test(s[1])) for (let k = 0; k + 3 < s[0].length; k += 2) roads.push([s[0][k] / 20, s[0][k + 1] / 20, s[0][k + 2] / 20, s[0][k + 3] / 20, s[2] / 20]);
-  for (const s of map.streets) if (s[1] === 'steps' && !s[4] && s[6]) for (let k = 0; k + 3 < s[0].length; k += 2) { const f = offRoad(roads, s[0][k] / 20, s[0][k + 1] / 20, s[0][k + 2] / 20, s[0][k + 3] / 20); if (f) put(s[0][k] / 20, s[0][k + 1] / 20, 's', [...f, s[2] / 10]); }
-}
-
-// On the map a stairway runs on to the middle of the street it comes out in. The stairs
-// themselves stop at the kerb: this is the part of a flight that is not in the road.
-const ROAD = /^(primary|secondary|tertiary|residential|living_street|unclassified|service)/;
-function offRoad(roads, x1, z1, x2, z2) {
-  const near = roads.filter(([a, b, c, d, w]) => Math.min(a, c) - w < Math.max(x1, x2) && Math.max(a, c) + w > Math.min(x1, x2) && Math.min(b, d) - w < Math.max(z1, z2) && Math.max(b, d) + w > Math.min(z1, z2)); if (!near.length) return [x1, z1, x2, z2];
-  const inside = (x, z) => near.some(([a, b, c, d, w]) => { const u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v || 1))); return Math.hypot(a + u * t - x, b + v * t - z) < w; });
-  const n = Math.max(2, Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 0.25)), at = (i) => [x1 + (x2 - x1) * i / n, z1 + (z2 - z1) * i / n]; let i = 0, j = n; while (i < j && inside(...at(i))) i++; while (j > i && inside(...at(j))) j--;
-  return j > i ? [...at(i), ...at(j)] : null;
+  for (const f of flights(map, land)) put(f.x, f.z, 's', f);
 }
 
 function draw(q, tx, tz, near) {
@@ -243,25 +232,33 @@ function wall(q, w, near) {
   }
   const big = w.kind === 'city_wall';
   box(q, big ? M.slabs : M.rubble, x, z, ux, uz, w.L / 2 + 0.02, w.t / 2, w.y1, w.y2 - 0.12); box(q, M.stone, x, z, ux, uz, w.L / 2 + 0.02, w.t / 2 + 0.06, w.y2 - 0.12, w.y2);
+  // the capping stones stand proud of the wall, and from the street you look up at the underside
+  const e = w.L / 2 + 0.02, o = w.t / 2 + 0.06, P = (a, c) => [x + ux * a - uz * c, w.y2 - 0.12, z + uz * a + ux * c]; q.quad(M.stone, P(-e, -o), P(e, -o), P(e, o), P(-e, o), { cast: false });
 }
 
-function steps(q, [x1, z1, x2, z2, w]) {
-  let a = land.at(x1, z1), b = land.at(x2, z2); if (a > b) { [x1, x2, z1, z2, a, b] = [x2, x1, z2, z1, b, a]; }
-  const L = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.round((b - a) / 0.165)); if (L < 0.4 || b - a < 0.15 || L / n > 0.8) return;     // a tread longer than a stride is not a stair, it is a slope: leave it paved
-  const ux = (x2 - x1) / L, uz = (z2 - z1) / L, hw = w / 2, at = (t, s) => [x1 + ux * t - uz * s, z1 + uz * t + ux * s], g = (t, s) => { const p = at(t, s); return land.at(p[0], p[1]); };
-  // A tread lies at the height of the ground under its middle and reaches as far to either side as
-  // the hill lets it. Across a steep slope the old ones kept their full width and hung in the air.
-  const tread = [], GIVE = 0.42;
+// A flight is built up from the hill in stone: whole treads, and where the ground falls away
+// beside them a wall under their edge.
+function steps(q, f) {
+  const { x1, z1, ux, uz, L, n, hw, ts, ys: Y } = f, at = (t, s) => [x1 + ux * t - uz * s, z1 + uz * t + ux * s], v = (p, yy) => [p[0], yy, p[1]], g = (t, s) => { const p = at(t, s); return land.at(p[0], p[1]); };
+  const edge = (P, R, y) => {      // the side of the stair from P to R: a tread's thickness of stone, and rough wall below it
+    const p0 = Math.min(y - 0.42, land.at(...P) - 0.12), r0 = Math.min(y - 0.42, land.at(...R) - 0.12), h = y - 0.17; if (y - Math.max(p0, r0) < 0.75) { q.quad(M.steps, v(P, p0), v(R, r0), v(R, y), v(P, y)); return; }
+    q.quad(M.steps, v(P, h), v(R, h), v(R, y), v(P, y)); q.quad(M.rubble, v(P, p0), v(R, r0), v(R, h), v(P, h));
+  };
+  // where the bank still comes over the end of a tread, the stair stops at a kerb that holds it back
+  const T = 0.15, room = [-1, 1].map((sd) => { const r = Array.from({ length: n }, (_, i) => { let r = hw; while (r > 0.55 && Math.max(g(ts[i + 1], sd * r), g(ts[i], sd * r)) > Y[i] + 0.005) r -= 0.08; return r; }); return r.map((_, i) => Math.min(...[-2, -1, 0, 1, 2].map((o) => r[Math.max(0, Math.min(n - 1, i + o))]))); });
   for (let i = 0; i < n; i++) {
-    const t0 = (i / n) * L, t1 = ((i + 1) / n) * L, y = Math.max(g(t1, 0), g(t0, 0)) + 0.012, reach = [-1, 1].map((sd) => { let r = 0; while (r < hw && y - Math.min(g(t0, sd * (r + 0.1)), g(t1, sd * (r + 0.1))) < GIVE) r += 0.1; return Math.min(r, hw); });
-    tread.push({ t0, t1, y, reach });
+    const t0 = ts[i], t1 = ts[i + 1], y = Y[i]; if (t1 - t0 < 0.005) continue; const rA = room[1][i], rB = room[0][i], A = at(t0, Math.min(rA, span(f, t0, 1))), B = at(t0, -Math.min(rB, span(f, t0, -1))), C = at(t1, -Math.min(rB, span(f, t1, -1))), D = at(t1, Math.min(rA, span(f, t1, 1))), foot = (p) => Math.min(y - 0.42, land.at(p[0], p[1]) - 0.12);
+    q.quad(M.steps, v(A, y), v(D, y), v(C, y), v(B, y)); q.quad(M.steps, v(B, foot(B)), v(A, foot(A)), v(A, y), v(B, y)); if (i === n - 1) q.quad(M.steps, v(D, foot(D)), v(C, foot(C)), v(C, y), v(D, y));
+    for (const [P, R, sd, r] of [[A, D, 1, rA], [C, B, -1, rB]]) {
+      if (r > hw - 0.04 || Math.min(span(f, t0, sd), span(f, t1, sd)) < r) { edge(P, R, y); continue; }
+      const o = sd * (r + T), top = Math.max(y + 0.05, g(t0, o) + 0.06, g(t1, o) + 0.06), a = at(t0, sd * r), c = at(t1, sd * r), e = at(t0, o), k = at(t1, o), low = Math.min(y, g(t0, o), g(t1, o)) - 0.25, put = (...w) => q.quad(M.stone, ...(sd > 0 ? w : w.reverse()));
+      put(v(e, top), v(k, top), v(c, top), v(a, top)); put(v(a, top), v(c, top), v(c, y - 0.05), v(a, y - 0.05)); put(v(k, top), v(e, top), v(e, low), v(k, low)); put(v(e, top), v(a, top), v(a, low), v(e, low)); put(v(c, top), v(k, top), v(k, low), v(c, low));
+    }
   }
-  for (let i = 0; i < n; i++) {
-    // neighbours agree on where the edge runs
-    const { t0, t1, y } = tread[i], side = [0, 1].map((k) => { let m = Infinity; for (let o = -2; o <= 2; o++) m = Math.min(m, tread[Math.max(0, Math.min(n - 1, i + o))].reach[k]); return m; }); if (side[0] + side[1] < 0.9) continue;      // no room for a stair: the bare slope
-    const A = at(t0, side[1]), B = at(t0, -side[0]), C = at(t1, -side[0]), D = at(t1, side[1]), v = (p, yy) => [p[0], yy, p[1]], foot = (p) => Math.min(y - 0.42, land.at(p[0], p[1]) - 0.12), a0 = foot(A), b0 = foot(B), c0 = foot(C), d0 = foot(D);
-    q.quad(M.steps, v(A, y), v(D, y), v(C, y), v(B, y)); q.quad(M.steps, v(B, b0), v(A, a0), v(A, y), v(B, y));
-    q.quad(M.steps, v(A, a0), v(D, d0), v(D, y), v(A, y)); q.quad(M.steps, v(C, c0), v(B, b0), v(B, y), v(C, y));
+  // the corner where it turns: a landing on the outside of the bend
+  if (f.bend) {
+    const { side: sd } = f.bend, y = f.y0, V = [x1, z1], a = [x1 - f.bend.uz * sd * hw, z1 + f.bend.ux * sd * hw], c = [x1 - uz * sd * hw, z1 + ux * sd * hw], m = [(a[0] + c[0]) / 2 - x1, (a[1] + c[1]) / 2 - z1], l = Math.hypot(...m) || 1, k = [x1 + (m[0] / l) * hw, z1 + (m[1] / l) * hw];
+    const w = sd > 0 ? [V, a, k, c] : [V, c, k, a]; q.quad(M.steps, ...w.map((p) => v(p, y))); edge(w[1], w[2], y); edge(w[2], w[3], y);
   }
 }
 

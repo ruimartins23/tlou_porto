@@ -777,3 +777,27 @@ upright face against the ground under it. It is now one of the checks.
 - **Houses** were founded on the ground at their corners, and the hill can dip between two corners.
 - **Chimneys** of L-shaped houses could stand over the yard, and roof ends could poke past a sharp corner.
 
+## Slopes, and the stairs that climb them
+
+What was wrong, and what was done:
+
+- **Saw-toothed paving.** What is too steep to pave was decided from the ground as it is stored, in flat
+  facets two metres wide, so the edge of the paving followed every facet. `tools/banks.mjs` reads the
+  slope as a smooth surface and draws the line along it: 3,082 m2 of paving went back to the hill,
+  5,854 m2 of grass scraps in the middle of streets went back to paving. Level ground was not touched.
+- **Edges made of squares.** Each half metre now also carries how much of its surroundings is paved,
+  so a path across a field has an edge that is a line at any angle. Grass thins into bare earth over a few
+  metres instead of stopping.
+- **Stairs without steps.** Cutting yesterday's hanging treads back to what the hill allowed left some
+  flights on the steepest banks with no steps at all. A stairway is now one steady climb from foot to
+  head with equal risers and landings, whole treads, a rough stone wall down to the ground on the low
+  side and a kerb on the high side. Where it doubles back the two flights share the corner.
+- **Feet on the treads.** The player, Beatriz and the infected walk on the stairs themselves; before, they
+  walked on the hill underneath.
+- **Capping stones** on walls had no underside, and from below you saw the sky through them.
+
+`artifacts/staircheck.mjs` walks 185 flights, up and down, in the middle and along both edges, and again
+as if there were only the hill. It fails if a stair is worse than no stair. Result: none worse, three
+that could not be climbed before now can. 33 of the 841 walks are pinched by houses that all but touch,
+the same number as without any stairs.
+
