@@ -20,10 +20,11 @@ self.onmessage = ({ data }) => {
 
 function setup({ map, heights }) {
   land = new Heights(heights); cells = new Map();
-  const put = (x, z, k, v) => { const id = `${Math.floor(x / TILE)}|${Math.floor(z / TILE)}`; let c = cells.get(id); if (!c) cells.set(id, c = { b: [], w: [], t: [], s: [] }); c[k].push(v); };
+  const put = (x, z, k, v) => { const id = `${Math.floor(x / TILE)}|${Math.floor(z / TILE)}`; let c = cells.get(id); if (!c) cells.set(id, c = { b: [], w: [], t: [], s: [], v: [], h: [], g: [] }); c[k].push(v); };
   map.buildings.forEach((raw, i) => { const b = building(raw, i, land); put(b.cx, b.cz, 'b', b); });
   for (const w of map.walls) for (const r of wallRuns(w, land)) put(r.x1, r.z1, 'w', r);
   for (let i = 0; i < map.trees.length; i += 2) { const x = map.trees[i] / 20, z = map.trees[i + 1] / 20; put(x, z, 't', [x, z]); }
+  if (map.wild) { const w = map.wild; for (let i = 0; i < w.trees.length; i += 3) put(w.trees[i], w.trees[i + 1], 't', w.trees.slice(i, i + 3)); for (const [k, l] of [['v', w.vines], ['h', w.shrubs], ['g', w.grass]]) for (const p of l) put(p[0], p[1], k, p); }
   const roads = []; for (const s of map.streets) if (!s[4] && ROAD.test(s[1])) for (let k = 0; k + 3 < s[0].length; k += 2) roads.push([s[0][k] / 20, s[0][k + 1] / 20, s[0][k + 2] / 20, s[0][k + 3] / 20, s[2] / 20]);
   for (const s of map.streets) if (s[1] === 'steps' && !s[4] && s[6]) for (let k = 0; k + 3 < s[0].length; k += 2) { const f = offRoad(roads, s[0][k] / 20, s[0][k + 1] / 20, s[0][k + 2] / 20, s[0][k + 3] / 20); if (f) put(s[0][k] / 20, s[0][k + 1] / 20, 's', [...f, s[2] / 10]); }
 }
@@ -43,6 +44,9 @@ function draw(q, tx, tz, near) {
   for (const b of c.b) house(q, b, near);
   for (const w of c.w) wall(q, w, near);
   for (const t of c.t) tree(q, t, near);
+  for (const v of c.v) vine(q, v, near);
+  for (const h of c.h) shrub(q, h, near);
+  if (near) for (const g of c.g) grass(q, g);
   if (near) for (const s of c.s) steps(q, s);
 }
 
@@ -260,8 +264,8 @@ function weeds(q, F, L, r, g) {
   }
 }
 
-function tree(q, [x, z], near) {
-  const r = rng(x * 3.1 + z * 1.7), y = land.at(x, z) - 0.1, H = 6.5 + r() * 5.5, trunk = H * (0.32 + r() * 0.08), lean = [(r() - 0.5) * 0.12, (r() - 0.5) * 0.12];
+function tree(q, [x, z, size = 1], near) {
+  const r = rng(x * 3.1 + z * 1.7), y = land.at(x, z) - 0.1, H = (6.5 + r() * 5.5) * size, trunk = H * (0.32 + r() * 0.08), lean = [(r() - 0.5) * 0.12, (r() - 0.5) * 0.12];
   const limb = (a, b, r1, r2, sides) => {
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, w = d.map((v) => v / l), s = Math.abs(w[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
     let e = [w[1] * s[2] - w[2] * s[1], w[2] * s[0] - w[0] * s[2], w[0] * s[1] - w[1] * s[0]]; const el = Math.hypot(...e); e = e.map((v) => v / el); const f = [w[1] * e[2] - w[2] * e[1], w[2] * e[0] - w[0] * e[2], w[0] * e[1] - w[1] * e[0]];
@@ -275,7 +279,7 @@ function tree(q, [x, z], near) {
     if (near) for (let j = 0; j < 3; j++) { const m = 0.45 + r() * 0.5, c = [top[0] + (b[0] - top[0]) * m, top[1] + (b[1] - top[1]) * m, top[2] + (b[2] - top[2]) * m], a2 = t + (r() - 0.5) * 2.4, l = H * (0.1 + r() * 0.1), e = [c[0] + Math.cos(a2) * l, c[1] + l * (0.3 + r() * 0.6), c[2] + Math.sin(a2) * l]; limb(c, e, R * 0.26, R * 0.09, 3); tips.push([e, 0.8]); }
   }
   tips.push([[top[0], top[1] + H * 0.42, top[2]], 1.1]);
-  const cards = near ? 12 : 9, S = near ? 0.86 : 1.7, mid = [top[0], top[1] + H * 0.24, top[2]], reach = H * 0.42;
+  const cards = near ? 12 : 9, S = (near ? 0.86 : 1.7) * Math.sqrt(size), mid = [top[0], top[1] + H * 0.24, top[2]], reach = H * 0.42;
   for (const [p, k] of tips) for (let i = 0; i < cards; i++) {
     const a = r() * 6.28, el = (r() - 0.35) * 1.6, d = r() ** 0.7 * H * (0.10 + 0.07 * ((Math.abs(p[0] * 7.3 + p[2] * 3.1)) % 1)) * k * (near ? 1.3 : 1), c = [p[0] + Math.cos(a) * Math.cos(el) * d, p[1] + Math.sin(el) * d, p[2] + Math.sin(a) * Math.cos(el) * d], s = S * (0.75 + r() * 0.5), t = r() * 3.14, tilt = (r() - 0.5) * 2.3;
     const u = [Math.cos(t) * s, 0, Math.sin(t) * s], v = [-Math.sin(t) * Math.sin(tilt) * s, Math.cos(tilt) * s, Math.cos(t) * Math.sin(tilt) * s];
@@ -285,6 +289,39 @@ function tree(q, [x, z], near) {
     const P = (i, j) => [c[0] + u[0] * i + v[0] * j, c[1] + u[1] * i + v[1] * j, c[2] + u[2] * i + v[2] * j], R = (i, j) => { const e = P(i, j), w = [(e[0] - mid[0]) / reach * 0.6 + n[0] * 0.6, (e[1] - mid[1]) / reach * 0.6 + n[1] * 0.6, (e[2] - mid[2]) / reach * 0.6 + n[2] * 0.6], l = Math.hypot(...w) || 1; return w.map((q) => q / l); };
     q.quad(M.leaf, P(-1, -1), P(1, -1), P(1, 1), P(-1, 1), { color: cl, uv, round: [R(-1, -1), R(1, -1), R(1, 1), R(-1, 1)] });
   }
+}
+
+// a spray of leaves hung at `c`, lit as part of something round about `mid`
+const GREEN = [[0, 0.5], [0.5, 0.5], [0, 0]], TURNED = [0.5, 0];
+function spray(q, c, s, t, tilt, turned, pick, cl, mid, reach) {
+  const u = [Math.cos(t) * s, 0, Math.sin(t) * s], v = [-Math.sin(t) * Math.sin(tilt) * s, Math.cos(tilt) * s, Math.cos(t) * Math.sin(tilt) * s], [X, Y] = turned ? TURNED : GREEN[Math.floor(pick * 3)];
+  const P = (i, j) => [c[0] + u[0] * i + v[0] * j, c[1] + u[1] * i + v[1] * j, c[2] + u[2] * i + v[2] * j], R = (i, j) => { const e = P(i, j), w = [e[0] - mid[0], e[1] - mid[1] + reach * 0.35, e[2] - mid[2]], l = Math.hypot(...w) || 1; return w.map((k) => k / l); };
+  q.quad(M.leaf, P(-1, -1), P(1, -1), P(1, 1), P(-1, 1), { color: cl, uv: [X, Y, X + 0.5, Y, X + 0.5, Y + 0.5, X, Y + 0.5], round: [R(-1, -1), R(1, -1), R(1, 1), R(-1, 1)] });
+}
+
+// One length of a row of vines between two granite posts. Nobody has pruned it for eight
+// years: some plants died, the rest run along the wire and trail on the ground.
+function vine(q, [x1, z1, x2, z2], near) {
+  const r = rng(x1 * 7.7 + z1 * 3.3), L = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / L, uz = (z2 - z1) / L, at = (u, d = 0) => { const x = x1 + ux * u - uz * d, z = z1 + uz * u + ux * d; return [x, land.at(x, z), z]; }, season = r();
+  const colour = () => { const k = 0.62 + r() * 0.5, s = season * 0.55 + r() * 0.45; return s > 0.72 ? [1.5 * k, 0.62 * k, 0.34 * k] : s > 0.45 ? [1.35 * k, 1.02 * k, 0.42 * k] : [0.92 * k, 0.95 * k, 0.62 * k]; };
+  if (!near) { for (let u = 0.7; u < L; u += 1.3) { if (r() < 0.16) continue; const p = at(u); spray(q, [p[0], p[1] + 1.05, p[2]], 0.85, Math.atan2(uz, ux) + (r() - 0.5) * 0.3, (r() - 0.5) * 0.4, r() < 0.4, r(), colour(), [p[0], p[1] + 0.8, p[2]], 1); } return; }
+  { const p = at(0), h = 1.55 + r() * 0.35; box(q, M.stone, p[0], p[2], ux, uz, 0.065, 0.055, p[1] - 0.4, p[1] + h); }
+  for (let u = 0.5 + r() * 0.4; u < L; u += 1.1 + r() * 0.35) {
+    if (r() < 0.2) continue; const p = at(u, (r() - 0.5) * 0.12), h = 0.75 + r() * 0.25; box(q, M.bark, p[0], p[2], ux, uz, 0.028, 0.024, p[1] - 0.1, p[1] + h);
+    const n = 13 + Math.floor(r() * 9); for (let i = 0; i < n; i++) { const e = at(u + (r() - 0.5) * 1.7, (r() - 0.5) * 0.62), y = r() < 0.16 ? 0.25 + r() * 0.4 : 0.72 + r() * 1.05; spray(q, [e[0], e[1] + y, e[2]], 0.2 + r() * 0.17, r() * 3.14, (r() - 0.5) * 1.8, r() < 0.3 + season * 0.3, r(), colour(), [p[0], p[1] + 0.95, p[2]], 0.8); }
+  }
+}
+
+// brambles, broom and whatever seeded itself: a heap of leaves, dark at the heart
+function shrub(q, [x, z, R, H], near) {
+  const r = rng(x * 5.1 + z * 9.7), y = land.at(x, z), dry = r(), n = near ? Math.round(22 + 34 * R) : 5, mid = [x, y + H * 0.25, z];
+  for (let i = 0; i < n; i++) { const a = r() * 6.283, e = Math.acos(r()), d = near ? 0.45 + 0.55 * Math.sqrt(r()) : 0.4, c = [x + Math.cos(a) * Math.sin(e) * R * d, 0, z + Math.sin(a) * Math.sin(e) * R * d]; c[1] = land.at(c[0], c[2]) + 0.12 + Math.cos(e) * H * d; const k = (0.4 + 0.5 * d) * (0.75 + r() * 0.4); spray(q, c, near ? 0.26 + r() * 0.2 : R * 0.85, r() * 3.14, (r() - 0.5) * 2, r() < dry * 0.3, r(), [(0.75 + dry * 0.45) * k, 0.86 * k, 0.58 * k], mid, R); }
+}
+
+// long grass, gone to straw at the tips
+function grass(q, [x, z, n, w, tall]) {
+  const r = rng(x * 11.3 + z * 2.9);
+  for (let i = 0; i < n; i++) { const X = x + (r() - 0.5) * 2 * w, Z = z + (r() - 0.5) * 2 * w; const y = land.at(X, Z) - 0.04, h = (0.26 + r() * r() * 0.75) * tall, b = 0.3 + r() * 0.4, t = r() * 3.14, k = 1.0 + r() * 0.6, dry = r(), c = [(0.5 + dry * 0.62) * k, (0.6 + dry * 0.34) * k, (0.27 + dry * 0.22) * k]; for (const s of [t, t + 1.57]) { const e = Math.cos(s) * b, f = Math.sin(s) * b; q.quad(M.tuft, [X - e, y, Z - f], [X + e, y, Z + f], [X + e, y + h, Z + f], [X - e, y + h, Z - f], { color: c }); } }
 }
 
 // ------------------------------------------------------------------ handing it over

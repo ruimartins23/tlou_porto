@@ -8,7 +8,7 @@
 // pools where noise says the ground is low, moss on what faces up, grime, and plaster that
 // has fallen away to the masonry behind it.
 import * as THREE from 'three';
-import { Fn, vec2, vec3, vec4, float, step, texture, texture3D, positionWorld, positionGeometry, normalGeometry, normalWorldGeometry, cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, log2, mrt, packNormalToRGB, normalView, cross, dFdx, dFdy, cameraPosition, fwidth, If, Loop, Break, int, ivec2, min, atan, uv } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, step, texture, texture3D, positionWorld, positionView, positionGeometry, normalGeometry, normalWorldGeometry, cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, log2, mrt, packNormalToRGB, normalView, cross, dFdx, dFdy, cameraPosition, fwidth, If, Loop, Break, int, ivec2, min, atan, uv } from 'three/tsl';
 import { tex } from './assets.js';
 
 // Four octaves of tiling value noise per channel, each channel its own field.
@@ -353,8 +353,10 @@ export function foliage() {
   const L = normalize(vec3(-160, 76, 95)), V = normalize(positionWorld.sub(cameraPosition)), N = normalize(attribute('normal', 'vec3')); m.name = 'leaves';
   // smaller copies of the picture average the gaps in, and a far tree would go bald
   const less = max(log2(min(fwidth(at.x), fwidth(at.y)).mul(1024)), 0);
+  // Walking through vines, what hangs between the camera and her back is left out, and anything at the lens
+  const deep = positionView.z.negate().toVar(), aside = positionView.xy.length().div(max(deep, 0.1)), open = smoothstep(3.3, 2.3, deep).mul(smoothstep(0.8, 0.4, aside)).oneMinus().mul(smoothstep(0.5, 1.2, positionView.length()));
   // and a spray seen from its edge is only a smear: leave it out, there are others behind it
-  const flat = normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), a = t.a.mul(less.mul(0.28).add(1)).mul(smoothstep(0.10, 0.34, abs(dot(flat, V))));
+  const flat = normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), a = t.a.mul(less.mul(0.28).add(1)).mul(smoothstep(0.10, 0.34, abs(dot(flat, V)))).mul(open);
   m.colorNode = vec4(t.rgb.mul(shade), a); m.normalNode = normalize(cameraViewMatrix.mul(vec4(N, 0)).xyz); m.aoNode = skySeen(positionWorld, normalize(N.add(vec3(0, 0.8, 0)))).mul(shade.g.mul(0.6).add(0.4));
   // the sun behind a leaf comes through it, yellower than it went in
   m.emissiveNode = t.rgb.mul(shade).mul(vec3(1.35, 1.2, 0.42)).mul(pow(max(dot(V, L), 0), 3).mul(0.75).add(0.10)).mul(sunAt(positionWorld, vec3(0, 1, 0))).mul(float(1).sub(overcast));

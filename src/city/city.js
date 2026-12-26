@@ -34,7 +34,7 @@ export class City {
   // Start the builders and raise the whole city once, plainly.
   async raise(count = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2))) {
     const { map, land } = { map: this.land.map, land: this.land };
-    this.workers = Array.from({ length: count }, () => { const w = new Worker(new URL('./build.js', import.meta.url), { type: 'module' }); w.onmessage = (e) => this._done(w, e.data); w.onerror = (e) => { console.error('city builder', e.message); }; w.postMessage({ map: { buildings: map.buildings, walls: map.walls, trees: map.trees, streets: map.streets }, heights: { h: land.h, W: land.W, D: land.D, G: land.G, box: land.box } }); w.busy = 0; return w; });
+    this.workers = Array.from({ length: count }, () => { const w = new Worker(new URL('./build.js', import.meta.url), { type: 'module' }); w.onmessage = (e) => this._done(w, e.data); w.onerror = (e) => { console.error('city builder', e.message); }; w.postMessage({ map: { buildings: map.buildings, walls: map.walls, trees: map.trees, streets: map.streets, wild: map.wild }, heights: { h: land.h, W: land.W, D: land.D, G: land.G, box: land.box } }); w.busy = 0; return w; });
     const all = [];
     for (let x = Math.floor(land.box.x1 / TILE); x <= Math.floor(land.box.x2 / TILE); x++) for (let z = Math.floor(land.box.z1 / TILE); z <= Math.floor(land.box.z2 / TILE); z++) {
       const t = { x, z, cx: (x + 0.5) * TILE, cz: (z + 0.5) * TILE, far: null, near: null, want: false, asked: false }; this.tiles.set(`${x}|${z}`, t);

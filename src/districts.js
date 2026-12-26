@@ -9,6 +9,7 @@ import { Face } from './engine/quads.js';
 import { buildBridge } from './city/bridge.js';
 import { clerigos, camara, beyond, suburbs, warnings } from './city/landmarks.js';
 import { RIVER as WATER_Y } from './city/land.js';
+import { overgrow } from './city/wild.js';
 import { dress } from './city/dress.js';
 import { saoBento, se as seFront, pillory } from './city/monuments.js';
 import { lodge, clinic, railing, marketGate, stall, marketLife, cellar } from './city/rooms.js';
@@ -577,6 +578,6 @@ export function buildDistricts(world, land) {
   beyond(world, land, world.mats.hillside);
   if (world.city) suburbs(world, land, world.city.mats.far, world.mats.canopy);
   warnings(world, land);
-  buildBoats(world); buildCrows(world); dress(world, land);
+  buildBoats(world); buildCrows(world); dress(world, land); overgrow(world, land);
   world.mesher.build(world.scene);
 }

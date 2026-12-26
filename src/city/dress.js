@@ -13,7 +13,7 @@ const PAINTS = ['#a9a79c', '#7d8a94', '#8f4a3c', '#3f5a52', '#b7a98a', '#55616d'
 
 // the way the story goes, for deciding how much a street deserves
 export const ROUTE = [[-51, 45], [-10, 30], [-20, -20], [-45, -90], [-100, -200], [-165, -238], [-60, -330], [60, -420], [165, -500], [175, -590], [140, -700], [139, -850], [260, -905], [380, -905], [467, -880], [330, -700], [170, -600], [20, -590], [-120, -575], [-40, -470], [60, -410], [120, -340], [110, -240], [200, -215], [246, -150], [300, 100], [340, 260], [330, 380], [200, 440], [150, 390], [60, 350], [-54, 420]];
-const nearRoute = (x, z) => { let b = 1e9; for (let i = 0; i + 1 < ROUTE.length; i++) { const [ax, az] = ROUTE[i], [bx, bz] = ROUTE[i + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); b = Math.min(b, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return b; };
+export const nearRoute = (x, z) => { let b = 1e9; for (let i = 0; i + 1 < ROUTE.length; i++) { const [ax, az] = ROUTE[i], [bx, bz] = ROUTE[i + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); b = Math.min(b, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return b; };
 
 export class Dresser {
   constructor(world, land) { this.w = world; this.land = land; this.P = world.physics; this.walls = null; }
@@ -28,8 +28,8 @@ export class Dresser {
   tilt(x, z, yaw, l = 1.4) { const c = Math.cos(yaw), s = Math.sin(yaw), h = (a, b) => this.land.at(x + a * c + b * s, z - a * s + b * c); return { pitch: Math.atan2(h(l, 0) - h(-l, 0), 2 * l), roll: -Math.atan2(h(0, 0.8) - h(0, -0.8), 1.6) }; }
 
   // One scanned thing. `solid`: true, false, or a height.
-  put(id, x, z, yaw = 0, { y = null, k = 1, solid = true, lie = null, lean = 0, paint = null, dust = 0.4, sink = 0.01, tilt = false } = {}) {
-    const s = partSize(id, 'all'), o = prop(id, 'all', { dust, paint }), g = new THREE.Group(), cx = (s.min[0] + s.max[0]) / 2, cz = (s.min[2] + s.max[2]) / 2; y ??= this.y(x, z);
+  put(id, x, z, yaw = 0, { y = null, k = 1, part = 'all', solid = true, lie = null, lean = 0, paint = null, dust = 0.4, sink = 0.01, tilt = false } = {}) {
+    const s = partSize(id, part), o = prop(id, part, { dust, paint }), g = new THREE.Group(), cx = (s.min[0] + s.max[0]) / 2, cz = (s.min[2] + s.max[2]) / 2; y ??= this.y(x, z);
     o.position.set(-cx * k, -s.min[1] * k, -cz * k); o.scale.setScalar(k); g.add(o); g.position.set(x, y - sink, z); const T = tilt ? this.tilt(x, z, yaw, 0.5) : { pitch: 0, roll: 0 };
     if (lie) { const q = new THREE.Group(); o.position.y = (-(s.min[1] + s.max[1]) / 2) * k; q.add(o); g.add(q); if (lie === 'x') { q.rotation.x = Math.PI / 2; q.position.y = ((s.max[2] - s.min[2]) / 2) * k; } else { q.rotation.z = Math.PI / 2; q.position.y = ((s.max[0] - s.min[0]) / 2) * k; } }
     g.rotation.set(T.roll + lean, yaw, T.pitch, 'YZX'); this.w.scene.add(g);

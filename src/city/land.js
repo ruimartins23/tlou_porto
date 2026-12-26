@@ -2,6 +2,7 @@
 // ground is made of every half metre, the line of the river bank, and how much sky is seen
 // from where. Everything else in the city asks here before it puts a foot down.
 import { separate, cordon } from './shape.js';
+import { greening } from './wild.js';
 import { Batch } from './batch.js';
 import * as THREE from 'three';
 import { track, BASE } from '../engine/assets.js';
@@ -28,7 +29,7 @@ export class Land {
     this.TW = Math.round(this.box.x2 - this.box.x1); this.TD = Math.round(this.box.z2 - this.box.z1);
     this.L = [LX, LY, LZ, C, STEP];
     cordon(this);
-    this._textures(bounce);
+    greening(this); this._textures(bounce);
   }
 
   _textures(bounce) {

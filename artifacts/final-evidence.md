@@ -670,6 +670,16 @@ about 79.
 to a busy machine. It was recording everything that went through the echo, not only its own click. Each room is now
 measured by itself: the caves ring a hundred times longer, and the check fails if the two rooms are swapped.
 
+## The open ground in Gaia
+
+Only 10 of the city's 2,145 mapped trees stood south of the river, and the yards behind the lodges were 8,000 to
+10,000 m2 of bare earth each. They are now what eight years would have made of them: vineyards on granite posts in
+rows along the slope, orchards, brambles, long grass, and earth going over to grass in ragged patches. Vines have
+nothing solid in them, so they block nobody; only tree trunks do. Nothing tall was planted between the Morro and the
+river, where the view of Porto is part of the story. Leaves hanging between the camera and the player are left out, so
+she stays in sight among the vines. Frame time in the planted places: 8.3 to 9.9 ms.
+Played in a real browser window at 2556 x 1406, 26 s of the Gaia chapter: 81 frames a second, no frame over 24 ms.
+
 ## Not covered
 
 - **The sound, by ear.** Voices, music and echoes were checked by measurement and by a speech recogniser.
