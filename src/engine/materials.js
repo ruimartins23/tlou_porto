@@ -8,6 +8,7 @@
 // pools where noise says the ground is low, moss on what faces up, grime, and plaster that
 // has fallen away to the masonry behind it.
 import * as THREE from 'three';
+import { fray, thread } from './thread.js';
 import { Fn, vec2, vec3, vec4, float, step, texture, texture3D, positionWorld, positionView, positionGeometry, normalGeometry, normalWorldGeometry, cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, log2, mrt, packNormalToRGB, normalView, cross, dFdx, dFdy, cameraPosition, fwidth, If, Loop, Break, int, ivec2, min, atan, uv, renderGroup, interleavedGradientNoise, screenCoordinate } from 'three/tsl';
 import { tex } from './assets.js';
 import { blown } from './wind.js';
@@ -136,12 +137,15 @@ const mirrored = Fn(([P, V, pool, N]) => {
 
 // ---------------------------------------------------------------- projection
 // uv, tangent and bitangent for a face, from its position and its normal.
+// Scatter for an edge that should be soft, -0.5 to 0.5. It falls differently in every picture, so the
+// smoothing turns it into a blend; held still it would be a pattern of dots. None without smoothing.
+const grain = interleavedGradientNoise(screenCoordinate.xy.add(thread.mul(5.588238))).sub(0.5).mul(fray);
 function project(o) {
   const P = o.local ? positionGeometry.mul(o.local) : positionWorld;
   const N = (o.local ? normalize(normalGeometry) : normalize(normalWorldGeometry)).toVar();
   const an = abs(N).toVar();
   // a hillside is ground however steep it is: only near a cliff does it turn into a wall, and it does so grain by grain, not triangle by triangle
-  const up = an.y.greaterThan(max(an.x, an.z).mul(o.soil ? interleavedGradientNoise(screenCoordinate.xy).mul(0.22).add(0.3) : o.roof ? 0.35 : 0.85)).toVar(), level = o.soil ? smoothstep(0.55, 0.88, an.y).toVar() : select(up, float(1), float(0));
+  const up = an.y.greaterThan(max(an.x, an.z).mul(o.soil ? grain.mul(0.22).add(0.41) : o.roof ? 0.35 : 0.85)).toVar(), level = o.soil ? smoothstep(0.55, 0.88, an.y).toVar() : select(up, float(1), float(0));
   const sy = sign(N.y);
   // which way the wall faces, to the nearest sixteenth of a turn: streets run at any angle
   const part = Math.PI / 8, q = atan(N.x, N.z).div(part).round().mul(part).toVar(), H = vec2(sin(q), cos(q)).toVar();
@@ -287,7 +291,7 @@ export function groundMaterial(land, stack) {
     });
     const lay = paved.toVar(), hard = tar.toVar(), turf = grass.div(max(open, 0.001)).toVar();
     // grass thins out into bare earth over a few metres, tuft by tuft, not along a line
-    const thin = turf.add(texture(NOISE, P.xz.div(9.7)).b.sub(0.5).mul(1.3).add(texture(NOISE, turn(P.xz, 0.7).div(4.1)).r.sub(0.5).mul(1.0)).add(texture(NOISE, turn(P.xz, 1.9).div(1.73)).g.sub(0.5).mul(0.6)).add(interleavedGradientNoise(screenCoordinate.xy).sub(0.5).mul(0.6)).mul(turf.mul(float(1).sub(turf)).mul(4)));
+    const thin = turf.add(texture(NOISE, P.xz.div(9.7)).b.sub(0.5).mul(1.3).add(texture(NOISE, turn(P.xz, 0.7).div(4.1)).r.sub(0.5).mul(1.0)).add(texture(NOISE, turn(P.xz, 1.9).div(1.73)).g.sub(0.5).mul(0.6)).add(grain.mul(0.6)).mul(turf.mul(float(1).sub(turf)).mul(4)));
     out.assign(select(lay.greaterThan(0.5), select(kerb.greaterThan(0), float(1), select(hard.greaterThan(0), float(2), float(0))), select(thin.greaterThan(0.5), float(4), float(3))));
     return vec2(out, kerb);
   })().toVar();

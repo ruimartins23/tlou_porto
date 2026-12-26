@@ -160,7 +160,7 @@ export function flights(map, land) {
         for (let k = 0, t = 0; k < n; k++) { while (k && t < L && P(at0[i - 1] + t) < y0 + h * k - 1e-4) t += 0.02; ts[k] = Math.min(t, L); ys[k] = y0 + h * (k + 1); } ts[n] = L;
         let side = 0; for (let k = 0; k < n; k++) for (const o of [hw, -hw]) for (const t of [ts[k], ts[k + 1]]) side = Math.max(side, ys[k] - land.at(x1 + ux * t - uz * o, z1 + uz * t + ux * o));
         const f = { x: x1, z: z1, x1, z1, ux, uz, L, n, hw, ts, ys, y0, side, steep: (y1 - y0) / L > 1.3, bend: null, a: null, b: null };
-        if (last) { const c = Math.max(0.15, 1 + last.ux * ux + last.uz * uz); f.a = [-uz * last.ux + ux * last.uz, c]; last.b = [-last.uz * ux + last.ux * uz, c]; const x = last.ux * uz - last.uz * ux; if (Math.abs(x) > 0.12 || last.ux * ux + last.uz * uz < 0) f.bend = { ux: last.ux, uz: last.uz, side: x > 0 ? -1 : 1 }; } out.push(f); last = f;
+        if (last) { const c = Math.max(0.15, 1 + last.ux * ux + last.uz * uz); f.a = [-uz * last.ux + ux * last.uz, c]; last.b = [-last.uz * ux + last.ux * uz, c]; const x = last.ux * uz - last.uz * ux; if (Math.abs(x) > 0.004 || last.ux * ux + last.uz * uz < 0) f.bend = { ux: last.ux, uz: last.uz, side: x > 0 ? -1 : 1 }; } out.push(f); last = f;
       }
     }
   }
