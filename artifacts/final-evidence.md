@@ -693,3 +693,26 @@ Played in a real browser window at 2556 x 1406, 26 s of the Gaia chapter: 81 fra
   fleeing should rarely work — so this was left alone and is flagged rather than changed.
 - **The player's own display.** Every frame time here is headless. In game, P shows the real one.
 - **Difficulty tuning** is still a judgement call left to the designer.
+
+## The Corvos chapter, and what was really holding the speed back
+
+Chapter 8 was the slowest measured. The time went on the processor handing the graphics card
+about 900 separate orders a frame, not on the drawing itself.
+
+| Played in a real browser, 2556x1406, same script | Before | After |
+| --- | --- | --- |
+| Chapter 8, 30 s, average frames a second | 67 | 100 |
+| Chapter 8, slowest 1 % of frames | 20.6 ms | 15.8 ms |
+| Chapter 11 (Gaia), average | 81 | 110 |
+
+- **Shared buffers.** Streets (`src/city/arena.js`) and standing scenery (`src/city/batch.js`) are drawn
+  from a few large buffers, with a list per camera of the pieces it can see.
+- **The river's mirror rests** when no river is in the picture.
+- **Values shared by everything** (clock, rain, sun) are sent once a pass instead of once per object.
+- **Plain draws.** The browser checks every indirect draw with a program of its own; these are now
+  issued directly.
+- **Time comes from the screen.** Each step used the moment the code ran, which wandered by 0.70 ms;
+  it now uses the frame's own time stamp (0.05 ms).
+
+The old drawing is still there with `?loose`, which is how the two were compared: 0.01 to 0.26 % of
+pixels differ, all of them where a character breathes. The WebGL fallback keeps the old path.
