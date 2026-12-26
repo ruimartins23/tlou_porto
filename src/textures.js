@@ -16,40 +16,6 @@ function toTexture(canvas, repeatX = 1, repeatY = 1) {
   return tex;
 }
 
-// Grass/weed tuft — blades on a transparent ground, for cross-billboard instances.
-export function grassBladeTexture() {
-  let n = 4177; const rnd = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };   // the same tuft every time
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, 64, 64);
-  const blades = 11;
-  for (let i = 0; i < blades; i++) {
-    const bx = 8 + rnd() * 48;
-    const h = 26 + rnd() * 34;
-    const lean = (rnd() - 0.5) * 20;
-    const w = 1.6 + rnd() * 2.2;
-    // color: dry-green through straw, desaturated for a ruined city
-    const g = 90 + rnd() * 70;
-    const r = g * (0.7 + rnd() * 0.35);
-    const b = g * 0.45;
-    const grd = ctx.createLinearGradient(bx, 64, bx + lean, 64 - h);
-    grd.addColorStop(0, `rgba(${r*0.6|0},${g*0.6|0},${b*0.6|0},0.95)`);
-    grd.addColorStop(1, `rgba(${r|0},${g|0},${b|0},0.9)`);
-    ctx.fillStyle = grd;
-    ctx.beginPath();
-    ctx.moveTo(bx - w / 2, 64);
-    ctx.quadraticCurveTo(bx - w / 4 + lean / 2, 64 - h / 2, bx + lean, 64 - h);
-    ctx.quadraticCurveTo(bx + w / 4 + lean / 2, 64 - h / 2, bx + w / 2, 64);
-    ctx.closePath();
-    ctx.fill();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 16;
-  return tex;
-}
-
 // Deterministic pseudo-random so the world looks the same every run.
 let seed = 1234;
 export function rand() {

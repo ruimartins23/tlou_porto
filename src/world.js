@@ -15,7 +15,8 @@ import { BounceLight } from './engine/bounce.js';
 import { RIVER as WATER_Y } from './city/land.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { azulejoMuralTexture, ivyTexture, azulejoTexture, grassBladeTexture, rand, resetSeed, withSeed } from './textures.js';
+import { tex } from './engine/assets.js';
+import { azulejoMuralTexture, ivyTexture, azulejoTexture, rand, resetSeed, withSeed } from './textures.js';
 import { surface, corrugated } from './engine/materials.js';
 import { Mesher } from './engine/mesher.js';
 import { makeWater } from './engine/water.js';
@@ -145,7 +146,6 @@ export class World {
   // and the ground at a point in the city
   vec(x, y, z) { return new THREE.Vector3(x, y, z); }
   ground(x, z, dy = 0) { return new THREE.Vector3(x, this.land.at(x, z) + dy, z); }
-  grassTexture() { return this._grassTex || (this._grassTex = grassBladeTexture()); }
 
   // ------------------------------------------------------------- helpers
   // An axis-aligned block of something. `bound` is the same with nothing to see there:
@@ -685,15 +685,16 @@ export class World {
   grassTufts(x1, x2, z1, z2, y, count) {
     if (!this._grassGeo) {
       // two crossed quads, pivot at the base (y from 0..1)
-      const quad = (rot) => {
-        const g = new THREE.PlaneGeometry(0.6, 0.55);
-        g.translate(0, 0.275, 0);
+      const quad = (rot, X, Y) => {
+        const g = new THREE.PlaneGeometry(0.5, 0.36), uv = g.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, X + uv.getX(i) * 0.5, Y + uv.getY(i) * 0.5);      // one clump of the four on the sheet
+        g.translate(0, 0.165, 0);
         g.rotateY(rot);
         return g;
       };
-      this._grassGeo = mergeGeometries([quad(0), quad(Math.PI / 2)]);
+      this._grassGeo = mergeGeometries([quad(0, 0.5, 0.5), quad(Math.PI / 2, 0, 0.5)]);
       this._grassMat = new THREE.MeshStandardMaterial({
-        map: grassBladeTexture(), transparent: true, alphaTest: 0.35,
+        map: tex('grass', true), alphaTest: 0.35,
         side: THREE.DoubleSide, roughness: 1, depthWrite: true,
       });
     }
@@ -705,12 +706,12 @@ export class World {
       const gx = x1 + rand() * (x2 - x1), gz = z1 + rand() * (z2 - z1); dummy.position.set(gx, typeof y === 'function' ? y(gx, gz) : y, gz);
       dummy.rotation.y = rand() * Math.PI;
       const s = 0.55 + rand() * 0.9;
-      dummy.scale.set(s, 0.6 + rand() * 0.9, s);
+      dummy.scale.set(s, 0.5 + rand() * 0.8, s);
       dummy.updateMatrix();
       inst.setMatrixAt(i, dummy.matrix);
       // vary each tuft between mossy green and dry straw
       const dry = rand();
-      col.setRGB(0.28 + dry * 0.28, 0.34 + dry * 0.14, 0.16 + dry * 0.06);
+      col.setRGB(0.7 + dry * 0.35, 0.82 + dry * 0.1, 0.62 + dry * 0.06);
       inst.setColorAt(i, col);
     }
     inst.instanceColor.needsUpdate = true;

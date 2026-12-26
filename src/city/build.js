@@ -259,24 +259,25 @@ function steps(q, [x1, z1, x2, z2, w]) {
 function weeds(q, F, L, r, g) {
   for (let i = 0, n = Math.round(L * 1.1); i < n; i++) {
     if (r() < 0.45) continue;
-    const u = r() * L, d = 0.06 + r() * r() * 0.7, y = g(u, d) - 0.03 - F.o[1], h = 0.16 + r() * r() * 0.5, w = 0.18 + r() * 0.3, t = r() * 3.14, k = 0.55 + r() * 0.5, dry = r(), c = [(0.42 + dry * 0.4) * k, (0.55 + dry * 0.12) * k, (0.24 + dry * 0.1) * k];
-    for (const s of [t, t + 1.57]) { const a = Math.cos(s) * w, b = Math.sin(s) * w, A = F.at(u - a, y, d - b), B = F.at(u + a, y, d + b); q.quad(M.tuft, A, B, [B[0], B[1] + h, B[2]], [A[0], A[1] + h, A[2]], { color: c }); }
+    const u = r() * L, d = 0.06 + r() * r() * 0.7, y = g(u, d) - 0.03 - F.o[1], h = 0.14 + r() * r() * 0.46, t = r() * 3.14, k = 0.7 + r() * 0.4, dry = r(), P = F.at(u, y, d); clump(q, P[0], P[1], P[2], h * 0.6 + 0.05, h, dry > 0.92 ? 3 : dry > 0.66 ? 2 : dry > 0.32 ? 1 : 0, t, [k, k, k * 0.92], (r() - 0.5) * 0.4);
   }
+}
+
+// a tapering round length of wood from `a` to `b`
+function limb(q, a, b, r1, r2, sides) {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, w = d.map((v) => v / l), s = Math.abs(w[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+  let e = [w[1] * s[2] - w[2] * s[1], w[2] * s[0] - w[0] * s[2], w[0] * s[1] - w[1] * s[0]]; const el = Math.hypot(...e); e = e.map((v) => v / el); const f = [w[1] * e[2] - w[2] * e[1], w[2] * e[0] - w[0] * e[2], w[0] * e[1] - w[1] * e[0]];
+  const P = (o, R, t) => { const c = Math.cos(t) * R, n = Math.sin(t) * R; return [o[0] + e[0] * c + f[0] * n, o[1] + e[1] * c + f[1] * n, o[2] + e[2] * c + f[2] * n]; };
+  for (let i = 0; i < sides; i++) { const t0 = (i / sides) * 6.2832, t1 = ((i + 1) / sides) * 6.2832; const n0 = P([0, 0, 0], 1, t0), n1 = P([0, 0, 0], 1, t1); q.quad(M.bark, P(a, r1, t0), P(a, r1, t1), P(b, r2, t1), P(b, r2, t0), { round: [n0, n1, n1, n0] }); }
 }
 
 function tree(q, [x, z, size = 1], near) {
   const r = rng(x * 3.1 + z * 1.7), y = land.at(x, z) - 0.1, H = (6.5 + r() * 5.5) * size, trunk = H * (0.32 + r() * 0.08), lean = [(r() - 0.5) * 0.12, (r() - 0.5) * 0.12];
-  const limb = (a, b, r1, r2, sides) => {
-    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, w = d.map((v) => v / l), s = Math.abs(w[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
-    let e = [w[1] * s[2] - w[2] * s[1], w[2] * s[0] - w[0] * s[2], w[0] * s[1] - w[1] * s[0]]; const el = Math.hypot(...e); e = e.map((v) => v / el); const f = [w[1] * e[2] - w[2] * e[1], w[2] * e[0] - w[0] * e[2], w[0] * e[1] - w[1] * e[0]];
-    const P = (o, R, t) => { const c = Math.cos(t) * R, n = Math.sin(t) * R; return [o[0] + e[0] * c + f[0] * n, o[1] + e[1] * c + f[1] * n, o[2] + e[2] * c + f[2] * n]; };
-    for (let i = 0; i < sides; i++) { const t0 = (i / sides) * 6.2832, t1 = ((i + 1) / sides) * 6.2832; const n0 = P([0, 0, 0], 1, t0), n1 = P([0, 0, 0], 1, t1); q.quad(M.bark, P(a, r1, t0), P(a, r1, t1), P(b, r2, t1), P(b, r2, t0), { round: [n0, n1, n1, n0] }); }
-  };
-  const top = [x + lean[0] * trunk, y + trunk, z + lean[1] * trunk], R = 0.14 + H * 0.016; if (near) limb([x, y - 0.25, z], [x + lean[0] * 0.35, y + 0.35, z + lean[1] * 0.35], R * 1.75, R * 1.18, 14); limb(near ? [x + lean[0] * 0.3, y + 0.3, z + lean[1] * 0.3] : [x, y - 0.2, z], top, R * (near ? 1.2 : 1.25), R * 0.85, near ? 14 : 4);
+  const top = [x + lean[0] * trunk, y + trunk, z + lean[1] * trunk], R = 0.14 + H * 0.016; if (near) limb(q, [x, y - 0.25, z], [x + lean[0] * 0.35, y + 0.35, z + lean[1] * 0.35], R * 1.75, R * 1.18, 14); limb(q, near ? [x + lean[0] * 0.3, y + 0.3, z + lean[1] * 0.3] : [x, y - 0.2, z], top, R * (near ? 1.2 : 1.25), R * 0.85, near ? 14 : 4);
   const tone = 0.75 + r() * 0.4, dry = r(), tips = [], arms = near ? 6 : 4;
   for (let i = 0; i < arms; i++) {
-    const t = (i / arms) * 6.28 + r(), out = H * (0.17 + r() * 0.11), up = H * (0.24 + r() * 0.28), b = [top[0] + Math.cos(t) * out, top[1] + up, top[2] + Math.sin(t) * out]; limb(top, b, R * 0.6, R * 0.26, near ? 5 : 3); tips.push([b, 1]);
-    if (near) for (let j = 0; j < 3; j++) { const m = 0.45 + r() * 0.5, c = [top[0] + (b[0] - top[0]) * m, top[1] + (b[1] - top[1]) * m, top[2] + (b[2] - top[2]) * m], a2 = t + (r() - 0.5) * 2.4, l = H * (0.1 + r() * 0.1), e = [c[0] + Math.cos(a2) * l, c[1] + l * (0.3 + r() * 0.6), c[2] + Math.sin(a2) * l]; limb(c, e, R * 0.26, R * 0.09, 3); tips.push([e, 0.8]); }
+    const t = (i / arms) * 6.28 + r(), out = H * (0.17 + r() * 0.11), up = H * (0.24 + r() * 0.28), b = [top[0] + Math.cos(t) * out, top[1] + up, top[2] + Math.sin(t) * out]; limb(q, top, b, R * 0.6, R * 0.26, near ? 5 : 3); tips.push([b, 1]);
+    if (near) for (let j = 0; j < 3; j++) { const m = 0.45 + r() * 0.5, c = [top[0] + (b[0] - top[0]) * m, top[1] + (b[1] - top[1]) * m, top[2] + (b[2] - top[2]) * m], a2 = t + (r() - 0.5) * 2.4, l = H * (0.1 + r() * 0.1), e = [c[0] + Math.cos(a2) * l, c[1] + l * (0.3 + r() * 0.6), c[2] + Math.sin(a2) * l]; limb(q, c, e, R * 0.26, R * 0.09, 3); tips.push([e, 0.8]); }
   }
   tips.push([[top[0], top[1] + H * 0.42, top[2]], 1.1]);
   const cards = near ? 12 : 9, S = (near ? 0.86 : 1.7) * Math.sqrt(size), mid = [top[0], top[1] + H * 0.24, top[2]], reach = H * 0.42;
@@ -285,43 +286,61 @@ function tree(q, [x, z, size = 1], near) {
     const u = [Math.cos(t) * s, 0, Math.sin(t) * s], v = [-Math.sin(t) * Math.sin(tilt) * s, Math.cos(tilt) * s, Math.cos(t) * Math.sin(tilt) * s];
     // how far out in the crown it hangs: the heart of a tree is dark
     const o = [c[0] - mid[0], (c[1] - mid[1]) * 1.15, c[2] - mid[2]], out = Math.hypot(...o) || 1, g = tone * (0.34 + 0.72 * Math.min(1, out / reach) ** 1.4) * (0.88 + r() * 0.24), cl = [(0.86 + dry * 0.3) * g, 0.92 * g, 0.8 * g];
-    const turned = r() < dry * dry * 0.55, X = turned || r() < 0.5 ? 0.5 : 0, Y = turned ? 0 : X ? 0.5 : r() < 0.5 ? 0.5 : 0, n = [o[0] / out, o[1] / out + 0.35, o[2] / out], uv = [X, Y, X + 0.5, Y, X + 0.5, Y + 0.5, X, Y + 0.5];
+    const turned = r() < dry * dry * 0.55, X = turned || r() < 0.5 ? 0.25 : 0, Y = turned ? 0 : X ? 0.5 : r() < 0.5 ? 0.5 : 0, n = [o[0] / out, o[1] / out + 0.35, o[2] / out], uv = [X, Y, X + 0.25, Y, X + 0.25, Y + 0.5, X, Y + 0.5];
     const P = (i, j) => [c[0] + u[0] * i + v[0] * j, c[1] + u[1] * i + v[1] * j, c[2] + u[2] * i + v[2] * j], R = (i, j) => { const e = P(i, j), w = [(e[0] - mid[0]) / reach * 0.6 + n[0] * 0.6, (e[1] - mid[1]) / reach * 0.6 + n[1] * 0.6, (e[2] - mid[2]) / reach * 0.6 + n[2] * 0.6], l = Math.hypot(...w) || 1; return w.map((q) => q / l); };
     q.quad(M.leaf, P(-1, -1), P(1, -1), P(1, 1), P(-1, 1), { color: cl, uv, round: [R(-1, -1), R(1, -1), R(1, 1), R(-1, 1)] });
   }
 }
 
-// a spray of leaves hung at `c`, lit as part of something round about `mid`
-const GREEN = [[0, 0.5], [0.5, 0.5], [0, 0]], TURNED = [0.5, 0];
-function spray(q, c, s, t, tilt, turned, pick, cl, mid, reach) {
-  const u = [Math.cos(t) * s, 0, Math.sin(t) * s], v = [-Math.sin(t) * Math.sin(tilt) * s, Math.cos(tilt) * s, Math.cos(t) * Math.sin(tilt) * s], [X, Y] = turned ? TURNED : GREEN[Math.floor(pick * 3)];
+// A spray of leaves hung at `c`, lit as part of something round about `mid`. The sheet holds
+// four sprays for trees, three lengths of vine (green, gold, red) and one of scrub.
+const VINE = [[0.5, 0.5], [0.75, 0.5], [0.5, 0]], SCRUB = [0.75, 0];
+function spray(q, c, s, t, tilt, [X, Y], cl, mid, reach, flip = false, fold = 0) {
+  const u = [Math.cos(t) * s, 0, Math.sin(t) * s], v = [-Math.sin(t) * Math.sin(tilt) * s, Math.cos(tilt) * s, Math.cos(t) * Math.sin(tilt) * s], a = flip ? X + 0.25 : X, b = flip ? X : X + 0.25;
   const P = (i, j) => [c[0] + u[0] * i + v[0] * j, c[1] + u[1] * i + v[1] * j, c[2] + u[2] * i + v[2] * j], R = (i, j) => { const e = P(i, j), w = [e[0] - mid[0], e[1] - mid[1] + reach * 0.35, e[2] - mid[2]], l = Math.hypot(...w) || 1; return w.map((k) => k / l); };
-  q.quad(M.leaf, P(-1, -1), P(1, -1), P(1, 1), P(-1, 1), { color: cl, uv: [X, Y, X + 0.5, Y, X + 0.5, Y + 0.5, X, Y + 0.5], round: [R(-1, -1), R(1, -1), R(1, 1), R(-1, 1)] });
+  if (!fold) { q.quad(M.leaf, P(-1, -1), P(1, -1), P(1, 1), P(-1, 1), { color: cl, uv: [a, Y, b, Y, b, Y + 0.5, a, Y + 0.5], round: [R(-1, -1), R(1, -1), R(1, 1), R(-1, 1)] }); return; }
+  // folded down the middle, so it stands out from the row and is never seen as a flat card
+  const n = [(u[1] * v[2] - u[2] * v[1]) / s * fold, (u[2] * v[0] - u[0] * v[2]) / s * fold, (u[0] * v[1] - u[1] * v[0]) / s * fold], F = (j) => P(0, j).map((e, i) => e + n[i]), m = (a + b) / 2;
+  q.quad(M.leaf, P(-1, -1), F(-1), F(1), P(-1, 1), { color: cl, uv: [a, Y, m, Y, m, Y + 0.5, a, Y + 0.5], round: [R(-1, -1), R(0, -1), R(0, 1), R(-1, 1)] }); q.quad(M.leaf, F(-1), P(1, -1), P(1, 1), F(1), { color: cl, uv: [m, Y, b, Y, b, Y + 0.5, m, Y + 0.5], round: [R(0, -1), R(1, -1), R(1, 1), R(0, 1)] });
 }
 
 // One length of a row of vines between two granite posts. Nobody has pruned it for eight
-// years: some plants died, the rest run along the wire and trail on the ground.
+// years: some plants died, the rest run along the wire and hang over on both sides of it.
 function vine(q, [x1, z1, x2, z2], near) {
-  const r = rng(x1 * 7.7 + z1 * 3.3), L = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / L, uz = (z2 - z1) / L, at = (u, d = 0) => { const x = x1 + ux * u - uz * d, z = z1 + uz * u + ux * d; return [x, land.at(x, z), z]; }, season = r();
-  const colour = () => { const k = 0.62 + r() * 0.5, s = season * 0.55 + r() * 0.45; return s > 0.72 ? [1.5 * k, 0.62 * k, 0.34 * k] : s > 0.45 ? [1.35 * k, 1.02 * k, 0.42 * k] : [0.92 * k, 0.95 * k, 0.62 * k]; };
-  if (!near) { for (let u = 0.7; u < L; u += 1.3) { if (r() < 0.16) continue; const p = at(u); spray(q, [p[0], p[1] + 1.05, p[2]], 0.85, Math.atan2(uz, ux) + (r() - 0.5) * 0.3, (r() - 0.5) * 0.4, r() < 0.4, r(), colour(), [p[0], p[1] + 0.8, p[2]], 1); } return; }
+  const r = rng(x1 * 7.7 + z1 * 3.3), L = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / L, uz = (z2 - z1) / L, at = (u, d = 0) => { const x = x1 + ux * u - uz * d, z = z1 + uz * u + ux * d; return [x, land.at(x, z), z]; }, season = r(), row = Math.atan2(uz, ux);
+  const look = () => { const s = season * 0.6 + r() * 0.4; return VINE[s > 0.66 ? 2 : s > 0.36 ? 1 : 0]; }, tone = () => { const k = 0.78 + r() * 0.4; return [k * (0.95 + r() * 0.1), k, k * (0.92 + r() * 0.1)]; };
+  if (!near) { for (let u = 0.6; u < L; u += 1.05) { if (r() < 0.16) continue; const p = at(u); spray(q, [p[0], p[1] + 1.05, p[2]], 0.8, row + (r() - 0.5) * 0.3, (r() - 0.5) * 0.3, look(), tone(), [p[0], p[1] + 0.8, p[2]], 1, r() < 0.5); } return; }
   { const p = at(0), h = 1.55 + r() * 0.35; box(q, M.stone, p[0], p[2], ux, uz, 0.065, 0.055, p[1] - 0.4, p[1] + h); }
   for (let u = 0.5 + r() * 0.4; u < L; u += 1.1 + r() * 0.35) {
-    if (r() < 0.2) continue; const p = at(u, (r() - 0.5) * 0.12), h = 0.75 + r() * 0.25; box(q, M.bark, p[0], p[2], ux, uz, 0.028, 0.024, p[1] - 0.1, p[1] + h);
-    const n = 13 + Math.floor(r() * 9); for (let i = 0; i < n; i++) { const e = at(u + (r() - 0.5) * 1.7, (r() - 0.5) * 0.62), y = r() < 0.16 ? 0.25 + r() * 0.4 : 0.72 + r() * 1.05; spray(q, [e[0], e[1] + y, e[2]], 0.2 + r() * 0.17, r() * 3.14, (r() - 0.5) * 1.8, r() < 0.3 + season * 0.3, r(), colour(), [p[0], p[1] + 0.95, p[2]], 0.8); }
+    if (r() < 0.16) continue; const d0 = (r() - 0.5) * 0.12, p = at(u, d0), h = 0.72 + r() * 0.2;
+    // the stock, thick and crooked, and the canes that run from its head along the wire
+    let a = [p[0], p[1] - 0.1, p[2]], R0 = 0.05 + r() * 0.012; for (const [k, w] of [[0.3, 0.82], [0.66, 0.7], [1, 0.62]]) { const e = at(u + (r() - 0.5) * 0.17, d0 * (1 - k) + (r() - 0.5) * 0.11), b = [e[0], p[1] + h * k, e[2]]; limb(q, a, b, R0, 0.055 * w, 6); a = b; R0 = 0.055 * w; }
+    for (const s of [-1, 1]) { const l = 0.3 + r() * 0.2, e = at(u + s * l, (r() - 0.5) * 0.12), f = at(u + s * l * (1.7 + r() * 0.4), (r() - 0.5) * 0.2), b = [e[0], a[1] + 0.1 + r() * 0.12, e[2]]; limb(q, a, b, 0.017, 0.011, 4); limb(q, b, [f[0], a[1] - 0.12 + r() * 0.2, f[2]], 0.011, 0.005, 3); }
+    const n = 10 + Math.floor(r() * 5); for (let i = 0; i < n; i++) {
+      const side = i & 1 ? 1 : -1, low = i > 8 && r() < 0.5, d = side * (low ? 0.06 + r() * 0.1 : 0.05 + r() * 0.2), e = at(u + ((i + r()) / n - 0.5) * 1.5, d), y = low ? 0.42 + r() * 0.2 : 0.72 + r() * r() * 0.95, S = 0.27 + r() * 0.12, k = tone(), g = low ? 0.7 : 0.8 + 0.25 * Math.min(1, y - 0.6);
+      spray(q, [e[0], e[1] + y, e[2]], S, row + (r() - 0.5) * 1.3 + (side < 0 ? Math.PI : 0), 0.08 + r() * 0.42, look(), k.map((v) => v * g), [p[0], p[1] + 0.95, p[2]], 0.8, r() < 0.5, -(0.25 + r() * 0.3));
+    }
   }
 }
 
 // brambles, broom and whatever seeded itself: a heap of leaves, dark at the heart
 function shrub(q, [x, z, R, H], near) {
-  const r = rng(x * 5.1 + z * 9.7), y = land.at(x, z), dry = r(), n = near ? Math.round(22 + 34 * R) : 5, mid = [x, y + H * 0.25, z];
-  for (let i = 0; i < n; i++) { const a = r() * 6.283, e = Math.acos(r()), d = near ? 0.45 + 0.55 * Math.sqrt(r()) : 0.4, c = [x + Math.cos(a) * Math.sin(e) * R * d, 0, z + Math.sin(a) * Math.sin(e) * R * d]; c[1] = land.at(c[0], c[2]) + 0.12 + Math.cos(e) * H * d; const k = (0.4 + 0.5 * d) * (0.75 + r() * 0.4); spray(q, c, near ? 0.26 + r() * 0.2 : R * 0.85, r() * 3.14, (r() - 0.5) * 2, r() < dry * 0.3, r(), [(0.75 + dry * 0.45) * k, 0.86 * k, 0.58 * k], mid, R); }
+  const r = rng(x * 5.1 + z * 9.7), y = land.at(x, z), dry = r(), n = near ? Math.round(24 + 38 * R) : 5, mid = [x, y + H * 0.25, z];
+  for (let i = 0; i < n; i++) { const a = r() * 6.283, e = Math.acos(r()), d = near ? 0.45 + 0.55 * Math.sqrt(r()) : 0.4, c = [x + Math.cos(a) * Math.sin(e) * R * d, 0, z + Math.sin(a) * Math.sin(e) * R * d]; c[1] = land.at(c[0], c[2]) + 0.12 + Math.cos(e) * H * d; const k = (0.5 + 0.6 * d) * (0.75 + r() * 0.4); spray(q, c, near ? 0.3 + r() * 0.22 : R * 0.85, r() * 3.14, (r() - 0.5) * 2, SCRUB, [(0.85 + dry * 0.55) * k, (0.92 + dry * 0.08) * k, 0.66 * k], mid, R, r() < 0.5); }
 }
 
-// long grass, gone to straw at the tips
+// A clump of long grass: two pictures of one, crossed, and leaning a little. `kind` 0 green,
+// 1 turning, 2 straw, 3 gone to seed.
+function clump(q, x, y, z, w, h, kind, t, cl, lean = 0) {
+  const X = kind & 1 ? 0.5 : 0, Y = kind > 1 ? 0 : 0.5;
+  for (const s of [t, t + 1.2 + lean]) { const e = Math.cos(s) * w, f = Math.sin(s) * w, lx = -f / w * lean * h, lz = e / w * lean * h; q.quad(M.tuft, [x - e, y, z - f], [x + e, y, z + f], [x + e + lx, y + h, z + f + lz], [x - e + lx, y + h, z - f + lz], { color: cl, uv: [X, Y, X + 0.5, Y, X + 0.5, Y + 0.5, X, Y + 0.5] }); }
+}
 function grass(q, [x, z, n, w, tall]) {
-  const r = rng(x * 11.3 + z * 2.9);
-  for (let i = 0; i < n; i++) { const X = x + (r() - 0.5) * 2 * w, Z = z + (r() - 0.5) * 2 * w; const y = land.at(X, Z) - 0.04, h = (0.26 + r() * r() * 0.75) * tall, b = 0.3 + r() * 0.4, t = r() * 3.14, k = 1.0 + r() * 0.6, dry = r(), c = [(0.5 + dry * 0.62) * k, (0.6 + dry * 0.34) * k, (0.27 + dry * 0.22) * k]; for (const s of [t, t + 1.57]) { const e = Math.cos(s) * b, f = Math.sin(s) * b; q.quad(M.tuft, [X - e, y, Z - f], [X + e, y, Z + f], [X + e, y + h, Z + f], [X - e, y + h, Z - f], { color: c }); } }
+  const r = rng(x * 11.3 + z * 2.9), drift = r(); n = Math.round(n * 1.9);
+  for (let i = 0; i < n; i++) {
+    const X = x + (r() - 0.5) * 2.2 * w, Z = z + (r() - 0.5) * 2.2 * w, big = r(), h = (0.2 + big * big * 0.66) * tall, k = 0.8 + r() * 0.34, m = drift * 0.5 + r() * 0.5, kind = m > 0.84 ? 3 : m > 0.62 ? 2 : m > 0.33 ? 1 : 0;
+    clump(q, X, land.at(X, Z) - 0.04, Z, h * (0.5 + r() * 0.35) + 0.1, h, kind, r() * 3.14, [k * (0.94 + r() * 0.12), k, k * 0.96], (r() - 0.5) * 0.6);
+  }
 }
 
 // ------------------------------------------------------------------ handing it over

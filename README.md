@@ -109,6 +109,7 @@ The city is built by [`src/city/`](src/city/), square by square, in workers. The
 |---|---|
 | `node tools/porto.mjs <osm.json> <dem.tif>` then `node tools/bounce.mjs` | the city, its ground and its light, from an OpenStreetMap extract and a Copernicus elevation tile. Run both after changing how the map is read. `public/skylight.bin` holds the light of the four halls, which do not move |
 | `node tools/people.mjs <makehuman> [who…]` | the people |
+| `python tools/plants.py <folder of scans> public/tex/leaves.webp public/tex` | the long grass, the vines and the scrub, laid out from scanned blades and leaves |
 | `node tools/props.mjs <folder of glTF props>` | the props |
 | `tools/voices/` | the voices: `lines.mjs` lists every line in the script, `make.py` speaks the new ones and listens back to check them. A line that is rewritten has to be recorded again, or it is read in silence |
 | `node tools/motion.mjs <folder of the animation packs>` | the way people move: takes the clips the game uses out of the animation packs and fits them to our skeleton |
@@ -132,7 +133,7 @@ With the dev server on port 5188 (`npx vite --port 5188`):
 
 ## Credits
 
-Scanned materials, sky and props from [Poly Haven](https://polyhaven.com/), leaves and granite grain from [ambientCG](https://ambientcg.com/) (LeafSet010, LeafSet027, Granite002A), human bodies from [MakeHuman](http://www.makehumancommunity.org/). All are released under CC0.
+Scanned materials, sky and props from [Poly Haven](https://polyhaven.com/), leaves and granite grain from [ambientCG](https://ambientcg.com/) (LeafSet010, LeafSet017, LeafSet024, LeafSet027, Foliage001, Foliage002, Granite002A), human bodies from [MakeHuman](http://www.makehumancommunity.org/). All are released under CC0.
 
 The movement comes from the [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), parts 1 and 2, by Quaternius (CC0). Guns, reloads, steps, falls and breakages are cut from CC0 recordings on [OpenGameArt](https://opengameart.org/): the [Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library), [Fantozzi's footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone), [75 breaking, falling and hit sounds](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx), [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) by Kenney, and several smaller reload and swing packs.
 

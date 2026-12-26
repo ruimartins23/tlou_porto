@@ -8,7 +8,7 @@
 // pools where noise says the ground is low, moss on what faces up, grime, and plaster that
 // has fallen away to the masonry behind it.
 import * as THREE from 'three';
-import { Fn, vec2, vec3, vec4, float, step, texture, texture3D, positionWorld, positionView, positionGeometry, normalGeometry, normalWorldGeometry, cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, log2, mrt, packNormalToRGB, normalView, cross, dFdx, dFdy, cameraPosition, fwidth, If, Loop, Break, int, ivec2, min, atan, uv, renderGroup } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, step, texture, texture3D, positionWorld, positionView, positionGeometry, normalGeometry, normalWorldGeometry, cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, transformNormalToView, reflect, log2, mrt, packNormalToRGB, normalView, cross, dFdx, dFdy, cameraPosition, fwidth, If, Loop, Break, int, ivec2, min, atan, uv, renderGroup, interleavedGradientNoise, screenCoordinate } from 'three/tsl';
 import { tex } from './assets.js';
 
 // Four octaves of tiling value noise per channel, each channel its own field.
@@ -280,6 +280,10 @@ export function groundMaterial(land, stack) {
     const best = float(-1).toVar(), out = float(0).toVar(), tar = float(0).toVar();
     for (let a = 0; a < 4; a++) { let t = w[a]; for (let c = 0; c < 4; c++) if (c !== a) t = t.add(select(k[c].equal(k[a]), w[c], float(0))); const v = t.toVar(); If(v.greaterThan(best), () => { best.assign(v); out.assign(k[a]); }); tar.addAssign(select(k[a].equal(2), w[a], select(k[a].equal(0), w[a].negate(), float(0)))); }
     If(out.lessThan(2.5), () => { out.assign(select(kerb.greaterThan(0), float(1), select(tar.greaterThan(0), float(2), float(0)))); });
+    // grass gives out into bare earth blade by blade, not along a line
+    let grass = float(0), earth = float(0); for (let a = 0; a < 4; a++) { grass = grass.add(select(k[a].greaterThan(3.5), w[a], float(0))); earth = earth.add(select(k[a].equal(3), w[a], float(0))); }
+    const thin = grass.div(max(grass.add(earth), 0.001)).add(texture(NOISE, P.xz.div(2.3)).b.sub(0.5).mul(0.9)).add(texture(NOISE, P.xz.div(0.47)).r.sub(0.5).mul(0.8)).add(interleavedGradientNoise(screenCoordinate.xy).sub(0.5).mul(0.34));
+    If(out.greaterThan(2.5).and(grass.greaterThan(0)).and(earth.greaterThan(0)), () => { out.assign(select(thin.greaterThan(0.5), float(4), float(3))); });
     return vec2(min(out, 4), kerb);
   })().toVar();
   const kind = laid.x, off = laid.y, paved = select(kind.lessThan(2.5), float(1), float(0));
@@ -344,18 +348,24 @@ export function ironwork(map, o) {
   trace.userData.sheet = sheet; return { bars, trace };
 }
 
-// Leaves as cards: lit from both sides, and the light that comes through is yellower.
-export function card(map, cut = 0.35) {
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 1, alphaTest: cut }), t = texture(map, attribute('uv', 'vec2'));
-  m.colorNode = vec4(t.rgb.mul(attribute('color', 'vec3')), t.a); m.normalNode = normalize(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz); m.aoNode = skySeen(positionWorld, vec3(0, 1, 0)); m.userData.painted = true; return m;
+// Long grass: clumps drawn with scanned blades (tools/plants.py), four to a sheet. Lit as the
+// ground it stands on is, with the sun coming through from behind.
+export function turf() {
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.95, alphaTest: 0.4 }), at = attribute('uv', 'vec2'), t = texture(tex('grass', true), at), shade = attribute('color', 'vec3'); m.name = 'grass';
+  const L = normalize(vec3(-160, 76, 95)), V = normalize(positionWorld.sub(cameraPosition)), less = max(log2(min(fwidth(at.x), fwidth(at.y)).mul(1024)), 0);
+  // blades are thinner than a picture point a few steps away: keep the clump as full as it was
+  const flat = normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), a = t.a.mul(less.mul(0.42).add(1)).mul(smoothstep(0.06, 0.26, abs(dot(flat, V)))).mul(smoothstep(0.5, 1.1, positionView.length()));
+  m.colorNode = vec4(t.rgb.mul(shade), a); m.normalNode = normalize(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz); m.aoNode = skySeen(positionWorld, vec3(0, 1, 0));
+  m.emissiveNode = t.rgb.mul(shade).mul(vec3(1.18, 1.12, 0.72)).mul(pow(max(dot(V, L), 0), 3).mul(0.5).add(0.04)).mul(sunAt(positionWorld, vec3(0, 1, 0))).mul(float(1).sub(overcast));
+  m.userData.painted = true; return m;
 }
-// Leaves: sprays laid out from scanned ones (tools/leaves.py). Each carries the normal of the
+// Leaves: sprays laid out from scanned ones (tools/leaves.py, tools/plants.py). Each carries the normal of the
 // crown it belongs to, so a tree is lit as one round thing and not as a hundred flat cards.
 export function foliage() {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.88, alphaTest: 0.42 }), at = attribute('uv', 'vec2'), t = texture(tex('leaves', true), at), shade = attribute('color', 'vec3');
   const L = normalize(vec3(-160, 76, 95)), V = normalize(positionWorld.sub(cameraPosition)), N = normalize(attribute('normal', 'vec3')); m.name = 'leaves';
   // smaller copies of the picture average the gaps in, and a far tree would go bald
-  const less = max(log2(min(fwidth(at.x), fwidth(at.y)).mul(1024)), 0);
+  const less = max(log2(min(fwidth(at.x).mul(2048), fwidth(at.y).mul(1024))), 0);
   // Walking through vines, what hangs between the camera and her back is left out, and anything at the lens
   const deep = positionView.z.negate().toVar(), aside = positionView.xy.length().div(max(deep, 0.1)), open = smoothstep(3.3, 2.3, deep).mul(smoothstep(0.8, 0.4, aside)).oneMinus().mul(smoothstep(0.5, 1.2, positionView.length()));
   // and a spray seen from its edge is only a smear: leave it out, there are others behind it
