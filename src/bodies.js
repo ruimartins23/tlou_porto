@@ -1,6 +1,6 @@
 // CINZA — who is who. Casts the people of the city, and grows on them what grew.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Body, loadPeople } from './engine/people.js';
 import { surface } from './engine/materials.js';
 
@@ -55,9 +55,9 @@ function shelf(rnd, size) {
 }
 
 // spots: [x, y, z, outward x, y, z, size] in the body's modelled space
-function growth(rnd, spots, sunk = 0.2) {
+function growth(rnd, spots, sunk = 0.2, parts = []) {
   shelfMat ??= surface({ scan: 'mossy_rock', name: 'fungus', size: 0.45, painted: true, gray: 1, gain: 1.75, vary: 0.2, bump: 0.9, local: 1, side: THREE.DoubleSide });
-  const parts = [], m = new THREE.Matrix4(), Zp = new THREE.Vector3(0, 0, 1), n = new THREE.Vector3(), q = new THREE.Quaternion(), roll = new THREE.Quaternion();
+  const m = new THREE.Matrix4(), Zp = new THREE.Vector3(0, 0, 1), n = new THREE.Vector3(), q = new THREE.Quaternion(), roll = new THREE.Quaternion();
   for (const [x, y, z, nx, ny, nz, size] of spots) {
     n.set(nx, ny, nz).normalize();
     q.setFromUnitVectors(Zp, n).multiply(roll.setFromAxisAngle(Zp, (rnd() - 0.5) * 0.9));
@@ -67,6 +67,32 @@ function growth(rnd, spots, sunk = 0.2) {
   parts.forEach((p) => p.dispose());
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
+}
+
+// Where it has had a building to itself: brackets up the foot of a wall and out over the floor,
+// thickest in the corner between the two. Its wall is behind it, at z = 0.
+export function nest(seed, wide = 1.6) {
+  const rnd = bodyRng(seed * 7919 + 3), spots = [], lumps = [], c = new THREE.Color(), w0 = rnd() * 9, set = [];
+  // how high it stands along the wall, and how far it has come out
+  const high = (x) => Math.max(0, 1 - (x / wide) ** 2) ** 0.6 * (0.62 + 0.34 * Math.sin(x * 2.3 + w0) + 0.2 * Math.sin(x * 5.9 - w0)) * wide * 0.72 + 0.08;
+  const out = (x, y) => Math.max(0, 1 - (x / wide) ** 2) * Math.max(0, 1 - (y / (high(x) + 0.1)) ** 1.4) * 0.52;
+  // the mass it grows out of, pressed into the corner
+  for (let i = 0, n = Math.round(wide * 17); i < n; i++) {
+    const x = (rnd() * 2 - 1) * wide * 0.84, y = rnd() ** 1.5 * high(x) * 0.8, r = 0.07 + rnd() * 0.09 + out(x, y) * 0.12, g = new THREE.IcosahedronGeometry(1, 4), P = g.attributes.position, col = [], w = rnd() * 9;
+    for (let q = 0; q < P.count; q++) {
+      const a = P.getX(q), b = P.getY(q), d = P.getZ(q), f = 1 + 0.13 * Math.sin(a * 5 + w) * Math.sin(b * 4 - w) + 0.07 * Math.sin(d * 11 + b * 9 + w) + 0.035 * Math.sin(a * 23 + d * 19);
+      P.setXYZ(q, x + a * f * r * 1.2, y + b * f * r, out(x, y) * 0.55 + d * f * r * 0.7); c.copy(ROOT).lerp(FLESH, THREE.MathUtils.clamp((f - 0.86) * 3, 0, 1)); col.push(c.r, c.g, c.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.deleteAttribute('uv'); g.deleteAttribute('normal'); const m = mergeVertices(g, 1e-4); m.computeVertexNormals(); lumps.push(m);
+  }
+  // brackets all over it, no two in line: big ones low, buttons round the edge, some of them out on the floor
+  for (let i = 0; i < wide * 260 && set.length < wide * 62; i++) {
+    const x = (rnd() * 2 - 1) * wide, up = rnd() ** 1.25, y = up * high(x), r = (0.11 + rnd() ** 2 * 0.25) * (1.12 - up * 0.45) * (1.1 - Math.abs(x) / wide * 0.5);
+    if (set.some((o) => Math.hypot((o[0] - x) * 0.8, (o[1] - y) * 1.9) < (o[2] + r) * 0.36)) continue;
+    set.push([x, y, r]); spots.push([x, y, out(x, y) * 0.55 + 0.1, x / wide * 0.7 + (rnd() - 0.5) * 0.5, -0.14 - rnd() * 0.22, 1, r]);
+  }
+  for (let i = 0; i < wide * 9; i++) { const x = (rnd() * 2 - 1) * wide * 0.95; spots.push([x, 0.02, out(x, 0) + rnd() ** 2 * 0.55, (rnd() - 0.5) * 1.4, 0.3 + rnd() * 0.4, 1, 0.05 + rnd() * 0.09]); }
+  return growth(rnd, spots, 0.25, lumps);
 }
 
 const DEAD = ['man1', 'man2', 'man3', 'man4', 'man6', 'woman1', 'woman2'];

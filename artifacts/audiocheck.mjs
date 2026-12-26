@@ -157,6 +157,18 @@ check('the mix matches the place',
   `river quay ${zones.quay.target.river} > station ${zones.station.target.river}; ` +
   `room station ${zones.station.target.room} > quay ${zones.quay.target.room}`);
 
+// --- a sound card that stalls ------------------------------------------------
+// Pull the headphones out and no voice ever reports its end. Every one since then was
+// kept and moved about each frame, until the sound code took nine tenths of the frame.
+const stall = await page.evaluate(async () => {
+  const a = window.__game.audio, V = a.voices, at = window.__game.player.position.clone(); at.x += 6; await a.ctx.suspend(); let n = 0;
+  for (let i = 0; i < 24; i++) if (V.throat('moan', at)) n++;
+  let writes = 0; const P = AudioParam.prototype, was = P.setTargetAtTime; P.setTargetAtTime = function (...x) { writes++; return was.apply(this, x); };
+  for (let i = 0; i < 50; i++) V.tick(1 / 60); P.setTargetAtTime = was; const held = V.live.size, t = performance.now(); while (V.live.size && performance.now() - t < 9000) await new Promise((r) => setTimeout(r, 100));
+  const left = V.live.size; await a.ctx.resume(); return { n, held, writes, left };
+});
+check('a stalled sound card does not pile voices up', stall.n > 0 && stall.writes === 0 && stall.left === 0, JSON.stringify(stall));
+
 // --- volume reaches the master ----------------------------------------------
 const vol = await page.evaluate(async () => {
   const a = window.__game.audio;

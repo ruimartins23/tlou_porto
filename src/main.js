@@ -275,7 +275,7 @@ weapons.onHudChange = () => ui.setWeapon(weapons);
 // kept hitting on the walk out of the shelter. Enemies in view are held back, frozen
 // and hidden, and each is revealed the frame it is out of sight.
 const pendingReveal = new Set();
-let forcedReveals = 0;
+let cameRound = 0;
 const _revFrustum = new THREE.Frustum();
 const _revMat = new THREE.Matrix4();
 const _revPos = new THREE.Vector3();
@@ -294,9 +294,11 @@ function seenByPlayer(pos) {
     world.physics.clear(c.x, c.y, c.z, pos.x, pos.y + 1.65, pos.z, SIGHT, 0.4);
 }
 
+// no closer than this, and only the crowds that come past you on their own errand are let off
+const ROOM = 15, latecomer = (e) => !!e.cfg.march || /^surge/.test(e.wave || '');
 function armEnemy(e) {
   if (e.dead) return;
-  if (!e.idle && seenByPlayer(e.group.position)) pendingReveal.add(e);   // stays frozen and hidden
+  if (!e.idle && (seenByPlayer(e.group.position) || (!latecomer(e) && e.group.position.distanceTo(player.position) < ROOM))) pendingReveal.add(e);   // stays frozen and hidden
   else { pendingReveal.delete(e); e.setActive(true); }
 }
 
@@ -305,16 +307,29 @@ function updateReveals() {
   for (const e of pendingReveal) {
     if (!due(e, story)) { pendingReveal.delete(e); continue; }
     const d = e.group.position.distanceTo(player.position);
-    // A body you could walk into is worse than a pop, so there is a close-range valve.
-    // It is counted: in a normal run it should never fire.
-    const forced = d < 12;
-    if (forced || !seenByPlayer(e.group.position)) {
-      if (forced) forcedReveals++;
-      pendingReveal.delete(e);
-      e.setActive(true);
+    // Behind your back is no better than in front of you, if it is close enough to touch.
+    const late = latecomer(e), seen = seenByPlayer(e.group.position);
+    if (!seen && d > (late ? 8 : ROOM)) { pendingReveal.delete(e); e.setActive(true); }
+    else if (!late && d < 48 && (e.triedT || 0) < performance.now()) {
+      // You are walking towards a place where somebody ought to be standing. They come round the
+      // nearest corner instead, on their way to it.
+      e.triedT = performance.now() + 400; const at = roundTheCorner(e);
+      if (at) { e.group.position.set(at.x, at.y, at.z); pendingReveal.delete(e); e.setActive(true); cameRound++; }
     }
   }
 }
+
+// The nearest spot to where it belongs that you cannot see, that is not on top of you, and that it can walk from.
+function roundTheCorner(e) {
+  const h = e.home, P = player.position;
+  for (const r of [4, 8, 12, 17, 23, 30, 38]) for (let k = 0, n = 8 + (r >> 1), o = h.x + h.z; k < n; k++) {
+    const x = h.x + Math.cos(o + (k / n) * 6.283) * r, z = h.z + Math.sin(o + (k / n) * 6.283) * r; if (Math.hypot(x - P.x, z - P.z) < ROOM) continue;
+    const y = world.groundAt(x, z, h.y + 3); if (Math.abs(y - h.y) > 5 || !world.nav.reachable(x, y, z)) continue;
+    _corner.set(x, y, z); if (!seenByPlayer(_corner) && world.nav.path(x, y, z, h.x, h.y, h.z, 6000)?.length) return _corner;
+  }
+  return null;
+}
+const _corner = new THREE.Vector3();
 
 story.onCheckpoint = () => autosave();
 story.onStageChange = (n) => {
@@ -337,7 +352,9 @@ function updateCrowd(dt) {
   for (const e of enemies) {
     const q = e.group.position, d = Math.hypot(q.x - p.x, q.z - p.z);
     if (e.dead) { if (e.deathT > 1.5 && d > 120 && e.group.parent) { e.setActive(false); if (e.lootGlow) e.lootGlow.visible = false; } else if (e.deathT < 90 && d < 100 && !e.group.parent) e.setActive(true); continue; }
-    const wanted = due(e, story);
+    // whoever belongs to the next stretch is already there when it comes into sight, and not from the moment you arrive
+    const next = !e.wave && !e.idle && e.from === story.stage + 1; if (next && !e.active && d > 42 && d < 100 && !seenByPlayer(q)) { e.setActive(true); continue; }
+    const wanted = due(e, story) || (next && e.active);
     if (wanted && d < 100) { if (!e.active && !pendingReveal.has(e)) armEnemy(e); } else if (e.active && (d > 135 || (!wanted && e.state !== 'chase' && !seenByPlayer(q)))) { e.setActive(false); if (d > 135 && !e.cfg.march) e.reset(); } else if (!wanted) pendingReveal.delete(e);
   }
 }
@@ -1069,7 +1086,7 @@ installDiagnostics({
     quality: Settings.quality,
     resScale: +resScale.toFixed(2),
     pendingReveal: pendingReveal.size,
-    forcedReveals,
+    cameRound,
     bake: bakeStats,
     nav: navStats,
   }),

@@ -15,6 +15,7 @@ import { saoBento, se as seFront, pillory } from './city/monuments.js';
 import { lodge, clinic, railing, marketGate, stall, marketLife, cellar } from './city/rooms.js';
 import { buildHall } from './station.js';
 import { prop, flame } from './engine/props.js';
+import { nest } from './bodies.js';
 import { surface } from './engine/materials.js';
 
 // One house, placed the way this file always has: centre x, width, and the z of its front.
@@ -176,24 +177,9 @@ function buildSaoBento(world) {
   world.rubblePile(56, -120, FY, 2.4, 1.5, 12);
   world.rubblePile(80, -126, FY, 2.8, 1.7, 12);
 
-  // spore nest growths: pale fungal shelves + faint teal glow
-  const fungal = new THREE.MeshStandardMaterial({ color: 0x8a7a58, roughness: 0.62 });
-  for (const [fx, fz, fs] of [[62, -146, 1.6], [76, -145, 2.2], [88.5, -134, 1.8], [70, -113.5, 1.4], [52, -128, 1.5]]) {
-    for (let b = 0; b < 5; b++) {
-      const blob = new THREE.Mesh(new THREE.SphereGeometry(0.3 + rand() * fs * 0.35, 8, 6), fungal);
-      // Growths sit on the floor. Scattered up to 2.6m they read as pale stones hanging
-      // in mid-air in the middle of the concourse, which is what they looked like.
-      blob.position.set(fx + (rand() - 0.5) * fs, FY + 0.12 + rand() * 0.5, fz + (rand() - 0.5) * 1.2);
-      blob.scale.y = 0.42;
-      blob.castShadow = true;
-      world.scene.add(blob);
-    }
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: world.glowTex, color: 0x9ab87a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.08,
-    }));
-    glow.scale.set(3.4, 3.4, 1);
-    glow.position.set(fx, FY + 1.4, fz);
-    world.scene.add(glow);
+  // where the growth has the hall to itself: along the foot of the walls, and out over the floor
+  for (const [fx, fz, fs, yaw] of [[62, Z1 + 1.02, 1.6, 0], [76, Z1 + 1.02, 2.2, 0], [X2 - 1.02, -134, 1.8, -Math.PI / 2], [81, Z2 - 1.02, 1.4, Math.PI], [X1 + 1.02, -143, 1.5, Math.PI / 2]]) {
+    const g = nest(fx * 3 + fz, fs); g.position.set(fx, FY + 0.02, fz); g.rotation.y = yaw; world.scene.add(g);
   }
 
   // light shafts through the broken roof + dim interior lights

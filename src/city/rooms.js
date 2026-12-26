@@ -2,6 +2,7 @@
 // doctors work, and the market of the Bolhão. What makes a room somebody's.
 import * as THREE from 'three';
 import { Elevation, carved } from './monuments.js';
+import { washing } from '../engine/materials.js';
 import { Dresser, letters } from './dress.js';
 import { BODY, SHOT, SIGHT } from '../engine/physics.js';
 
@@ -11,6 +12,20 @@ const mesh = (w, g, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE
 let CLOTH = null;
 const cloth = () => CLOTH || (CLOTH = { linen: std(0x9c958a), wool: std(0x4a5240), rust: std(0x6d3a2a), blue: std(0x3b4a5c), sheet: Object.assign(std(0xb9b3a4), { side: THREE.DoubleSide }), bulb: new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc070, emissiveIntensity: 5 }), wire: std(0x14120f), paper: std(0xc9c0a8), steel: new THREE.MeshStandardMaterial({ color: 0x9aa0a2, roughness: 0.35, metalness: 0.7 }) });
 const std = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1 });
+
+// Cloth hung from (x1, z1) to (x2, z2), its top at y: sheets side by side, torn along the bottom, moved by
+// the wind as much as `give` says. Written in the city's own metres, like the washing in the streets.
+let HUNG = null;
+function hung(world, x1, z1, x2, z2, y, H, { give = 1, dyes = [[0.62, 0.55, 0.42]], n = 2 } = {}) {
+  const pos = [], nor = [], uv = [], col = [], ind = [], A = world.to(x1, y, z1), B = world.to(x2, y, z2), L = Math.hypot(B.x - A.x, B.z - A.z), ux = (B.x - A.x) / L, uz = (B.z - A.z) / L, NX = 16, NY = 9;
+  for (let k = 0; k < n; k++) for (let j = 0, at = pos.length / 3, w = L / n + 0.06, h = H * (1 - 0.05 * (k % 2)); j <= NY; j++) for (let i = 0; i <= NX; i++) {
+    const s = i / NX, t = j / NY, a = (L / n) * k - 0.03 + s * w, sag = 0.05 * Math.sin(s * Math.PI * 3) ** 2 * (1 - t), f = a * 8.5 + k * 2, deep = 0.035 * (0.35 + t), out = Math.sin(f) * deep + (k % 2) * 0.012, tilt = Math.cos(f) * deep * 8.5, l = Math.hypot(1, tilt), hang = 1 - (t * h * give + 0.001) * 0.4;
+    pos.push(A.x + ux * a - uz * out, A.y - t * h - sag, A.z + uz * a + ux * out); nor.push(((-uz - ux * tilt) / l) * hang, 0, ((ux - uz * tilt) / l) * hang); uv.push(0.012 + s * 0.476, 0.996 - t * 0.49); col.push(...dyes[k % dyes.length]);
+    if (i < NX && j < NY) { const q = at + j * (NX + 1) + i; ind.push(q, q + NX + 1, q + 1, q + 1, q + NX + 1, q + NX + 2); }
+  }
+  const g = new THREE.BufferGeometry(); for (const [name, a, size] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, size)); g.setIndex(ind);
+  const o = new THREE.Mesh(g, HUNG ||= washing()); o.castShadow = o.receiveShadow = true; Object.getPrototypeOf(world).scene.add(o); return o;
+}
 
 // a bulb on a wire, and the light it gives
 function bulb(world, x, y, z, up, { power = 13, reach = 13, color = 0xffc27a, priority = 0, live = true } = {}) { const C = cloth(); mesh(world, new THREE.CylinderGeometry(0.008, 0.008, up, 4), C.wire, x, y + up / 2 + 0.06, z); mesh(world, new THREE.ConeGeometry(0.15, 0.12, 14, 1, true), world.mats.iron, x, y + 0.13, z); mesh(world, new THREE.SphereGeometry(0.042, 10, 8), live ? C.bulb : C.steel, x, y + 0.03, z).castShadow = false; if (!live) return; const l = new THREE.PointLight(color, power, reach, 1.9); l.position.set(x, y - 0.08, z); world.scene.add(l); world.addCullableLight(l, priority); }
@@ -91,7 +106,7 @@ export function clinic(world, { X1, X2, Z1, Z2, H }) {
   // cots along the wall, with sheets hung between them
   const cot = (x, z, yaw, blanket, body = 0) => { put('old_bed_frame', x, z, yaw, { solid: 0.62 }); const c = Math.cos(yaw), s = Math.sin(yaw), at = (u, v) => [x + u * c + v * s, z - u * s + v * c]; const soft = (w, h, d, m, u, y, v) => { const g = new THREE.BoxGeometry(w, h, d, 6, 2, 10), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const a = P.getX(i) / (w / 2), b = P.getZ(i) / (d / 2), e = Math.max(Math.abs(a), Math.abs(b)); if (P.getY(i) > 0) P.setY(i, P.getY(i) - e ** 6 * h * 0.45 + Math.sin(a * 5 + b * 7 + x) * 0.012 + (body ? Math.max(0, 1 - a * a * 2.4) * body : 0)); } g.computeVertexNormals(); const [px, pz] = at(u, v); mesh(world, g, m, px, y, pz, 0, yaw, 0); }; soft(0.84, 0.16, 1.86, C.linen, 0, 0.55, 0); soft(0.9, 0.1, 1.25, blanket, 0, 0.65, 0.3); soft(0.5, 0.13, 0.32, C.sheet, 0, 0.67, -0.72); };
   cot(42.2, 143.6, Math.PI, C.wool, 0.16); cot(44.9, 143.7, Math.PI, C.blue); cot(47.6, 143.6, Math.PI + 0.05, C.wool); cot(53.0, 143.7, Math.PI, C.rust, 0.15); cot(55.4, 143.7, Math.PI, C.blue);
-  for (const x of [43.55, 46.25, 54.2]) { mesh(world, new THREE.CylinderGeometry(0.015, 0.015, 3.2, 5), C.wire, x, 2.35, 143.9, Math.PI / 2); const g = new THREE.PlaneGeometry(2.7, 2.0, 24, 6), P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setZ(i, Math.sin(P.getX(i) * 9 + x) * 0.07 * (1.15 - (P.getY(i) + 1) * 0.4)); g.computeVertexNormals(); mesh(world, g, C.sheet, x, 1.33, 143.9, 0, Math.PI / 2, 0); world.physics.addBox(x, 143.9, 0.06, 1.35, 0.3, 2.35, 0, SIGHT); }
+  for (const x of [43.55, 46.25, 54.2]) { mesh(world, new THREE.CylinderGeometry(0.015, 0.015, 3.2, 5), C.wire, x, 2.35, 143.9, Math.PI / 2); hung(world, x, 143.9 - 1.35, x, 143.9 + 1.35, 2.34, 2.0, { give: 0.05, dyes: [[0.72, 0.69, 0.62], [0.66, 0.65, 0.60]] }); world.physics.addBox(x, 143.9, 0.06, 1.35, 0.3, 2.35, 0, SIGHT); }
   for (const [x, z] of [[43.0, 144.5], [53.8, 144.6]]) { mesh(world, new THREE.CylinderGeometry(0.014, 0.014, 1.75, 6), C.steel, x, 0.9, z); mesh(world, new THREE.BoxGeometry(0.13, 0.2, 0.05), C.sheet, x + 0.06, 1.66, z); mesh(world, new THREE.CylinderGeometry(0.17, 0.2, 0.04, 10), C.steel, x, 0.04, z); }
   put('wheelchair_01', 57.2, 141.7, 2.4); put('flood_lights', 66.6, 141.6, 0.5); put('portable_generator', 70.9, 142.4, 0.3); put('old_military_crate', 73.2, 143.2, 0.1); put('ammo_box', 73.2, 143.2, 0.5, { y: 0.4, solid: false });
   { const l = new THREE.PointLight(0xfff0d6, 30, 15, 1.9); l.position.set(65.6, 2.5, 141.9); world.scene.add(l); world.addCullableLight(l, 1); } bulb(world, 45, 2.9, 142.4, H - 3.9, { power: 9, reach: 9 });
@@ -182,7 +197,7 @@ export function cellar(world) {
   // beams, and the front half boarded against the wind off the river
   for (const x of [-56.3, -53.2, -50.0, -47.3]) box(0.17, 0.22, 7.6, M.wood, x, 3.29, 8.2);
   for (let i = 0, x = west + 0.02; x < -54.55; i++) { const w = 0.17 + r() * 0.09, h = 1.75 + r() * 0.75; box(w - 0.012, h, 0.032, i % 3 ? M.wood : M.woodDark, x + w / 2, h / 2, 12.12 + (i % 2) * 0.02, 0, (r() - 0.5) * 0.035); x += w; } for (const y of [0.45, 1.5]) box(2.95, 0.11, 0.045, M.woodDark, -56.02, y, 12.06, 0, 0.01); world.physics.addBox(-56.02, 12.12, 1.48, 0.07, 0, 2.2, 0);
-  { const g = new THREE.PlaneGeometry(2.9, 1.7, 30, 10), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const u = P.getX(i), v = P.getY(i); P.setZ(i, Math.sin(u * 8.5) * 0.045 * (1.3 - v) + Math.sin(u * 3 + v * 2) * 0.03); P.setY(i, v - 0.09 * Math.sin(((u + 1.45) / 2.9) * Math.PI * 3) ** 2 * (v > 0 ? 1 : 0)); } g.computeVertexNormals(); mesh(world, g, C.sail ||= Object.assign(std(0x7c6f58), { side: THREE.DoubleSide }), -56.0, 2.5, 11.94); rod(0.014, 3.0, C.wire, -56, 3.3, 11.94, 0, Math.PI / 2); }
+  hung(world, -57.45, 11.94, -54.55, 11.94, 3.32, 1.72, { give: 0.5, dyes: [[0.50, 0.41, 0.27], [0.44, 0.38, 0.28]] }); { rod(0.014, 3.0, C.wire, -56, 3.3, 11.94, 0, Math.PI / 2); }
 
   // Rui's bed: ticking, a pillow, the good blanket over the legs
   soft(1.94, 0.2, 1.04, C.ticking ||= new THREE.MeshStandardMaterial({ roughness: 1, map: canvas(256, 128, (x) => { x.fillStyle = '#a89c84'; x.fillRect(0, 0, 256, 128); for (let i = 0; i < 128; i += 16) { x.fillStyle = '#56607a'; x.fillRect(0, i, 256, 3); x.fillRect(0, i + 5, 256, 1); } const q = rng(3); for (let i = 0; i < 14; i++) { x.fillStyle = `rgba(74,52,34,${q() * 0.16})`; x.beginPath(); x.ellipse(q() * 256, q() * 128, 12 + q() * 40, 8 + q() * 22, 0, 0, 7); x.fill(); } }) }), -55.5, 0.505, 6.2);

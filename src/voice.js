@@ -55,13 +55,14 @@ export class Voices {
 
   // ---- anybody else, from wherever they are standing
   from(id, pos, { gain = 1, reach = 46, rate = 1, who = null } = {}) {
-    const b = this.kept.get(id)?.buffer, L = this.audio.listener; if (!b || !L || !this.audio.ctx) return null; const d = L.position.distanceTo(pos); if (d > reach) return null; const ctx = this.audio.ctx, v = { pos, reach, gain, who, src: ctx.createBufferSource(), pan: ctx.createStereoPanner(), low: ctx.createBiquadFilter(), g: ctx.createGain() };
+    const b = this.kept.get(id)?.buffer, L = this.audio.listener; if (!b || !L || !this.audio.ctx) return null; const d = L.position.distanceTo(pos); if (d > reach) return null; const ctx = this.audio.ctx, v = { pos, reach, gain, who, until: performance.now() + (b.duration / rate) * 1000 + 1500, src: ctx.createBufferSource(), pan: ctx.createStereoPanner(), low: ctx.createBiquadFilter(), g: ctx.createGain() };
     v.src.buffer = b; v.src.playbackRate.value = rate; v.low.type = 'lowpass'; v.g.gain.value = 0; v.src.connect(v.low).connect(v.pan).connect(v.g).connect(this.audio.sfx); this.place(v, true); v.src.onended = () => { this.live.delete(v); v.g.disconnect(); }; this.live.add(v); v.src.start(); return v;
   }
   place(v, now) {
     const L = this.audio.listener, e = L.matrixWorld.elements, dx = v.pos.x - L.position.x, dy = v.pos.y + 1.5 - L.position.y, dz = v.pos.z - L.position.z, d = Math.hypot(dx, dy, dz) || 0.01, t = this.audio.ctx.currentTime;
     const g = v.gain * Math.pow(Math.max(0, 1 - d / v.reach), 1.7), p = Math.max(-1, Math.min(1, (dx * e[0] + dy * e[1] + dz * e[2]) / d)) * Math.min(1, d / 1.5) * 0.85, f = 14000 / (1 + d * 0.11);
-    if (now) { v.g.gain.value = g; v.pan.pan.value = p; v.low.frequency.value = f; } else { v.g.gain.setTargetAtTime(g, t, 0.05); v.pan.pan.setTargetAtTime(p, t, 0.05); v.low.frequency.setTargetAtTime(f, t, 0.05); }
+    if (now) { v.g.gain.value = v.g0 = g; v.pan.pan.value = v.p0 = p; v.low.frequency.value = f; }
+    else if (Math.abs(g - v.g0) > 0.004 || Math.abs(p - v.p0) > 0.01) { v.g0 = g; v.p0 = p; v.g.gain.setTargetAtTime(g, t, 0.05); v.pan.pan.setTargetAtTime(p, t, 0.05); v.low.frequency.setTargetAtTime(f, t, 0.05); }
   }
   pick(key, n) { let i = Math.floor(Math.random() * n); if (n > 1 && i === this.last[key]) i = (i + 1) % n; this.last[key] = i; return i; }
   throat(kind, pos, gain = 0.6) { return !!this.from(`throat/${kind}${this.pick(kind, THROATS[kind])}`, pos, { gain, rate: 0.88 + Math.random() * 0.2 }); }
@@ -90,6 +91,8 @@ export class Voices {
   tick(dt) {
     if (!this.audio.ctx || !this.mouth) return; const n = this.now; this.quiet = n?.over ? this.quiet + dt : 0; let a = 0;
     if (n?.src) { this.mouth.getFloatTimeDomainData(this.wave); for (const x of this.wave) a += x * x; a = Math.min(1, Math.sqrt(a / 512) * 7); } this.level += (a - this.level) * Math.min(1, dt * (a > this.level ? 26 : 14)); if (this.level < 0.004) this.level = 0;
-    for (const v of this.live) if (v.pos) this.place(v, false);
+    // A voice is over when its time is up, whatever the sound card says: one that stalls (headphones pulled out,
+    // a page nobody has clicked on yet) never reports the end, and every voice since would be moved about for ever.
+    const real = performance.now(), running = this.audio.ctx.state === 'running'; for (const v of this.live) if (real > v.until) { this.live.delete(v); v.src.onended = null; try { v.src.stop(); } catch { /* over already */ } v.g.disconnect(); } else if (v.pos && running) this.place(v, false);
   }
 }

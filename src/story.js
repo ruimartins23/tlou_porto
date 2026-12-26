@@ -457,6 +457,15 @@ export class Story {
   // a wave is a set of bodies whose moment has come
   wave(name) { this.s.waves[name] = true; this.onWave?.(name); }
 
+  // Some way on from the last one, and nobody about: this will do. To die should cost you a street, not a chapter.
+  // Not on the deck, where the run is the whole point.
+  breathe(dt, p) {
+    this.ease = this.combatHot ? 0 : (this.ease ?? 0) + dt; if (this.ease < 3 || this.stage < 1 || this.stage === 9 || this.player.health <= 0) return; this.ease = 2;
+    const c = this.checkpoint.pos, y = p.y - 1.68, near = (q, r) => Math.hypot(q.x - p.x, q.z - p.z) < r && Math.abs(q.y - y) < 8; if (Math.hypot(p.x - c.x, p.z - c.z) < 75) return;
+    if (this.enemies.some((e) => !e.dead && !e.idle && (e.active && near(e.group.position, 22) || this.stage >= e.from && this.stage <= e.to && !e.wave && near(e.home, 18)))) return;
+    if (Math.abs(this.world.groundAt(p.x, p.z, y + 0.5) - y) > 0.15 || !(this.world.nav.near(p.x, y, p.z) >= 0)) return;
+    this.setCheckpoint(new THREE.Vector3(p.x, y, p.z), this.player.yaw);
+  }
   onDeath() { this.finishTalk(); this.waiting = null; this.combatHot = false; this.timesDied++; this.turning = 0; this.audio.play('death'); this.audio.setHeartbeat(false); }
   respawn() {
     const cp = this.checkpoint; this.player.health = this.player.maxHealth;
@@ -487,6 +496,7 @@ export class Story {
     // not end must not be a story that does not go on.
     const held = this.combatHot && this.hold < 12;
     if (this.player.frozen || this.ui.holding) return;
+    this.breathe(dt, playerPos);
     const talk = this.ui.dialogueActive, inside = (b, more = 0) => { const dx = playerPos.x - b.pos.x, dz = playerPos.z - b.pos.z; return dx * dx + dz * dz < (b.radius + more) ** 2 && Math.abs(playerPos.y - 1.68 - b.pos.y) < 6; };
     if (talk) {
       this.calm = this.combatHot ? 0 : (this.calm ?? 0) + dt; this.ui.hush(this.calm < 1.6 && (this.ui.hushed || this.combatHot));
