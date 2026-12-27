@@ -231,7 +231,10 @@ function wall(q, w, near) {
     if (r() < 0.28) { const a = -0.3 + r() * 0.2, y = Math.max(w.b1, w.b2) + 0.5 + r() * 0.8; for (const s of [-1, 1]) box(q, M.zinc, x + ux * a - uz * s * (w.t / 2 + 0.03), z + uz * a + ux * s * (w.t / 2 + 0.03), ux, uz, 0.9 + r() * 0.7, 0.02, y, y + 1.7 + r()); }
     const a = [w.x1, w.y2, w.z1], b = [w.x2, w.y2, w.z2]; q.quad(M.rail, a, b, [b[0], b[1] + 0.62, b[2]], [a[0], a[1] + 0.62, a[2]], { us: Math.round(w.L / 0.6), vs: 1 }); return;
   }
-  const big = w.kind === 'city_wall';
+  if (w.kind === 'abutment') {      // big squared stone, with a course standing proud every few metres
+    box(q, M.slabs, x, z, ux, uz, w.L / 2 + 0.01, w.t / 2, w.y1, w.y2 - 0.01); for (let y = 58.2; y > w.y1 + 3; y -= 8.6) if (y < w.y2 - 0.5) box(q, M.stone, x, z, ux, uz, w.L / 2 + 0.01, w.t / 2 + 0.16, y, y + 0.5); return;
+  }
+  const big = w.kind === 'city_wall' || w.kind === 'parapet';
   box(q, big ? M.slabs : M.rubble, x, z, ux, uz, w.L / 2 + 0.02, w.t / 2, w.y1, w.y2 - 0.12); box(q, M.stone, x, z, ux, uz, w.L / 2 + 0.02, w.t / 2 + 0.06, w.y2 - 0.12, w.y2);
   // the capping stones stand proud of the wall, and from the street you look up at the underside
   const e = w.L / 2 + 0.02, o = w.t / 2 + 0.06, P = (a, c) => [x + ux * a - uz * c, w.y2 - 0.12, z + uz * a + ux * c]; q.quad(M.stone, P(-e, -o), P(e, -o), P(e, o), P(-e, o), { cast: false });
