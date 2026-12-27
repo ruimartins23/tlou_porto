@@ -96,6 +96,11 @@ export function wallRuns(raw, land) {
       const a = i / n, b = (i + 1) / n, x1 = ax + (bx - ax) * a, z1 = az + (bz - az) * a, x2 = ax + (bx - ax) * b, z2 = az + (bz - az) * b;
       let lo = Infinity, hi = -Infinity; for (const [x, z] of [[x1, z1], [x2, z2]]) for (const s of [-0.7, 0.7]) { const g = land.at(x + nx * s, z + nz * s); lo = Math.min(lo, g); hi = Math.max(hi, g); }
       // a wall is built up from the low side to stand over the high one; a railing just follows the ground it is let into
+      // over a real drop: the ground comes down in a slope, so the wall stands out over the top of it, filled behind and level with the road
+      if (raw[4]) {
+        const s = raw[4], by = (o) => ({ x1: x1 + nx * s * o, z1: z1 + nz * s * o, x2: x2 + nx * s * o, z2: z2 + nz * s * o }); let top = -Infinity, foot = Infinity; for (const [x, z] of [[x1, z1], [x2, z2], [(x1 + x2) / 2, (z1 + z2) / 2]]) { for (const o of [0.2, 0.9]) top = Math.max(top, land.at(x - nx * s * o, z - nz * s * o)); foot = Math.min(foot, land.at(x + nx * s * 1.9, z + nz * s * 1.9)); }
+        const one = { kind, nx, nz, L: L / n, y1: foot - 0.6, post: i % 2 === 0, last: k + 5 >= q.length && i === n - 1, b1: top, b2: top, h }; out.push({ ...one, ...by(0.5), t: 1.3, y2: top + 0.03 }, { ...one, ...by(1), t: 0.38, y2: top + h + own }); continue;
+      }
       const b1 = land.at(x1, z1) - 0.03, b2 = land.at(x2, z2) - 0.03; out.push({ kind, x1, z1, x2, z2, nx, nz, L: L / n, t, y1: lo - 0.6, post: i % 2 === 0, last: k + 5 >= q.length && i === n - 1, y2: rail ? Math.max(b1, b2) + h : hi + h + own, b1, b2, h });
     }
   }

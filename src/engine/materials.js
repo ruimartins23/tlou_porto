@@ -160,7 +160,10 @@ function project(o) {
   const uv = select(up, uvUp, vec2(along, P.y)).toVar();
   const T = select(up, tUp, T0).toVar();
   const B = select(up, bUp, vec3(0, 1, 0)).toVar();
-  return { P, N, uv, T, B, up, level };
+  // On ground, neighbouring grains can be laid from above and from the side. The card guesses how far off a picture is from
+  // the step between neighbours, and there it guessed kilometres: whole banks came out one flat colour. So it is told.
+  let gx = null, gy = null; if (o.soil) [gx, gy] = [dFdx(P).toVar(), dFdy(P).toVar()].map((d) => select(up, vec2(d.x, d.z.negate().mul(sy)), vec2(d.x.mul(H.y).sub(d.z.mul(H.x)), d.y)).toVar());
+  return { P, N, uv, T, B, up, level, gx, gy };
 }
 
 const turn = (uv, a) => vec2(uv.x.mul(Math.cos(a)).sub(uv.y.mul(Math.sin(a))), uv.x.mul(Math.sin(a)).add(uv.y.mul(Math.cos(a))));
@@ -183,10 +186,11 @@ export function surface(o) {
   const g = project(o);
   const uv = g.uv.div(o.size).toVar();
   // one scan, or a stack of them with the layer chosen pixel by pixel
-  const [D, Nm, A] = o.stack ? o.stack.map((t) => texture(t, uv).depth(o.layer)) : [texture(tex(o.scan + '_d', true), uv), texture(tex(o.scan + '_n'), uv), texture(tex(o.scan + '_a'), uv)];
+  const told = (t, k) => (g.gx ? t.grad(k(g.gx), k(g.gy)) : t);
+  const [D, Nm, A] = o.stack ? o.stack.map((t) => told(texture(t, uv).depth(o.layer), (d) => d.div(o.size))) : [texture(tex(o.scan + '_d', true), uv), texture(tex(o.scan + '_n'), uv), texture(tex(o.scan + '_a'), uv)];
   // slow, unrepeating variation: one field at 23m, one at 7m
-  const far = texture(NOISE, turn(g.uv, 0.6).div(23)).toVar();
-  const mid = texture(NOISE, turn(g.uv, 1.9).div(6.7)).toVar();
+  const far = told(texture(NOISE, turn(g.uv, 0.6).div(23)), (d) => turn(d, 0.6).div(23)).toVar();
+  const mid = told(texture(NOISE, turn(g.uv, 1.9).div(6.7)), (d) => turn(d, 1.9).div(6.7)).toVar();
 
   // a big bare wall shows the same smudge every three metres: read it a second time, turned and larger, and let the two take turns
   const seen = o.mixed ? mix(D.rgb, texture(tex(o.scan + '_d', true), turn(g.uv, 1.13).div(o.size * 1.71)).rgb, smoothstep(0.36, 0.64, mid.r.mul(0.5).add(far.g.mul(0.5)))) : D.rgb;
