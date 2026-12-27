@@ -99,7 +99,7 @@ npm run preview   # serve the built bundle locally
 - **[Vite](https://vitejs.dev/)** — dev server & bundler
 - **WebAudio** — guns, steps, blows, voices and music are recordings made ready by the tools below; rain, wind and the river are synthesised as you play
 
-The engine lives in [`src/engine/`](src/engine/): `physics.js` (solids, slopes, sliding, vaulting), `nav.js` (the map enemies and Beatriz walk by), `render.js` (the frame: shadows, contact shading, bloom, grade), `temporal.js` (one clean picture out of many small ones, standing or moving), `shadows.js`, `materials.js` (scanned surfaces that weather, run with damp and mirror the street in puddles), `bounce.js` and `skylight.js` (light off the houses, and how much sky every corner sees), `air.js` and `rain.js`, `people.js` (skinned bodies), `eyes.js` (where they look, and blinking), `interior.js` (the rooms behind the windows), `birds.js`, `motion.js` (recorded movement, blended by speed), `ragdoll.js` (falling), `follow.js` (the camera behind her), `rehearse.js` (everything drawn once behind the loading screen, so nothing is drawn for the first time in play), `water.js`.
+The engine lives in [`src/engine/`](src/engine/): `physics.js` (solids, slopes, sliding, vaulting), `nav.js` (the map enemies and Beatriz walk by), `render.js` (the frame: shadows, contact shading, bloom, grade), `temporal.js` (one clean picture out of many small ones, standing or moving), `shadows.js`, `materials.js` (scanned surfaces that weather, run with damp and mirror the street in puddles), `bounce.js` and `skylight.js` (light off the houses, and how much sky every corner sees), `air.js` and `rain.js`, `people.js` (skinned bodies), `eyes.js` (where they look, and blinking), `interior.js` (the rooms behind the windows), `birds.js`, `litter.js` (cans and bottles that a foot sends rolling), `motion.js` (recorded movement, blended by speed), `ragdoll.js` (falling), `follow.js` (the camera behind her), `rehearse.js` (everything drawn once behind the loading screen, so nothing is drawn for the first time in play), `water.js`.
 
 The city is built by [`src/city/`](src/city/), square by square, in workers. The game is the rest of [`src/`](src/): `script.js` (every word of the story) and `story.js` (what makes it happen), `characters.js` (enemy AI and Beatriz), `crowd.js`, `company.js`, `player.js`, `ines.js` (what her body does about it), `pack.js`, `weapons.js`, `sounds.js`, `weather.js`, `voice.js`, `barks.js`, `music.js`, `echo.js`, `audio.js`, `pad.js`, `paper.js` (the map), `ui.js`, and `main.js` (the loop).
 
@@ -135,7 +135,7 @@ With the dev server on port 5188 (`npx vite --port 5188`):
 
 | | |
 |---|---|
-| `npm run checks` | thirty-six checks at once, in about four minutes. One of them plays the whole story on foot, and one compares the picture while you move with the same view at rest |
+| `npm run checks` | thirty-seven checks at once, in about four minutes. One of them plays the whole story on foot, and one compares the picture while you move with the same view at rest |
 | `npm run groundtest` | stairs, slopes, streets, pavements and stray strips of paving, read from the map files in a second. Run it after rebuilding the map |
 | `npm run thirdtest` | the pace and planting of her steps, the camera in tight rooms, bullets against the reticle, falling bodies, bricks, and every recording |
 | `npm run fronttest` | the whole city as the workers build it: no two faces on one plane, no railing with air under it |

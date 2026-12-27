@@ -26,6 +26,7 @@ import { Weather } from './weather.js';
 import { wind } from './engine/wind.js';
 import { Strays } from './engine/strays.js';
 import { Birds } from './engine/birds.js';
+import { Litter } from './engine/litter.js';
 import { Navigator } from './engine/nav.js';
 import { light, groundMaterial, clock as gameClock } from './engine/materials.js';
 import { stage } from './engine/stage.js';
@@ -409,6 +410,12 @@ function findShivTarget() {
 
 // Which birds live where: gulls along the water, crows about the Sé, pigeons everywhere else. Whoever walks puts them up.
 const _who = [], SE = { x: 118, z: -262 };
+// Everybody who could put a foot to something lying in the street. Beatriz looks where she walks.
+const _feet = [];
+function kicked(dt, eye) {
+  _feet.length = 0; if (started && !player.seat && player.grounded) _feet.push([ines.group, player.crouching, 'player']); if (follower.group.visible) _feet.push([follower.group, true, 'follower']);
+  for (const e of enemies) if (e.active && !e.dead && e.group.visible && e.group.position.distanceToSquared(player.position) < 1200) _feet.push([e.group, false, 'enemy']); litter.update(dt, eye, _feet);
+}
 function fly(dt, eye) {
   _who.length = 0; const f = birds.flock; if (f) { if (started) _who.push([player.position.x, player.position.z, player.crouching ? 2.4 : player.running ? 8 : 5]); if (follower.group.visible) _who.push([follower.group.position.x, follower.group.position.z, 2.2]); for (const e of enemies) if (e.active && !e.dead) _who.push([e.group.position.x, e.group.position.z, 4]); }
   birds.update(dt, eye, camera.rotation.y + Math.PI, _who, seen < 0.45 ? null : eye.y < WATER_Y + 13 ? 'gull' : Math.hypot(eye.x - SE.x, eye.z - SE.z) < 120 ? 'crow' : 'pigeon', weather.fall ?? 0);
@@ -997,7 +1004,7 @@ function frame(at) {
   _eyeAt.copy(eye);
   engine.u.exposure.value = iris(seen) * Settings.brightness;
   engine.u.haze.value = 0.10 + 0.90 * Math.min(1, seen * 2.2);
-  weather.calm = Settings.reducedMotion; { const gone = frozen ? 0 : Math.max(0, Math.min(0.05, t - blownAt)); weather.blow(gone); strays.update(gone, eye); fly(gone, eye); blownAt = t; }      // on the game's clock: it stops when the game does
+  weather.calm = Settings.reducedMotion; { const gone = frozen ? 0 : Math.max(0, Math.min(0.05, t - blownAt)); weather.blow(gone); strays.update(gone, eye); fly(gone, eye); kicked(gone, eye); blownAt = t; }      // on the game's clock: it stops when the game does
   weather.update(dt, camera.position, Math.min(1, seen * 1.8));
   if (!window.__simOnly) engine.render();      // the checks run the game without drawing it
   adaptResolution(raw);
@@ -1032,7 +1039,9 @@ function frame(at) {
 // is seen the driver compiles it mid-frame and the game hitches as you enter new areas.
 await texturesReady();                              // the scans, the city's and everybody's
 light(scene);
-const strays = new Strays(scene, world.land, world.physics), birds = new Birds(scene, world.land, world.physics, (x, z, y) => world.groundAt(x, z, y + 0.9) ?? world.land.at(x, z)); birds.dry = WATER_Y + 1.2; birds.onRise = (p, name) => { audio.play('wings', p); if (name !== 'pigeon') audio.play(name === 'crow' ? 'crowUp' : 'gullUp', p); };
+const strays = new Strays(scene, world.land, world.physics), birds = new Birds(scene, world.land, world.physics, (x, z, y) => world.groundAt(x, z, y + 0.9) ?? world.land.at(x, z)), litter = new Litter(scene, world.land, world.physics); birds.dry = litter.dry = WATER_Y + 1.2;
+litter.onTap = (p, kind, loud) => audio.play(`${kind}Tap`, p, { loud: 0.25 + loud * 0.75 });
+litter.onKick = (p, kind, v, who) => { if (!v) return; audio.play(`${kind}Tap`, p, { loud: Math.min(1.2, 0.35 + v * 0.2) }); if (who === 'player') for (const e of enemies) e.hearNoise(p, Math.min(15, 5 + v * 2)); if (birds.flock && Math.hypot(birds.flock.x - p.x, birds.flock.z - p.z) < 9) birds.scare(p.x, p.z); }; birds.onRise = (p, name) => { audio.play('wings', p); if (name !== 'pigeon') audio.play(name === 'crow' ? 'crowUp' : 'gullUp', p); };
 const staged = stage(scene, { batched: city.batched });
 engine.shadows.reset();
 engine.render();
@@ -1072,7 +1081,7 @@ if (QA_HOOKS) installQaHooks();
 
 function installQaHooks() {
 window.__settings = Settings;
-window.__game = { birds, ines, follow, THREE, weather, player, story, world, enemies, follower, weapons, ui, camera, scene, audio, engine, renderer, armEnemy, seenByPlayer, getFps: () => fpsValue };
+window.__game = { birds, litter, ines, follow, THREE, weather, player, story, world, enemies, follower, weapons, ui, camera, scene, audio, engine, renderer, armEnemy, seenByPlayer, getFps: () => fpsValue };
 
 // Canvas-inspector / visual-harness contract. Real implementations only: a no-op
 // hook captures a live animating scene and then every rerun diffs against noise.
@@ -1132,7 +1141,7 @@ installTestHooks({
     frozen = on;
     // freezing for a capture also pins the clock and re-poses everything that drifts,
     // so the same state renders the same frame on every run
-    if (on) { simT = 120; wind.pin(); weather.lull = 120; strays.hide(); birds.hide(); world.stabilise(); world.update(simT, 0); engine.u.time.value = propTime.value = simT; $('toast').style.opacity = 0; }
+    if (on) { simT = 120; wind.pin(); weather.lull = 120; strays.hide(); birds.hide(); litter.hide(); world.stabilise(); world.update(simT, 0); engine.u.time.value = propTime.value = simT; $('toast').style.opacity = 0; }
   },
   setReducedMotion: (on) => {
     player.reducedMotion = on;

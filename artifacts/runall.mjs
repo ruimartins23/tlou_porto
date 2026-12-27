@@ -9,7 +9,7 @@ const ALL = {
   fall: 'falltest', audio: 'audiocheck', input: 'inputcheck', mech: 'mechcheck',
   integrity: 'integritycheck', raised: 'floatcheck2', kill: 'killcheck',
   zfight: 'zfightscan', story: 'playstory', weather: 'weathercheck', map: 'mapcheck', boat: 'boatcheck',
-  voice: 'voicecheck', pad: 'padcheck', body: 'bodycheck', start: 'startcheck', motion: 'motioncheck', ground: 'groundcheck', talk: 'talkcheck', third: 'thirdcheck', front: 'frontcheck', hang: 'hangcheck', stairs: 'staircheck', quality: 'qualitycheck', crowd: 'crowdcheck', open: 'opencheck', pass: 'passcheck', slip: 'slipcheck',
+  voice: 'voicecheck', pad: 'padcheck', body: 'bodycheck', start: 'startcheck', motion: 'motioncheck', ground: 'groundcheck', talk: 'talkcheck', third: 'thirdcheck', front: 'frontcheck', hang: 'hangcheck', stairs: 'staircheck', quality: 'qualitycheck', crowd: 'crowdcheck', open: 'opencheck', pass: 'passcheck', slip: 'slipcheck', litter: 'littercheck',
 };
 // these are about the browser itself, so they keep the real clock
 const REAL = new Set(['audio', 'input', 'engine', 'ways', 'zfight', 'boat', 'voice', 'pad', 'start', 'motion', 'ground', 'third', 'hang', 'stairs', 'quality', 'open', 'pass']);

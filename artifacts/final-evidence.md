@@ -1051,3 +1051,11 @@ goes past, whoever threw it stumbles after it and stands open for a second, and 
 of 48. It costs breath, and cannot be done out of breath. The view turns by as much as the step takes the enemy round
 her, so it stays in the picture. It is taught once, the first time somebody comes close, whatever chapter that is in.
 `npm run checks` has it as `slip`: every direction, all three kinds, in lanes and on the edge of the quay.
+
+## What lies in the street
+
+Cans, bottles and now and then a football lie about the city, always the same ones in the same places until somebody
+moves them. A foot sends them off: they bounce, ring, turn across the way they roll, go down the hill and stop against
+what stops them. Running into one is heard up to fifteen metres away; creeping only nudges it. The dead and the Corvos
+kick them too, so a can that rattles behind you is somebody. `npm run checks` has it as `litter`: 201 kicks in twelve
+places, all of which must come to rest on the ground and outside the walls.
