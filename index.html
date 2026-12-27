@@ -221,7 +221,7 @@
      stacked in the middle of the screen. It lives low now, above the toast, and steps
      aside for dialogue. */
   #tutorial {
-    position: absolute; bottom: 150px; left: 50%; transform: translateX(-50%);
+    position: absolute; bottom: min(150px, 21vh); left: 50%; transform: translateX(-50%);
     color: #e9e0c8; font-size: 15px; letter-spacing: 0.4px; text-align: center;
     background: rgba(8,8,10,0.72); padding: 9px 22px; border-radius: 2px;
     border: 1px solid rgba(184,160,92,0.45); text-shadow: 0 1px 4px #000;
@@ -252,7 +252,7 @@
     font-variant-numeric: tabular-nums; }
 
   #toast {
-    position: absolute; bottom: 96px; left: 50%; transform: translateX(-50%);
+    position: absolute; bottom: min(96px, 12vh); left: 50%; transform: translateX(-50%);
     color: #e6ddc8; font-size: 14px; font-style: italic; text-shadow: 0 1px 4px #000;
     background: rgba(8,8,10,0.7); padding: 8px 20px; border-radius: 2px;
     opacity: 0; transition: opacity 0.5s; max-width: 70%; text-align: center;

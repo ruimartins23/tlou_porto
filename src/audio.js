@@ -367,6 +367,11 @@ export class GameAudio {
         this.noiseBurst(0.1, 0.12, 600);
         this.blip(90, 0.12, 0.09, 'triangle');
         break;
+      case 'wings': {      // a flock going up: a clatter that comes apart into single beats
+        for (let i = 0, at = 0; i < 26; i++) { const k = 1 - i / 26; this.noiseBurst(0.035 + Math.random() * 0.03, 0.17 * k * (0.5 + Math.random() * 0.5), 900 + Math.random() * 1500, at, 'bandpass'); at += 0.022 + Math.random() * (0.03 + 0.06 * (1 - k)); }
+        break; }
+      case 'crowUp': this.crowCry(); break;
+      case 'gullUp': for (const [f, at] of [[1500, 0.1], [1380, 0.42], [1290, 0.7]]) this.blip(f + Math.random() * 120, 0.26, 0.06, 'sawtooth', at, f * 0.62); break;
       case 'swing':
         // a real whoosh — air moving past the plank
         this.noiseBurst(0.16, 0.14, 1700, 0, 'bandpass');

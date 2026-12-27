@@ -4,7 +4,7 @@ import { Engine, VIEW_LAYER } from './engine/render.js';
 import { Follow } from './engine/follow.js';
 import { Ines } from './ines.js';
 import { loadSky, texturesReady, setProgress, BASE } from './engine/assets.js';
-import { World } from './world.js';
+import { World, WATER_Y } from './world.js';
 import { buildDistricts } from './districts.js';
 import { loadProps, time as propTime } from './engine/props.js';
 import { Player, RECIPES } from './player.js';
@@ -25,6 +25,7 @@ import { Pad } from './pad.js';
 import { Weather } from './weather.js';
 import { wind } from './engine/wind.js';
 import { Strays } from './engine/strays.js';
+import { Birds } from './engine/birds.js';
 import { Navigator } from './engine/nav.js';
 import { light, groundMaterial, clock as gameClock } from './engine/materials.js';
 import { stage } from './engine/stage.js';
@@ -266,7 +267,7 @@ player.onSplash = () => { for (const o of enemies) o.hearNoise(player.position, 
 
 // weapons wiring
 weapons.enemies = enemies;
-weapons.onNoise = (pos, radius) => { for (const e of enemies) e.hearNoise(pos, radius); };
+weapons.onNoise = (pos, radius) => { for (const e of enemies) e.hearNoise(pos, radius); if (radius > 12 && birds.flock && Math.hypot(birds.flock.x - pos.x, birds.flock.z - pos.z) < 90) birds.scare(pos.x, pos.z); };
 weapons.onHudChange = () => ui.setWeapon(weapons);
 
 // Nothing may materialise inside the player's view. Arming the city switches every
@@ -404,6 +405,13 @@ function findShivTarget() {
     }
   }
   return best;
+}
+
+// Which birds live where: gulls along the water, crows about the Sé, pigeons everywhere else. Whoever walks puts them up.
+const _who = [], SE = { x: 118, z: -262 };
+function fly(dt, eye) {
+  _who.length = 0; const f = birds.flock; if (f) { if (started) _who.push([player.position.x, player.position.z, player.crouching ? 2.4 : player.running ? 8 : 5]); if (follower.group.visible) _who.push([follower.group.position.x, follower.group.position.z, 2.2]); for (const e of enemies) if (e.active && !e.dead) _who.push([e.group.position.x, e.group.position.z, 4]); }
+  birds.update(dt, eye, camera.rotation.y + Math.PI, _who, seen < 0.45 ? null : eye.y < WATER_Y + 13 ? 'gull' : Math.hypot(eye.x - SE.x, eye.z - SE.z) < 120 ? 'crow' : 'pigeon', weather.fall ?? 0);
 }
 
 // Which ambience belongs where you are standing: room tone indoors, the river on the
@@ -989,7 +997,7 @@ function frame(at) {
   _eyeAt.copy(eye);
   engine.u.exposure.value = iris(seen) * Settings.brightness;
   engine.u.haze.value = 0.10 + 0.90 * Math.min(1, seen * 2.2);
-  weather.calm = Settings.reducedMotion; { const gone = frozen ? 0 : Math.max(0, Math.min(0.05, t - blownAt)); weather.blow(gone); strays.update(gone, eye); blownAt = t; }      // on the game's clock: it stops when the game does
+  weather.calm = Settings.reducedMotion; { const gone = frozen ? 0 : Math.max(0, Math.min(0.05, t - blownAt)); weather.blow(gone); strays.update(gone, eye); fly(gone, eye); blownAt = t; }      // on the game's clock: it stops when the game does
   weather.update(dt, camera.position, Math.min(1, seen * 1.8));
   if (!window.__simOnly) engine.render();      // the checks run the game without drawing it
   adaptResolution(raw);
@@ -1024,7 +1032,7 @@ function frame(at) {
 // is seen the driver compiles it mid-frame and the game hitches as you enter new areas.
 await texturesReady();                              // the scans, the city's and everybody's
 light(scene);
-const strays = new Strays(scene, world.land, world.physics);
+const strays = new Strays(scene, world.land, world.physics), birds = new Birds(scene, world.land, world.physics, (x, z, y) => world.groundAt(x, z, y + 0.9) ?? world.land.at(x, z)); birds.dry = WATER_Y + 1.2; birds.onRise = (p, name) => { audio.play('wings', p); if (name !== 'pigeon') audio.play(name === 'crow' ? 'crowUp' : 'gullUp', p); };
 const staged = stage(scene, { batched: city.batched });
 engine.shadows.reset();
 engine.render();
@@ -1064,7 +1072,7 @@ if (QA_HOOKS) installQaHooks();
 
 function installQaHooks() {
 window.__settings = Settings;
-window.__game = { ines, follow, THREE, weather, player, story, world, enemies, follower, weapons, ui, camera, scene, audio, engine, renderer, armEnemy, seenByPlayer, getFps: () => fpsValue };
+window.__game = { birds, ines, follow, THREE, weather, player, story, world, enemies, follower, weapons, ui, camera, scene, audio, engine, renderer, armEnemy, seenByPlayer, getFps: () => fpsValue };
 
 // Canvas-inspector / visual-harness contract. Real implementations only: a no-op
 // hook captures a live animating scene and then every rerun diffs against noise.
@@ -1124,7 +1132,7 @@ installTestHooks({
     frozen = on;
     // freezing for a capture also pins the clock and re-poses everything that drifts,
     // so the same state renders the same frame on every run
-    if (on) { simT = 120; wind.pin(); weather.lull = 120; strays.hide(); world.stabilise(); world.update(simT, 0); engine.u.time.value = propTime.value = simT; $('toast').style.opacity = 0; }
+    if (on) { simT = 120; wind.pin(); weather.lull = 120; strays.hide(); birds.hide(); world.stabilise(); world.update(simT, 0); engine.u.time.value = propTime.value = simT; $('toast').style.opacity = 0; }
   },
   setReducedMotion: (on) => {
     player.reducedMotion = on;
