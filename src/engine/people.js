@@ -156,7 +156,7 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new TH
 const _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _e = new THREE.Euler();
 // how far each joint is from the outside of the body, lying down
 const THICK = { hips: 0.11, chest: 0.11, head: 0.07, shin: 0.06, foot: 0.075, fore: 0.02, arm: 0.05 };
-const ONE = poseBuffer(), TWO = poseBuffer(), NONE = poseBuffer(), WAY = ['thigh', 'shin', 'foot', 'toe'], LIMB = ['clav', 'arm', 'fore', 'hand', 'grip', 'tips', 'thumb'], _w = new THREE.Quaternion(), v3 = () => new THREE.Vector3(), _u = v3(), _v = v3(), _g = v3(), _n = v3(), _t = v3(), _j0 = v3(), _j1 = v3(), _j2 = v3(), _j3 = v3();
+const ONE = poseBuffer(), TWO = poseBuffer(), NONE = poseBuffer(), WAY = ['thigh', 'shin', 'foot', 'toe'], LIMB = ['clav', 'arm', 'fore', 'hand', 'grip', 'tips', 'thumb'], _w = new THREE.Quaternion(), v3 = () => new THREE.Vector3(), _u = v3(), _v = v3(), _g = v3(), _n = v3(), _t = v3(), _j0 = v3(), _j1 = v3(), _j2 = v3(), _j3 = v3(), DOWN = new THREE.Vector3(0, -1, 0);
 const FEET = { L: { hip: v3(), knee: v3(), ankle: v3(), ball: v3() }, R: { hip: v3(), knee: v3(), ankle: v3(), ball: v3() } };
 const lerp = (a, b, k) => a + (b - a) * k;
 const ease = (k) => k * k * (3 - 2 * k);
@@ -349,6 +349,11 @@ export class Body {
       const f = s.flinch * (J.k ?? 1), hd = J.part === 'head' ? 1 : 0.25, arm = J.part === 'arm' ? J.side * 0.5 : 0; this._add('spine', J.z * 0.16 * f, 0, -J.x * 0.16 * f); this._add('chest', J.z * 0.36 * f, (arm + J.x * 0.22) * f, -J.x * 0.34 * f); this._add('neck', J.z * (0.36 + hd * 0.3) * f, J.x * 0.3 * f, -J.x * 0.4 * f); this._add('head', J.z * (0.36 + hd * 0.6) * f, J.x * 0.5 * f, -J.x * (0.4 + hd * 0.4) * f);
       if (J.part === 'leg') { this.duck = Math.max(this.duck, 0.2 * f); this._add('hips', 0.1 * f, 0, J.side * 0.14 * f); }
     }
+    // At a run the pelvis turns with the leg that is going forward, and the back comes up out of the lean the
+    // recording has: it was made over a few metres of floor, by people still gathering speed.
+    const fast = dead ? 0 : a * Math.max(0, Math.min(1, (this.v - 2.8) / 2.6)) * (1 - low) * (this.aloft ? 0 : 1); if (fast > 0.01) {
+      const d = _t.copy(DOWN).applyQuaternion(T['thigh.L']).z - _t.copy(DOWN).applyQuaternion(T['thigh.R']).z; this._add('hips', -0.03 * fast, -0.1 * d * fast, 0); this._add('spine', -0.05 * fast, -0.03 * d * fast, 0); this._add('chest', -0.075 * fast, 0, 0); this._add('neck', -0.05 * fast, 0, 0);
+    }
     if (limp) { this._add('thigh.L', limp * 0.12 * a, 0, 0); this._add('shin.L', -limp * 0.16 * a, 0, 0); }
     const gape = dead ? 0.07 + 0.05 * Math.max(0, br) + s.lunge * 0.3 : s.jaw || 0; T.jaw.copy(T.head).multiply(_q.setFromAxisAngle(X, gape));
     const reach = Math.max(s.reach, s.lunge); if (reach > 0.01) this._reach(reach);
@@ -385,7 +390,10 @@ export class Body {
     let under = Infinity;
     for (const S of ['L', 'R']) { const f = FEET[S]; this._joint(f.hip, h, 'hips', `thigh.${S}`); this._joint(f.knee, f.hip, `thigh.${S}`, `shin.${S}`); this._joint(f.ankle, f.knee, `shin.${S}`, `foot.${S}`); this._joint(f.ball, f.ankle, `foot.${S}`, `toe.${S}`); f.low = Math.min(f.ankle.y - this.at[`foot.${S}`][1], f.ball.y - this.at[`toe.${S}`][1]); under = Math.min(under, f.low); }
     // a stride made longer, or a leg not quite the shape it was recorded on: never through the floor, never off it for no reason
-    const air = this.aloft ? Infinity : this.s.amp * Math.max(0, this.v - 2.5) * 0.03, fix = under < 0 ? -under : under > air ? air - under : 0; h.y += fix;
+    // At a run the hips keep the path they were recorded on, one smooth rise and fall to a step, and the legs make
+    // up the difference. Following whichever foot was lowest jerked the whole body down and up again at every step.
+    const air = this.aloft ? Infinity : this.s.amp * Math.max(0, this.v - 2.5) * 0.03, runs = this.s.amp * Math.max(0, Math.min(1, (this.v - 0.45) / 0.6)) * (this.aloft ? 0 : 1), now = under < 0 ? -under : under > air ? air - under : 0;
+    this.even = dt > 0 ? (this.even ?? now) + (now - (this.even ?? now)) * (1 - Math.exp(-dt * (runs > 0.5 ? 2.2 : 30))) : now; const fix = now + (this.even - now) * runs; h.y += fix;
     // How fast each foot is going over the ground says which is swinging and which is standing;
     // how high it is does not, once a stride is short. One that swung and now stands is a step.
     const c = Math.cos(this.group.rotation.y), n = Math.sin(this.group.rotation.y), g = this.group.position, z = this.group.scale.y;
@@ -401,7 +409,7 @@ export class Body {
       for (const S of ['L', 'R']) {
         const f = FEET[S], K = this.lock[S], { wx, wz } = f;
         if (f.swings) K.on = K.spent = false; else if (f.stands && !K.on && !K.spent) { K.on = true; K.x = wx + K.ox; K.z = wz + K.oz; }
-        if (K.on && Math.hypot(f.ankle.x - f.hip.x, f.ankle.z - f.hip.z) > this.leg * 0.62) { K.on = false; K.spent = true; }      // the leg has run out: up comes the heel
+        if (K.on && (Math.hypot(f.ankle.x - f.hip.x, f.ankle.z - f.hip.z) > this.leg * 0.62 || (runs > 0.5 && this._spent(f, K, wx, wz, c, n, z)))) { K.on = false; K.spent = true; }      // the leg has run out: up comes the heel
         if (K.on) {
           K.ox = K.x - wx; K.oz = K.z - wz; const d = Math.hypot(K.ox, K.oz);
           if (d > 0.8) { K.ox = K.oz = 0; K.x = wx; K.z = wz; } else if (d > most) { K.ox *= most / d; K.oz *= most / d; K.x = wx + K.ox; K.z = wz + K.oz; }
@@ -414,10 +422,13 @@ export class Body {
     r.L += (L - r.L) * k; r.R += (R - r.R) * k; const sink = Math.min(r.L, r.R, 0) + Math.max(0, Math.min(r.L, r.R)); r.hips += (sink - r.hips) * k;
     const duck = this.duck; if (!near && duck < 0.004 && Math.abs(r.L) + Math.abs(r.R) + Math.abs(r.hips) < 0.004) return;
     // a leg can only be so long: the hips give rather than the foot let go
-    let give = 0; for (const S of ['L', 'R']) { const f = FEET[S], far = Math.hypot(f.ankle.x + f.dx - f.hip.x, f.ankle.z + f.dz - f.hip.z), len = this.leg * 0.995, tall = f.hip.y + r.hips - f.ankle.y - r[S]; give = Math.max(give, tall - Math.sqrt(Math.max(0.01, len * len - far * far))); } give = Math.min(0.11, give);
+    let give = 0; for (const S of ['L', 'R']) { const f = FEET[S], far = Math.hypot(f.ankle.x + f.dx - f.hip.x, f.ankle.z + f.dz - f.hip.z), len = this.leg * 0.995, tall = f.hip.y + r.hips - f.ankle.y - r[S]; give = Math.max(give, tall - Math.sqrt(Math.max(0.01, len * len - far * far))); } give = Math.min(0.11, give) * (1 - runs);
     h.y += r.hips - give - duck;
-    for (const S of ['L', 'R']) { const f = FEET[S], up = fix + r.hips - give - duck; f.hip.y += up; f.knee.y += up; _t.copy(f.ankle); _t.y += fix + r[S]; _t.x += f.dx; _t.z += f.dz; f.ankle.y += up; this._bend(`thigh.${S}`, `shin.${S}`, f.hip, f.knee, f.ankle, _t); }
+    for (const S of ['L', 'R']) { const f = FEET[S], up = fix + r.hips - give - duck; f.hip.y += up; f.knee.y += up; _t.copy(f.ankle); _t.y += fix + r[S] + runs * Math.max(0, -(f.low + fix)); _t.x += f.dx; _t.z += f.dz; f.ankle.y += up; this._bend(`thigh.${S}`, `shin.${S}`, f.hip, f.knee, f.ankle, _t); }
   }
+
+  // a foot held where it was put, on a leg with no more length to give: time to push off
+  _spent(f, K, wx, wz, c, n, z) { const x = K.x - wx, q = K.z - wz, dx = (x * c - q * n) / z, dz = (x * n + q * c) / z, len = this.leg * 0.985; return (f.ankle.x + dx - f.hip.x) ** 2 + (f.ankle.z + dz - f.hip.z) ** 2 + (f.hip.y - f.ankle.y) ** 2 > len * len; }
 
   // Two bones and where the end of them should be: fold the middle joint to the right length,
   // then swing the whole limb round to point there. The hand or foot keeps the turn it had.

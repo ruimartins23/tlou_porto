@@ -48,12 +48,12 @@ export class Ines {
   // What is not in her hand has a place on her: the plank down one side of the pack, the
   // sawn-off down the other, the revolver at her hip.
   stow() {
-    const W = this.weapons, B = this.body, P = this.pack, at = B.at; this.holding = W.active; const key0 = Object.keys(W.models).filter((k) => W.owned[k]).join(); this.owns = key0;
+    const W = this.weapons, B = this.body, P = this.pack, at = B.at; this.slung = [[P.group, 1]]; P.group.userData.hung ??= P.group.position.y; this.holding = W.active; const key0 = Object.keys(W.models).filter((k) => W.owned[k]).join(); this.owns = key0;
     for (const k in W.models) {
       const o = W.models[k], m = this.mount[k]; o.visible = !!W.owned[k];
       if (k === W.active) { B.bones['hand.R'].add(o); o.position.copy(m.p); o.quaternion.copy(m.q); }
       else if (k === 'revolver') { const h = at['thigh.R']; o.quaternion.setFromEuler(_e.set(-Math.PI / 2 - 0.12, 0, 0.06)); B.attach('hips', o, h[0] - 0.098, h[1] + 0.052, h[2] + 0.012); }
-      else { const s = k === 'plank' ? -1 : 1; o.quaternion.setFromEuler(k === 'plank' ? _e.set(Math.PI / 2 - 0.06, 0, 0.08) : _e.set(-Math.PI / 2 + 0.05, 0, -0.07)); B.attach('chest', o, s * (P.W / 2 + 0.062), P.cy + (k === 'plank' ? -0.17 : 0.16), P.cz - 0.045); }
+      else { const s = k === 'plank' ? -1 : 1; o.quaternion.setFromEuler(k === 'plank' ? _e.set(Math.PI / 2 - 0.06, 0, 0.08) : _e.set(-Math.PI / 2 + 0.05, 0, -0.07)); B.attach('chest', o, s * (P.W / 2 + 0.062), P.cy + (k === 'plank' ? -0.17 : 0.16), P.cz - 0.045); o.userData.hung = o.position.y; this.slung.push([o, 1.25]); }
     }
   }
 
@@ -138,7 +138,18 @@ export class Ines {
     G.position.set(P.position.x, P.position.y - EYE + P.stepOff, P.position.z); G.rotation.y = this.face; this.fresh = false;
     if (this.holding !== W.active || this.owns !== Object.keys(W.models).filter((k) => W.owned[k]).join()) { if (this.holding !== W.active && this.holding !== undefined) this.act('hook', { dur: 0.3, from: 0.35, to: 0, only: RIGHT, fade: 0.05, out: 0.2, tag: 'draw' }); this.stow(); }
     this.group.visible = this.view ? this.view.d > 0.5 : true;
-    const pace = v * dt; B.walk(pace, dt); B.pose(dt);
+    const pace = v * dt; this.brisk = v + ((this.brisk || 0) - v) * Math.exp(-dt * (v > (this.brisk || 0) ? 30 : 5)); B.walk(pace, dt); B.pose(dt); this._load(dt * calm);
+  }
+
+  // What is on her back has a weight of its own: it sinks into the straps as she comes down on a
+  // foot, and is still coming down when she goes up again.
+  _load(dt) {
+    const B = this.body, L = this.sag ||= { y: 0, v: 0, at: null, up: 0 }; B._joint(_v, B.bones.hips.position, 'hips', 'spine'); B._joint(_w, _v, 'spine', 'chest'); const y = _w.y;
+    if (dt > 0 && L.at !== null && dt < 0.09) {
+      const up = L.up + ((y - L.at) / dt - L.up) * Math.min(1, dt * 40), pull = Math.max(-30, Math.min(30, (up - L.up) / dt)); L.up = up;
+      for (let i = 0, n = Math.ceil(dt / 0.006), d = dt / n; i < n; i++) { L.v += (-1930 * L.y - 28 * L.v - pull) * d; L.y += L.v * d; } if (Math.abs(L.y) > 0.022) { L.y = Math.sign(L.y) * 0.022; L.v = 0; }
+    } else L.y = L.v = L.up = 0;
+    L.at = y; for (const [o, k] of this.slung) o.position.y = o.userData.hung + L.y * k;
   }
 
   // After the body has taken its pose and before it is drawn: the arms rise with the aim, the
@@ -151,6 +162,12 @@ export class Ines {
       _q.setFromAxisAngle(X, a); for (const S of ['L', 'R']) for (const b of ['clav', 'arm', 'fore', 'hand', 'grip', 'tips', 'thumb']) T[`${b}.${S}`].premultiply(_q);
     }
     if (!W.active || this.gone) return;
+    // running, the wrist keeps what she holds low: a barrel at the ground ahead, a plank level at most,
+    // and neither of them up past her own face at every other step
+    const brisk = this.brisk || 0; if (brisk > 1.5) {
+      const gun = W.activeWeapon?.kind === 'gun', k = (1 - s.aim) * Math.min(1, (brisk - 1.5) / 1.5) * (this.acts.length ? 0.3 : 1) * (gun || brisk > 4.5 ? 1 : 1 - (this.guarding || 0)), d = _v.set(0, 0, -1).applyQuaternion(_p.copy(T['hand.R']).multiply(this.mount[W.active].q)), over = Math.asin(Math.max(-1, Math.min(1, d.y))) + (gun ? 0.45 : 0.1);
+      if (k > 0.01 && over > 0) T['hand.R'].premultiply(_q.setFromAxisAngle(_w.crossVectors(d, Y).normalize(), -Math.min(1.15, over) * k));
+    }
     for (const b of ['grip', 'tips', 'thumb']) T[`${b}.R`].copy(T['hand.R']).multiply(this.curl[b]);
     if (W.active === 'shotgun' && s.aim > 0.02) {
       // two hands on it, so it comes in closer than a pistol

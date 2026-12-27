@@ -79,7 +79,7 @@ function pace(A, B, rig) {
 
 // People do not go faster by taking the same step sooner, nor by taking a longer one as often:
 // steps a second against metres a second, measured on people, for legs of ordinary length.
-const CADENCE = [[0, 1.25], [0.7, 1.45], [1.13, 1.75], [1.6, 1.98], [2.3, 2.45], [3.0, 2.62], [3.9, 2.78], [5.5, 3.12], [7, 3.62], [9, 4.2]];
+const CADENCE = [[0, 1.25], [0.7, 1.45], [1.13, 1.75], [1.6, 1.98], [2.3, 2.45], [3.0, 2.62], [3.9, 2.78], [5.5, 3.3], [7, 3.9], [9, 4.4]];
 const along = (T, v) => { let i = 0; while (i < T.length - 2 && T[i + 1][0] < v) i++; const [a, p] = T[i], [b, q] = T[i + 1]; return p + (q - p) * Math.max(0, Math.min(1, (v - a) / (b - a))); };
 const ramp = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 

@@ -498,7 +498,7 @@ export class Player {
       if (!this.grounded) { const k = 1 - Math.exp(-dt * 2.4); this.vel.x += dx * k; this.vel.z += dz * k; }
       else if (v <= 0.4) { const d = Math.hypot(dx, dz) || 1, k = Math.min(1, (17 * dt) / d); this.vel.x += dx * k; this.vel.z += dz * k; }
       else {
-        const on = dx * ux + dz * uz, ax = dx - ux * on, az = dz - uz * on, side = Math.hypot(ax, az) || 1, most = (on > 0 ? 13 : wx || wz ? 24 : 19) * dt, turn = Math.min(1, ((v > 4.5 ? 24 : 30) * dt) / side), p = Math.max(-most, Math.min(most, on));
+        const on = dx * ux + dz * uz, ax = dx - ux * on, az = dz - uz * on, side = Math.hypot(ax, az) || 1, most = (on > 0 ? 13 - 5.5 * Math.max(0, Math.min(1, (v - 3.6) / 2.6)) : wx || wz ? 24 : 19) * dt, turn = Math.min(1, ((v > 4.5 ? 24 : 30) * dt) / side), p = Math.max(-most, Math.min(most, on));
         this.vel.x += ux * p + ax * turn; this.vel.z += uz * p + az * turn;
       }
       if (!wx && !wz && Math.hypot(this.vel.x, this.vel.z) < 0.05) this.vel.x = this.vel.z = 0;
