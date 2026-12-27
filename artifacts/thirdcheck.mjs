@@ -38,7 +38,7 @@ const lens = await p.evaluate(async () => {
   const { H, g, P, I, W, go } = T, bad = [], S = g.story, c = g.camera; let n = 0, seen = 0, close = 0;
   for (const name of ['shelterIn', 'quay', 'saoJoao', 'floresFoot', 'stationHall', 'radio', 'bolhaoGate', 'amparo', 'tower', 'wounded', 'cavesDoor', 'amelia', 'escura']) {
     const v = S.at(name); P.keys = {}; P.pitch = 0; P.teleport(v.x, W.groundNear(v.x, v.z, v.y, 0.6, 3) ?? v.y, v.z, 0); await W.city.settle(P.position);
-    for (let a = 0; a < 6.2; a += 0.785) for (const t of [-0.5, 0.1, 0.6]) { P.yaw = a; P.pitch = t; H.advance(0.35); n++; if (I.group.visible) seen++; if (g.follow.d < 0.5) close++;
+    for (let a = 0; a < 6.2; a += 0.785) for (const t of [-0.5, 0.1, 0.6]) { P.yaw = a; P.pitch = t; H.advance(0.35); n++; if (I.group.visible && g.follow.thin < 0.5) seen++; if (g.follow.d < 0.5) close++;
       const e = P.position, dx = c.position.x - e.x, dy = c.position.y - (e.y - 0.2), dz = c.position.z - e.z, d = Math.hypot(dx, dy, dz), h = W.physics.raycast(e.x, e.y - 0.2, e.z, dx / d, dy / d, dz / d, d, 8), under = c.position.y < (W.groundNear(c.position.x, c.position.z, e.y, 1.5, 6) ?? -99) + 0.02; if (h || under || !isFinite(d)) bad.push(`${name} ${a.toFixed(1)}/${t} ${h ? 'behind a wall' : 'under the floor'}`); }
   } return { n, bad, seen, close };
 });

@@ -1088,3 +1088,25 @@ crosses, now starts at that path's edge and at its height. Jolts of more than 12
 **A cliff is two places at once.** Levelling a street from edge to edge took in the ground beside it, and beside
 Calçada da Serra that was the top of a cliff ten metres up, so the street rose to meet it. Points on another level no
 longer count.
+
+## The camera in tight passages
+
+Walking down a lane was never the trouble; looking round in one was. Measured by turning the real camera right round in
+211 places narrower than two metres (`npm run checks` has it as `tight`):
+
+| in a lane | before | after |
+|---|---|---|
+| sudden jumps in one full turn | 10.9 | 3.2 |
+| time she is out of the picture altogether | 62% | 45% |
+
+- **It feels ahead.** The lens used to learn of a wall by meeting it. Now it looks a little further round, the way you
+  are turning, and starts to come in as early as it needs to in order to arrive gently.
+- **It picks its side by depth.** It used to choose a shoulder by the room beside her. Round a corner one side has the
+  street behind it and the other a wall, so five places are tried a moment ahead and the roomiest one wins.
+- **It stays at her shoulder.** Close to, it used to rise over her head, which put her below the picture even with room
+  beside her. It rises now only when there is none, and takes in a little more to either side.
+- **She fades.** Within half a metre she was switched off, shadow and all. Now she and the rucksack are let through grain
+  by grain, only where the lens would be inside them, and the shadow stays.
+
+`thirdcheck` asked whether she was switched on; it asks now whether she can be seen.
+

@@ -93,7 +93,7 @@ export class Ines {
   }
 
   update(dt, view) {
-    if (this.player.seat) return this.rest(dt, this.player.seat);
+    if (this.player.seat) { this.body.mesh.userData.look.thin = this.pack.thin.value = 0; return this.rest(dt, this.player.seat); }
     if (this.resting) { this.resting = false; this.body.getUp(); this.pack.group.visible = true; if (this.down) this.down.visible = false; this.stow(); this.face = this.player.yaw + Math.PI; this.fresh = true; }
     const P = this.player, W = this.weapons, B = this.body, s = B.s, G = B.group, v = this.speed = P.vault ? 0 : Math.hypot(P.vel.x, P.vel.z), heading = Math.atan2(P.vel.x, P.vel.z), gun = W.activeWeapon?.kind === 'gun';
     this.front = Math.max(0, this.front - dt); const look = P.yaw + Math.PI;
@@ -144,7 +144,8 @@ export class Ines {
     B.empty = W.active && !W.atEase ? 1 : 2; B.effort = this.gone ? 0 : Math.max(Math.pow(1 - P.stamina / P.maxStamina, 0.8), P.health < 35 ? 0.35 : 0);
     G.position.set(P.position.x, P.position.y - EYE + P.stepOff, P.position.z); G.rotation.y = this.face; this.fresh = false;
     if (this.holding !== W.active || this.owns !== Object.keys(W.models).filter((k) => W.owned[k]).join()) { if (this.holding !== W.active && this.holding !== undefined) this.act('hook', { dur: 0.3, from: 0.35, to: 0, only: RIGHT, fade: 0.05, out: 0.2, tag: 'draw' }); this.stow(); }
-    this.group.visible = this.view ? this.view.d > 0.5 : true;
+    // the lens right behind her in a tight place: she is let through grain by grain, and what she holds goes with her
+    const thin = this.view ? this.view.thin : 0; B.mesh.userData.look.thin = this.pack.thin.value = thin; if (this.hid !== thin > 0.5) { this.hid = thin > 0.5; if (this.hid) for (const k in W.models) W.models[k].visible = false; else this.stow(); }
     const pace = v * dt * (D ? 0.5 : 1); this.brisk = v + ((this.brisk || 0) - v) * Math.exp(-dt * (v > (this.brisk || 0) ? 30 : 5)); B.walk(pace, dt); B.pose(dt); this._load(dt * calm);
   }
 

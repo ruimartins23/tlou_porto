@@ -2,11 +2,15 @@
 // rolled on top of it, and straps that go round her the way straps do.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { texture, positionGeometry, normalGeometry, uv, vec2, vec3, mix, smoothstep, float, abs, sign, step, fract, select, max, normalize, transformNormalToView, positionWorld, normalWorldGeometry } from 'three/tsl';
+import { texture, positionGeometry, normalGeometry, uv, vec2, vec3, mix, smoothstep, float, abs, sign, step, fract, select, max, normalize, transformNormalToView, positionWorld, normalWorldGeometry, uniform, bool, screenCoordinate, interleavedGradientNoise } from 'three/tsl';
 import { NOISE, skySeen } from './engine/materials.js';
 import { tex } from './engine/assets.js';
+import { thread } from './engine/thread.js';
 
 const V = (...a) => new THREE.Vector3(...a);
+
+// let through grain by grain as she is when the lens is against her, its shadow staying (engine/follow.js)
+const THIN = uniform(0), sheer = (m) => { m.maskNode = THIN.lessThan(interleavedGradientNoise(screenCoordinate.xy.add(thread.mul(5.588238))).mul(0.98).add(0.01)); m.maskShadowNode = bool(true); return m; };
 
 // Scanned cloth, laid on in centimetres by which way the surface faces: red and green lean the
 // light, blue is how light the thread is. Faded where the sun gets it, dark where hands and rain
@@ -21,7 +25,7 @@ function cloth(scan, base, faded, { size, lean = 1, thread = 1, rough = 0.94, se
   if (sewn) { const p = uv(), line = smoothstep(0.10, 0.04, abs(abs(p.x).sub(0.74))).mul(step(fract(p.y.div(0.0062)), 0.62)); c = mix(c, vec3(0.30, 0.25, 0.17), line.mul(0.75)); }
   else { const lit = uv().x; c = c.mul(mix(float(0.32), float(1), lit)); m.aoNode = lit.mul(skySeen(positionWorld, normalize(normalWorldGeometry))); }
   m.colorNode = c; m.roughnessNode = float(rough).sub(W.b.sub(0.5).mul(0.15)); m.metalnessNode = float(0);
-  const w = W.rg.mul(2).sub(1).mul(lean); m.normalNode = transformNormalToView(normalize(N.add(T.mul(w.x)).add(B.mul(w.y)))); return m;
+  const w = W.rg.mul(2).sub(1).mul(lean); m.normalNode = transformNormalToView(normalize(N.add(T.mul(w.x)).add(B.mul(w.y)))); return sheer(m);
 }
 
 // smooth noise in space, -1 to 1: where cloth has creased
@@ -72,7 +76,7 @@ const weld = (list, mat) => { const m = new THREE.Mesh(mergeGeometries(list.map(
 
 export function pack(B) {
   const G = new THREE.Group(), at = B.at, canvas = cloth('canvas', [0.075, 0.070, 0.046], [0.150, 0.138, 0.098], { size: 0.27, lean: 2.0, thread: 1.15 }), hide_ = { size: 0.16, lean: 2.2, thread: 1.3, rough: 0.7 }, leather = cloth('leather', [0.060, 0.034, 0.019], [0.150, 0.088, 0.050], { ...hide_, sewn: true }), wool = cloth('wool', [0.085, 0.040, 0.034], [0.150, 0.082, 0.066], { size: 0.12, lean: 2.4, thread: 2.5, rough: 1 });
-  const metal = new THREE.MeshStandardMaterial({ color: 0x8a7a55, roughness: 0.45, metalness: 0.85 });
+  const metal = sheer(new THREE.MeshStandardNodeMaterial({ color: 0x8a7a55, roughness: 0.45, metalness: 0.85 }));
   // the jacket, felt from outside, so everything lies on it (and not on a stray hair)
   B.full.setDrawRange(0, B.full.userData.own ?? Infinity); const skin = new THREE.Mesh(B.full, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), ray = new THREE.Raycaster();
   const touch = (o, d, near = 0) => { ray.set(o, d.clone().normalize()); ray.near = near; ray.far = 1; const h = ray.intersectObject(skin, false); return h.length ? h[0].point : null; };
@@ -107,5 +111,5 @@ export function pack(B) {
   G.add(weld(hide, leather), weld(brass, metal));
   B.attach('chest', G, 0, 0, 0); G.name = 'pack';
   B.full.setDrawRange(0, Infinity);
-  return { group: G, cy, cz, W, H, D };
+  return { group: G, cy, cz, W, H, D, thin: THIN };
 }
