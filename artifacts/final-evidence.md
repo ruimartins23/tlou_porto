@@ -1015,3 +1015,30 @@ come out steeper than it went in, the net gives way. Then the ground is fitted t
 - Gaia, the squares, the halls and the bridge are as they were, to the centimetre.
 
 `groundcheck.mjs` measures the lanes, and fails the ground before.
+
+## Eight years empty
+
+- **Rooms.** Every open door and broken window has a room behind it: floor, back wall, a bit of furniture, light that
+  falls off with depth. It is worked out for each pixel from where the eye is, so it costs no geometry (`interior.js`).
+- **The camera** changes shoulders in a lane too narrow for it, and somebody who stands in front of the lens fades.
+- **Cloth.** The rucksack is scanned canvas with folds, piping and stitches, and everybody's clothes have a thread.
+- **Badly hurt**, the colour goes out of the picture from the edges in. The middle stays clear, so a fight can be read.
+- **Walls** carry notices, missing people, search marks, paint, rain and soot. All of it is in Portuguese.
+- **Eyes.** They look at whoever they are dealing with, rest, dart and blink. The infected do not blink. The slit
+  between the lids is measured on each face, so a shut eye shuts.
+- **Birds.** Gulls circle over the river; pigeons, gulls or crows come down on open ground and go up when somebody
+  walks at them, runs, or fires. A flock that goes up on its own means that something else walked there.
+
+| ms a frame, 1280 x 720 | Flores | the quay | Aliados | Santa Catarina | Gaia |
+|---|---|---|---|---|---|
+| before all of it | 9.7 | 8.4 | 10.6 | 9.3 | 8.8 |
+| after | 10.1 | 9.2 | 10.8 | 9.8 | 9.2 |
+
+**A shared value replaced by accident.** Every surface asks how much sky reaches it, and a pass over the scene gives
+that to any material that has set no shade of its own. The new canvas set one, for its folds, so indoors the rucksack
+shone as if it hung in the open. The reference picture of the market caught it. Anything with an `aoNode` of its own
+must multiply it by `skySeen`.
+
+**What "no deaths" meant.** The story bot walks with its health held at full, so that it tests the way and not the
+fights; in that mode it cannot die. Run with `fight` it takes its wounds: it finishes the story, and dies about eight
+times on the way.
