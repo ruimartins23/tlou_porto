@@ -16,7 +16,7 @@ const quat = (buf, b) => Q().fromArray(buf, AT[b]);
 export class Ines {
   constructor(scene, world, player, weapons, audio) {
     this.player = player; this.world = world; this.weapons = weapons; this.audio = audio;
-    const B = this.body = person('ines', { dirt: 0.42, seed: 3.7, tint: '#a08f7c' });
+    const B = this.body = person('ines', { dirt: 0.42, seed: 3.7, tint: '#cdbca6' });
     this.group = B.group; scene.add(B.group);
     B.terrain = (x, z) => world.physics.support(x, z, player.feet, 0.5, 0.04);
     B.grasp = (dt) => this.grasp(dt);

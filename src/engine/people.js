@@ -117,6 +117,9 @@ function dress(id) {
   const ruddy = c.mul(vec3(0.86, 0.72, 0.60)).mul(mix(vec3(1.05, 0.93, 0.88), vec3(0.93, 0.99, 0.97), smoothstep(0.35, 0.65, n2.g))).mul(mix(float(0.88), float(1.08), n3.b));
   c = mix(c, mix(ruddy, ruddy.mul(vec3(0.62, 0.55, 0.47)), smoothstep(0.52, 0.72, n2.r.mul(0.6).add(n3.r.mul(0.4))).mul(U.dirt)), skin.mul(float(1).sub(U.rot)));
   c = mix(c, sick, U.rot.mul(skin));
+  // the thread of what they wear, from a scanned weave: seen close to, gone a few steps off
+  const weave = texture(tex('canvas'), uvw.mul(17)).toVar(), worn = cloth.mul(smoothstep(6, 2, positionView.length())).toVar();
+  c = mix(c, c.mul(weave.b.sub(0.5).mul(1.5).add(1.02)), worn);
   // eight years of rain take the dye out of anything
   c = mix(c, mix(c, vec3(lum), U.rot.mul(0.62)).mul(U.tint), cloth);
   // living eyes are wet, and brighter than the socket they sit in; the others have clouded over
@@ -141,7 +144,7 @@ function dress(id) {
   const lid = c.mul(eye).mul(mix(float(0.10), float(0.05), U.rot));      // the light that gets in under a lid
   m.emissiveNode = lid;
   m.metalnessNode = float(0);
-  const relief = texture(tex(`people/${id}_n`)); m.normalNode = normalMap(relief, vec2(1, 1));
+  const relief = texture(tex(`people/${id}_n`)); m.normalNode = normalMap(vec3(relief.xy.add(weave.rg.sub(0.5).mul(worn).mul(0.55)), relief.z), vec2(1, 1));
   if (strands) {
     const stray = step(1.5, attribute('sway', 'vec2').y); m.colorNode = c = mix(c, c.mul(1.5), stray);      // one hair alone lets the light through
     const { N, shine } = combed(relief, c, hair, stray); m.normalNode = select(hair.greaterThan(0.5), N, m.normalNode); m.emissiveNode = lid.add(shine.mul(hair));

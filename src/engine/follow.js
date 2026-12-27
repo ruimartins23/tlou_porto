@@ -81,7 +81,7 @@ export class Follow {
   // A friend between the lens and her would fill the picture: the nearer they stand to it, the less of them is drawn.
   past(dt, group, look, tall = 1.4) {
     const c = this.camera.position, g = group.position, y = Math.max(g.y + 0.2, Math.min(g.y + tall, c.y)), dx = g.x - c.x, dz = g.z - c.z, d = Math.hypot(dx, y - c.y, dz), ahead = dx * this.dir.x + dz * this.dir.z, off = Math.abs(dx * this.right.x + dz * this.right.z);
-    const near = Math.min(1, Math.max(0, (1.25 - d) / 0.5)), between = ahead > 0 && ahead < this.d - 0.15 ? Math.min(1, Math.max(0, (0.62 - off) / 0.3)) : 0, want = ahead > -0.4 ? Math.max(near, between) * 0.86 : 0;
+    const near = Math.min(1, Math.max(0, (0.6 - d) / 0.22)), between = ahead > 0 && ahead < this.d - 0.15 ? Math.min(1, Math.max(0, (0.44 - off) / 0.2)) : 0, want = ahead > -0.4 ? Math.max(near, between) * 0.86 : 0;
     look.thin = this.fresh ? want : look.thin + (want - look.thin) * (1 - Math.exp(-dt * 7)); if (look.thin < 0.01) look.thin = 0;
   }
 
