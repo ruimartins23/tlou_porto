@@ -2,8 +2,8 @@
 // rolled on top of it, and straps that go round her the way straps do.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { texture, positionGeometry, normalGeometry, uv, vec2, vec3, mix, smoothstep, float, abs, sign, step, fract, select, max, normalize, transformNormalToView } from 'three/tsl';
-import { NOISE } from './engine/materials.js';
+import { texture, positionGeometry, normalGeometry, uv, vec2, vec3, mix, smoothstep, float, abs, sign, step, fract, select, max, normalize, transformNormalToView, positionWorld, normalWorldGeometry } from 'three/tsl';
+import { NOISE, skySeen } from './engine/materials.js';
 import { tex } from './engine/assets.js';
 
 const V = (...a) => new THREE.Vector3(...a);
@@ -19,7 +19,7 @@ function cloth(scan, base, faded, { size, lean = 1, thread = 1, rough = 0.94, se
   const sun = smoothstep(-0.2, 0.9, N.y).mul(0.6).add(smoothstep(0.45, 0.75, n.r).mul(0.5)).clamp(0, 1), grime = smoothstep(0.5, 0.8, n.g.mul(0.6).add(f.b.mul(0.4)));
   let c = mix(vec3(...base), vec3(...faded), sun).mul(W.b.sub(0.5).mul(2 * thread).add(1).max(0.15)).mul(mix(float(1), float(0.5), grime.mul(0.75))).mul(f.r.mul(0.35).add(0.82));
   if (sewn) { const p = uv(), line = smoothstep(0.10, 0.04, abs(abs(p.x).sub(0.74))).mul(step(fract(p.y.div(0.0062)), 0.62)); c = mix(c, vec3(0.30, 0.25, 0.17), line.mul(0.75)); }
-  else { const lit = uv().x; c = c.mul(mix(float(0.32), float(1), lit)); m.aoNode = lit; }
+  else { const lit = uv().x; c = c.mul(mix(float(0.32), float(1), lit)); m.aoNode = lit.mul(skySeen(positionWorld, normalize(normalWorldGeometry))); }
   m.colorNode = c; m.roughnessNode = float(rough).sub(W.b.sub(0.5).mul(0.15)); m.metalnessNode = float(0);
   const w = W.rg.mul(2).sub(1).mul(lean); m.normalNode = transformNormalToView(normalize(N.add(T.mul(w.x)).add(B.mul(w.y)))); return m;
 }
