@@ -77,7 +77,7 @@ export function installTestHooks(ctx) {
   }
 
   // Every clock a figure's pose is made from, set by hand: nothing left over from walking here.
-  const still = (f, s) => { Object.assign(f.s, { phase: 0, amp: 0, run: 0, lunge: 0, reach: 0, crouch: 0, flinch: 0, fall: 0, look: 0, nod: 0, aim: 0, sit: 0, t: 0 }, s); f.pose(0); };
+  const still = (f, s) => { f.hush?.(); Object.assign(f.s, { phase: 0, amp: 0, run: 0, lunge: 0, reach: 0, crouch: 0, flinch: 0, fall: 0, look: 0, nod: 0, aim: 0, sit: 0, t: 0 }, s); f.pose(0); };
 
   const APPLY = {
     async title() {
@@ -191,7 +191,7 @@ export function installTestHooks(ctx) {
     compose() {
       const P = ctx.player, I = ctx.ines, F = ctx.follower, W = ctx.weapons, gun = W.activeWeapon?.kind === 'gun'; P.vel.x = P.vel.z = 0; P.stepOff = 0; P.landDip = 0; P.shakeMag = 0; P.trauma = 0;
       ctx.follow.fresh = true; ctx.follow.update(0, P, W.aiming ? 'aim' : 'walk', { baseFov: 72, calm: true });
-      Object.assign(I, { front: 0, turnRate: 0, gain: 0, wasV: 0, air: 0, guarding: 0, kick: 0, pitch: P.pitch, fresh: true }); I.acts.length = 0; const B = I.body; Object.assign(B, { v: 0, way: 0, aloft: false }); Object.assign(B.tilt, { x: 0, z: 0 });
+      Object.assign(I, { front: 0, turnRate: 0, gain: 0, wasV: 0, air: 0, guarding: 0, kick: 0, pitch: P.pitch, fresh: true }); I.acts.length = 0; const B = I.body; Object.assign(B, { v: 0, way: 0, aloft: false }); Object.assign(B.tilt, { x: 0, z: 0 }); B.hush();
       Object.assign(B.s, { phase: 0, amp: 0, run: 0, crouch: 0, flinch: 0, fall: 0, look: 0, nod: 0, aim: W.aiming && gun ? 1 : 0, t: 5 }); I.face = P.yaw + Math.PI; I.update(0);
       if (F.active && F.group.position.distanceTo(P.position) < 6) { F.figure.v = 0; F.figure.way = 0; const q = F.group.position; F.group.rotation.set(0, Math.atan2(P.position.x - q.x, P.position.z - q.z), 0); still(F.figure, { phase: 0.4, t: 5 }); }
     },

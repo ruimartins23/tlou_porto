@@ -335,6 +335,9 @@ export class Body {
     for (const S of ['L', 'R']) if (S === 'L' ? this.empty : this.empty === 2) { const o = this.open ||= { L: 0, R: 0 }, w = this.over.some((q) => q.k > 0.3 && q.only !== LEGS) || s.aim > 0.1 || s.flinch > 0.1 ? 0 : 1; o[S] += (w - o[S]) * (1 - Math.exp(-dt * 7)); const T = this.turn; T[`grip.${S}`].slerp(T[`hand.${S}`], 0.62 * o[S]); T[`tips.${S}`].slerp(T[`grip.${S}`], 0.55 * o[S]); T[`thumb.${S}`].slerp(T[`hand.${S}`], 0.25 * o[S]); }
   }
 
+  // for a portrait: the same breath and the same leg, every time
+  hush() { Object.assign(this, { puff: 0, lung: 0, rest: 0, shift: 0, leans: 0, idleT: 0, next: 0, open: { L: 1, R: 1 } }); }
+
   pose(dt) {
     const s = this.s; s.t += dt;
     if (this.doll) { this.doll.step(dt); this._apply(); return; }        // nobody is moving it any more
