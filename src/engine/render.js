@@ -247,6 +247,10 @@ export class Engine {
       // as a lens does it: falling away from the middle outwards, with no edge to it anywhere
       const vig = pow(float(1).add(dot(d, d).mul(d.y.abs().mul(0.3).add(1)).mul(1.1)), -2).sub(0.25).div(0.75).clamp(0, 1).toVar();
       c.assign(c.mul(mix(float(1).sub(u.vignette), float(1), vig)));
+      // badly hurt: the colour goes out of the world from the edges in, and the corners close, warm and dark, with the heart
+      const rim = float(1).sub(vig).toVar(), beat = sin(u.time.mul(5.4)).mul(0.5).add(0.5).pow(3).mul(0.35).add(0.75);
+      c.assign(mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), u.hurt.mul(rim.mul(0.7).add(0.22)).clamp(0, 0.85)));
+      c.assign(c.mul(mix(vec3(1), vec3(0.50, 0.17, 0.15), u.hurt.mul(beat).mul(smoothstep(0.18, 0.85, rim)).clamp(0, 1))));
       const g = hash(screenCoordinate.x.add(screenCoordinate.y.mul(1973)).add(fract(u.time.mul(7.13)).mul(9973))).sub(0.5);
       c.assign(c.add(g.mul(u.grain).mul(float(1.15).sub(luma))));
       // listening: the colour drains out and the edges close in

@@ -324,12 +324,12 @@
   body.reduced-motion #threat-dir { transition: none; }
 
   #damage-flash {
-    position: fixed; inset: 0; pointer-events: none; background: rgba(120,10,10,0.4);
+    position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(120,10,10,0.05) 25%, rgba(120,10,10,0.5) 100%);
     opacity: 0; transition: opacity 0.35s;
   }
   #lowhp {
     position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.8s;
-    background: radial-gradient(ellipse at center, transparent 34%, rgba(96,8,8,0.62) 100%);
+    background: radial-gradient(ellipse at center, transparent 62%, rgba(80,6,6,0.30) 115%);
   }
   /* the pulse is the tell — a static red frame stops being read after ten seconds */
   #lowhp.beat { animation: hurtBeat 1.15s ease-in-out infinite; }

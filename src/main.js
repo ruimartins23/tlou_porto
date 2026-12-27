@@ -733,7 +733,7 @@ function onPlayerDeath() {
   weapons.aiming = false;
   // drop focus mode cleanly
   listening = false; player.focusing = false;
-  engine.u.listen.value = 0;
+  engine.u.listen.value = engine.u.hurt.value = 0;
   for (const e of enemies) e.setGhost(false);
   story.onDeath();
   ui.fade(true);
@@ -814,6 +814,7 @@ function tick(dt) {
       walked(trail, player.position);
       if (listening && !wasListening) audio.play('focusIn');
       engine.u.listen.value += ((listening ? 0.9 : 0) - engine.u.listen.value) * Math.min(1, dt * 7);
+      { const h = Math.max(0, Math.min(1, (40 - player.health) / 28)); engine.u.hurt.value += (h - engine.u.hurt.value) * Math.min(1, dt * 2.5); }
       const pulse = 0.5 + 0.5 * Math.sin(t * 5);
 
       player.regard = story.regard(); player.update(dt, scene, enemies);
