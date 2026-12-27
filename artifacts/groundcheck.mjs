@@ -48,11 +48,17 @@ ok(part(kerb, 0.5) < 0.12 && part(kerb, 0.9) < 0.7, 'pavements are level with th
   ok(worst[0] < 0.4, 'squares and avenues have no ridges', `${n} places, worst ${worst[0].toFixed(2)} m at ${worst[1]},${worst[2]}`);
 }
 
-// 7. along the middle of every street that is not a stair, on the Porto side: how far it is out of line with those six metres before and behind
+// 7. along the middle of every street that is not a stair, and straight on through every corner: how far it is out of line with those six metres before and behind
 {
-  const off = []; let all = 0; for (const s of M.streets) { if (s[4] || s[1] === 'steps') continue; const q = []; for (let k = 0; k + 3 < s[0].length; k += 2) { const [x1, z1, x2, z2] = s[0].slice(k, k + 4).map((v) => v / 20), L = Math.hypot(x2 - x1, z2 - z1); for (let t = 0; t < L; t++) q.push([x1 + ((x2 - x1) * t) / L, z1 + ((z2 - z1) * t) / L]); }
-    if (!q.some(([, z]) => z < 60) || q.some(([x, z]) => x < box.x1 + 4 || x > box.x2 - 4 || z < box.z1 + 4 || z > box.z2 - 4)) continue; const h = q.map((c) => at(...c)); all += h.length; for (let i = 6; i < h.length - 6; i++) off.push([Math.abs(h[i] - (h[i - 6] + h[i + 6]) / 2), ...q[i]]); }
-  off.sort((p, r) => r[0] - p[0]); const over = (v) => off.filter((o) => o[0] > v).length; ok(over(0.15) < 500 && over(0.3) < 110, 'the lanes of Porto are even', `${over(0.15)} m of ${all} bend by more than 15 cm in 12 m, ${over(0.3)} m by more than 30; worst ${where(off.slice(0, 1))}`);
+  const off = [], ends = new Map(), use = new Map(), segs = [], ways = M.streets.filter((s) => !s[4]).map((s) => { const q = []; for (let k = 0; k < s[0].length; k += 2) q.push([s[0][k] / 20, s[0][k + 1] / 20]); return { q, stair: s[1] === 'steps' }; }); let all = 0;
+  for (const w of ways) for (const c of w.q) use.set(c.join(), (use.get(c.join()) || 0) + 1);
+  for (const w of ways) { let cur = [w.q[0]]; for (let i = 1; i < w.q.length; i++) { cur.push(w.q[i]); if (i === w.q.length - 1 || use.get(w.q[i].join()) > 1) { segs.push({ q: cur, stair: w.stair }); cur = [w.q[i]]; } } }
+  segs.forEach((s, i) => { for (const e of [0, 1]) { const k = (e ? s.q.at(-1) : s.q[0]).join(); if (!ends.has(k)) ends.set(k, []); ends.get(k).push([i, e]); } });
+  const go = (s, e, far) => { const q = e ? [...s.q].reverse() : s.q, o = []; let L = 0; for (let k = 1; k < q.length && L < far; k++) { const dx = q[k][0] - q[k - 1][0], dz = q[k][1] - q[k - 1][1], l = Math.hypot(dx, dz) || 1e-6; for (let t = Math.ceil(L) - L || 1; t <= l + 1e-9; t++) o.push([q[k - 1][0] + (dx * t) / l, q[k - 1][1] + (dz * t) / l]); L += l; } return o; };
+  const inside = ([x, z]) => x > box.x1 + 4 && x < box.x2 - 4 && z > box.z1 + 4 && z < box.z2 - 4, test = (c, a, e) => { if (!inside(c) || !inside(a) || !inside(e) || Math.hypot(a[0] - e[0], a[1] - e[1]) < 11) return; all++; off.push([Math.abs(at(...c) - (at(...a) + at(...e)) / 2), ...c]); };
+  for (const s of segs) if (!s.stair) { const q = [s.q[0], ...go(s, 0, 1e9)]; for (let i = 6; i < q.length - 6; i++) test(q[i], q[i - 6], q[i + 6]); }
+  for (const [k, l] of ends) for (let a = 0; a < l.length; a++) for (let c = a + 1; c < l.length; c++) { const A = segs[l[a][0]], B = segs[l[c][0]]; if (A.stair || B.stair) continue; const p = go(A, l[a][1], 14), q = go(B, l[c][1], 14), o = k.split(',').map(Number); if (p.length < 6 || q.length < 6) continue; const u = [p[5][0] - o[0], p[5][1] - o[1]], v = [q[5][0] - o[0], q[5][1] - o[1]]; if ((u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v)) > -0.5) continue; const line = [...[...p].reverse(), o, ...q], m = p.length; for (let i = Math.max(6, m - 5); i <= Math.min(line.length - 7, m + 5); i++) test(line[i], line[i - 6], line[i + 6]); }
+  off.sort((p, r) => r[0] - p[0]); const over = (v) => off.filter((o) => o[0] > v).length; ok(over(0.15) < 720 && over(0.3) < 70, 'the streets are even, corners too', `${over(0.15)} m of ${all} bend by more than 15 cm in 12 m, ${over(0.3)} m by more than 30; worst ${where(off.slice(0, 1))}`);
 }
 
 for (const [v, n, note] of rows) console.log(v ? 'PASS ' : 'FAIL ', n.padEnd(44), note); const good = rows.filter((r) => r[0]).length;

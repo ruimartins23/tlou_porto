@@ -18,7 +18,7 @@ const r = await p.evaluate(async () => {
   const seeds = []; for (const [ch, pts] of Object.entries(M.ROUTES)) for (const q of pts) seeds.push(S.at(q)); const m = W.land.map.streets;
   for (const qs of cells.values()) {
     const cx = qs.reduce((s, q) => s + q.v.x, 0) / qs.length, cz = qs.reduce((s, q) => s + q.v.z, 0) / qs.length, seed = seeds.slice().sort((a, b2) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b2.x - cx, b2.z - cz))[0]; let nav = null;
-    const n = G.ways.near(cx, cz, G.ways.ok), s2 = { x: G.ways.x[n], z: G.ways.z[n] }; { const o = W.offBridge(s2.x, s2.z), up = Math.abs(o.x) < 4 && o.z > -148 && o.z < 236; s2.y = up ? 61.6 : W.groundAt(s2.x, s2.z, W.land.at(s2.x, s2.z) + 1.6) ?? W.land.at(s2.x, s2.z); } W.nav.settle(...(Math.hypot(seed.x - cx, seed.z - cz) < 60 ? [seed.x, seed.y, seed.z] : [s2.x, s2.y, s2.z]));
+    const n = G.ways.near(cx, cz, G.ways.ok), s2 = { x: G.ways.x[n], z: G.ways.z[n] }; { const o = W.offBridge(s2.x, s2.z), up = Math.abs(o.x) < 4 && o.z > -148 && o.z < 236; s2.y = up ? 61.24 : W.groundAt(s2.x, s2.z, W.land.at(s2.x, s2.z) + 1.6) ?? W.land.at(s2.x, s2.z); } W.nav.settle(...(Math.hypot(seed.x - cx, seed.z - cz) < 60 ? [seed.x, seed.y, seed.z] : [s2.x, s2.y, s2.z]));
     for (const q of qs) { const near = W.nav.near(q.v.x, q.v.y, q.v.z, q.kind === 'thing' || q.kind === 'use' ? 2 : 1.2, q.kind === 'thing' || q.kind === 'use' ? 1.8 : 1.4); if (near < 0) bad.push(`${q.kind.padEnd(10)} ${q.name} at ${[q.v.x, q.v.y, q.v.z].map((v) => v.toFixed(1))}: nobody can stand there`); }
     await new Promise((f) => setTimeout(f, 0));
   }

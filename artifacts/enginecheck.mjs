@@ -18,7 +18,7 @@ const r = await p.evaluate(async () => {
   const g = window.__game, W = g.world, P = W.physics, out = { colliders: P.colliders.length, tris: P.tris.length, windows: [] };
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
   // walk the map's window through the city: how soon it is ready, and how much it holds
-  for (const [name, x, y, z] of [['Ribeira', 10, 6, 8], ['Flores', 22, 53.4, -410], ['Aliados', 146, 70, -640], ['Bolhão', 470, 79.8, -905], ['Sé', 108, 76, -226], ['deck', 297, 61.6, 82], ['Gaia', -57, 3.5, 430]]) {
+  for (const [name, x, y, z] of [['Ribeira', 10, 6, 8], ['Flores', 22, 53.4, -410], ['Aliados', 146, 70, -640], ['Bolhão', 470, 79.8, -905], ['Sé', 108, 76, -226], ['deck', 297, 61.24, 82], ['Gaia', -57, 3.5, 430]]) {
     const q = W.groundNear(x, z, y, 8, 14) ?? y; g.player.teleport(x, q, z, 0); const was = W.nav.now, t = performance.now();
     while (performance.now() - t < 9000 && !(W.nav.now && W.nav.now !== was && W.nav.near(x, q, z, 0.8, 0.7) >= 0)) await wait(50);
     out.windows.push([name, W.nav.now?.count ?? 0, Math.round(performance.now() - t), W.nav.near(x, q, z, 0.8, 0.7) >= 0]);

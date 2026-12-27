@@ -249,11 +249,11 @@ const edges = await page.evaluate(async () => {
   const g = window.__game;
   g.enemies.forEach((e) => e.setActive(false));
   const SPOTS = [
-    { name: 'bridge deck west', from: [289, 61.6, 60], to: [278, 63] },
-    { name: 'bridge deck east', from: [289, 61.6, 60], to: [300, 57] },
+    { name: 'bridge deck west', from: [289, 61.24, 60], to: [278, 63] },
+    { name: 'bridge deck east', from: [289, 61.24, 60], to: [300, 57] },
     { name: 'Sé terrace south', from: [108, 76, -212], to: [108, -200] },
     { name: 'Sé terrace west', from: [96, 76, -232], to: [84, -232] },
-    { name: 'Gaia end of the deck', from: [322, 61.6, 200], to: [310, 203] },
+    { name: 'Gaia end of the deck', from: [322, 61.24, 200], to: [310, 203] },
     { name: 'tower yard', from: [-126, 84, -541], to: [-126, -530] },
   ];
   const out = [];

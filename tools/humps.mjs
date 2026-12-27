@@ -6,29 +6,14 @@
 // had its own idea of the height, and the ground between them was left in ridges. Here the open
 // places are laid again as one sheet, as stiff as paving is, and so is every street that bends
 // harder than a cart could take. Stairs, halls, river banks and steep hillsides are held as they are.
-import fs from 'node:fs'; import zlib from 'node:zlib'; import { OPEN, LIPS } from './places.mjs';
+import fs from 'node:fs'; import zlib from 'node:zlib'; import { OPEN, LIPS, LAID } from './places.mjs';
 const from = process.argv[2] || 'public', un = (d, f) => zlib.gunzipSync(fs.readFileSync(`${d}/${f}`)), map = JSON.parse(un('public', 'porto.bin')), buf = un(from, 'ground.bin'), light = un(from, 'light.bin');
 const [W, D, G] = map.grid, [KW, KD, K] = map.kinds, box = map.box, N = W * D, kind = buf.subarray(N * 3, N * 3 + KW * KD), side = buf.subarray(N * 3 + KW * KD, N * 3 + KW * KD * 2);
 const X = (i) => box.x1 + i * G, Z = (j) => box.z1 + j * G, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), H = new Float64Array(N), shore = (n) => (buf[N * 2 + n] - 128) / 16; for (let n = 0; n < N; n++) H[n] = buf.readUInt16LE(n * 2) / 100 - 10;
 const cell = (x, z) => clamp(Math.floor((z - box.z1) / K), 0, KD - 1) * KW + clamp(Math.floor((x - box.x1) / K), 0, KW - 1);
 const inside = (p, x, z) => { let o = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [a, b] = p[i], [c, d] = p[j]; if ((b > z) !== (d > z) && x < ((c - a) * (z - b)) / (d - b) + a) o = !o; } return o; };
 
-// where the survey is no help: roads laid by hand, half their width and then x, z and height, corner by corner
-const LAID = [
-  [3.8, [348.8, 261.5, 61], [354.3, 255.8, 59.8], [363.3, 251.3, 57.8], [377, 241, 54.2], [396, 227, 49.6], [415, 213, 45.3], [434, 199, 41.2], [455, 188, 37.3], [466, 183.6, 35.4]],      // Rua do Casino da Ponte
-  [4.2, [348.8, 261.5, 61], [356.6, 260.6, 60.95], [371, 254, 61.3], [382, 249, 61.6], [393, 244, 61.9], [404, 239, 62.4], [415, 234, 63], [426, 229, 62.4]],                                // the track along the cliff
-  [3.4, [316.4, 239.2, 26.9], [322.8, 231.7, 25.6], [337, 221.7, 23.6], [345.6, 211.9, 22.4]],                                                                                               // Calçada da Serra, under the bridge
-  [1.9, [345.6, 209.3, 22.2], [336.6, 213.4, 22.8]],                                                                                                                                        // the footpath there
-  [1.9, [336.6, 213.4, 22.8], [333.8, 214, 22.7], [322.6, 215.9, 22.6], [320.2, 218.5, 23.2], [322.2, 224.7, 24.6]],                                                                        // and on round the foot of the pier
-  [2.8, [300, 308, 50.8], [296.1, 304.5, 50.1], [290, 299, 49], [283.5, 292.8, 48.2], [282.4, 294.6, 48.2], [287, 299, 48.7], [294, 305.1, 49.8]],                                         // round the corner house at the edge
-  [2.4, [292.4, 309.9, 49.7], [287, 304.5, 49.1], [281.4, 299.3, 48.3], [279.1, 304.9, 48.2], [289.1, 308.8, 49.4], [288.2, 310.4, 49.1], [276.7, 306.2, 47.8]],
-  [1.8, [276.7, 306.2, 47.8], [272.9, 315.7, 47], [270.6, 322.2, 47.1], [285.9, 329.1, 49.2]],
-  [2.4, [117.7, 481.4, 13.5], [119, 481.4, 13.7], [119.6, 474, 13.9], [120.4, 464, 14.5], [121, 456.3, 14.9], [126.5, 443.7, 15.5], [130.4, 436.1, 15.6]],                                // Rua da Barroca, a storey below
-  [2.3, [120.1, 511, 22.6], [122.3, 492, 20.5], [123.8, 479, 20.1], [125.2, 467.4, 19.4], [125.6, 462.9, 18.9], [126.8, 455.5, 17.9], [128.6, 449.1, 16.9], [131, 442.5, 16.2]],             // the pavement of Rua de General Torres
-  [4.2, [277, 2.9, 8.75], [277.5, 5, 8.82], [280.1, 15.8, 8.82]],                                    // the quay in the Ribeira, level with the lower road of the bridge
-  [4.2, [314.9, 162.7, 9.37], [317.1, 171.9, 9.4]],                                                 // and in Gaia
-];
-const PAVE = new Set([0, 1, 2, 3, 4]), OPENLY = new Set([2, 3, 4, 8, 10, 11]);       // the ones to pave where the map had hillside, and the ones that need no wall
+const PAVE = new Set([0, 1, 2, 3, 4]), OPENLY = new Set([2, 3, 4, 8, 10, 11, 12, 13]);       // the ones to pave where the map had hillside, and the ones that need no wall
 // ways the map draws on top of each other though a storey lies between them, and a path through a pier: a stride or two aside
 const MOVED = [[120.3, 481.4, 119, 481.4], [122.8, 456.3, 121, 456.3], [123.7, 467.4, 125.2, 467.4], [124.3, 462.9, 125.6, 462.9], [125.5, 455.5, 126.8, 455.5], [127.7, 449.1, 128.6, 449.1],
   [334.9, 214.3, 336.6, 213.4], [333.4, 211.1, 333.8, 214], [322, 212.7, 322.6, 215.9], [319.8, 214.4, 320.2, 218.5]];
@@ -82,7 +67,9 @@ ways.forEach(([q, R], w) => { const off = first[w]; for (let i = 0; i < q.length
 
 // a height to aim for: along the roads laid by hand, and along every way that is rough
 const goal = new Float64Array(N), sure = new Float64Array(N), hand = new Uint8Array(N); const aim = (q, R, h, by, half) => { const near = new Map(); q.forEach(([x, z], i) => round(x, z, R, (n) => { const e = Math.hypot(X(n % W) - x, Z((n / W) | 0) - z), o = near.get(n); if ((built[n] && e > 1.5) || pin[n] || zone[n]) return; if (!o || e < o[0]) near.set(n, [e, h[i]]); })); for (const [n, [e, v]] of near) { if (!asked.has(n)) asked.set(n, []); asked.get(n).push([1.05 - e / (R + 0.2), v, e - half - (by ? 0.5 : 0)]); if (by) hand[n] = 1; } }, asked = new Map();
-for (const [R, ...c] of LAID) { const q = [], h = []; for (let k = 0; k + 1 < c.length; k++) { const [ax, az, ah] = c[k], [bx, bz, bh] = c[k + 1], L = Math.hypot(bx - ax, bz - az); for (let t = 0; t < L; t += 0.5) { q.push([ax + ((bx - ax) * t) / L, az + ((bz - az) * t) / L]); h.push(ah + ((bh - ah) * t) / L); } } aim(q, R, h, true, R - 1.05); }
+for (const [R, ...c] of LAID) { const q = [], h = []; for (let k = 0; k + 1 < c.length; k++) { const [ax, az, ah] = c[k], [bx, bz, bh] = c[k + 1], L = Math.hypot(bx - ax, bz - az); for (let t = 0; t < L; t += 0.5) { q.push([ax + ((bx - ax) * t) / L, az + ((bz - az) * t) / L]); h.push(ah + ((bh - ah) * t) / L); } }
+  // no road has a corner in it seen from the side: crests and dips are rounded over some ten metres
+  const soft = h.map((_, i) => { const w = Math.min(10, i, h.length - 1 - i); let s = 0; for (let k = i - w; k <= i + w; k++) s += h[k]; return s / (2 * w + 1); }); aim(q, R, soft, true, R - 1.05); }
 const byHand = (x, z) => LAID.some(([, ...c]) => c.some((b, i) => { if (!i) return false; const a = c[i - 1], dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < 1.5; }));
 let evened = 0; ways.forEach(([q, R], w) => {
   const o = first[w]; if (!o.some((v) => v > 0.12) || !q.some(([x, z]) => x > EVEN[0] && z > EVEN[1] && x < EVEN[2] && z < EVEN[3])) return;

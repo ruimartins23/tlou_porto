@@ -13,7 +13,7 @@ const r = await p.evaluate(async () => {
   g.enemies.forEach((e) => e.setActive(false)); g.story.update = () => {};
   // every place where the ground drops away beside somewhere you can stand
   const edges = [];
-  for (const [cx, cz, cy] of [[-14, -13, 9], [-52, 32, 9.4], [10, 8, 5.5], [108, -226, 76], [96, -245, 76], [262, -60, 61.6], [280, 20, 61.6], [297, 82, 61.6], [320, 182, 61.6], [333, 327, 60], [-57, 425, 3.5], [-141, -269, 44.7], [451, -916, 83.4], [200, -538, 57.8]]) {
+  for (const [cx, cz, cy] of [[-14, -13, 9], [-52, 32, 9.4], [10, 8, 5.5], [108, -226, 76], [96, -245, 76], [262, -60, 61.24], [280, 20, 61.24], [297, 82, 61.24], [320, 182, 61.24], [333, 327, 60], [-57, 425, 3.5], [-141, -269, 44.7], [451, -916, 83.4], [200, -538, 57.8]]) {
     for (let x = cx - 24; x <= cx + 24; x += 1) for (let z = cz - 24; z <= cz + 24; z += 1) {
       const y = w.groundNear(x, z, cy, 3, 6); if (y === null || w.insideSolid(x, y + 0.9, z) || w.insideSolid(x, y + 0.3, z)) continue;
       for (const [dx, dz] of [[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]]) { const q = w.groundNear(x + dx, z + dz, y, 0.6, 40); if (q === null || y - q > 4) { edges.push({ sx: x, sz: z, y, tx: x + dx, tz: z + dz }); break; } }

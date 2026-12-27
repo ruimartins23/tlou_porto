@@ -51,7 +51,7 @@ const r = await p.evaluate(async () => {
     { name: 'into the station', from: [190, 57.8, -538], to: [222, 57.8, -536] },
     { name: 'round the market stalls', from: [458, 79.8, -900], to: [482, 79.8, -920] },
     { name: 'across the Sé terrace', from: [98, 76, -232], to: [120, 76, -222] },
-    { name: 'along the bridge deck', from: [287, 61.6, 40], to: [297, 61.6, 82] },
+    { name: 'along the bridge deck', from: [287, 61.24, 40], to: [297, 61.24, 82] },
   ];
   const out = [];
   const land = (p) => { const y = w0.groundNear(p[0], p[2], p[1], 8, 14); return [p[0], y ?? p[1], p[2]]; };

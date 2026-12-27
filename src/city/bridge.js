@@ -4,12 +4,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BODY, SHOT, ALL } from '../engine/physics.js';
+import { DECK } from './places.js';
 
 const iron = (w) => ({ addBox: (...a) => w.physics.made('metal', () => w.physics.addBox(...a)), addCylinder: (...a) => w.physics.made('metal', () => w.physics.addCylinder(...a)) });
 
-export const SPAN = 178.8, UP = 61.6, LOW = 9.4, NORTH = -148, SOUTH = 236, BREAK = [58, 126];
-// what is left of the lower road: each end lies level with the square it comes out on
-const LOWER = [[6.8, BREAK[0], 8.85], [BREAK[1], 163.4, LOW]];
+export const SPAN = 178.8, UP = DECK, LOW = 9.4, NORTH = -148, SOUTH = 236, BREAK = [58, 126];
+// what is left of the lower road: each end lies level with the square it comes out on, as the upper one does
+const LOWER = [[6.8, BREAK[0], 8.67], [BREAK[1], 163.4, 9.25]];
 const HALF = 4.1;                                          // half the width of a deck
 
 export function buildBridge(world, land, at) {

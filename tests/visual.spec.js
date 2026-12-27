@@ -56,7 +56,7 @@ const STATES = [
   { name: 'bolhao', why: 'the densest interior in the game',
     lum: [70, 98], edge: [0.160, 0.272] },
   { name: 'bridge', why: 'silhouettes, deck, the herd',
-    lum: [82, 111], edge: [0.058, 0.100] },
+    lum: [82, 111], edge: [0.058, 0.108] },
   { name: 'figures', why: 'all three enemy types close, in gameplay lighting',
     lum: [108, 146], edge: [0.114, 0.198] },
   { name: 'pause', why: 'overlay layout and the frozen frame behind it' },

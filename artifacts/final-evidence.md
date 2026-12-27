@@ -1066,3 +1066,25 @@ The recording of somebody standing was made braced for a fight: fists shut, arms
 as long as you stood there. Now the weight goes from one leg to the other every five to ten seconds, the arms hang, an
 empty hand is open, and the chest rises. After a sprint the breath comes fast and from the shoulders, with the mouth
 open, and takes several seconds to go. Beatriz and the Corvos stand the same way; the dead do not.
+
+## The last bumps in the streets
+
+The figures given before for bumps were too kind. They were taken along each street but left out its first and last six
+metres, so a hump at a corner was never counted, and the worst of all, 1.8 m at the Vitória lookout, was one. Measured
+again as somebody walks, straight on through every corner and on both banks:
+
+| metres of street, of 76 km, out of line with six metres either side | by more than 15 cm | by more than 30 cm |
+|---|---|---|
+| before | 1,141 | 198 |
+| after | 620 | 52 |
+
+`tools/lanes.mjs` now takes both banks and every corner as one net. What is left is some fifteen places held by
+something that cannot move: the foot of a hall, the river's edge, the top of a cliff.
+
+**Steps nobody should have to climb.** Walking all 182 km in the game found the other kind of bump. The decks of the
+bridge stood 20 to 40 cm above the squares they come out on, and now lie level with them. A stair that a path joins, or
+crosses, now starts at that path's edge and at its height. Jolts of more than 12 cm went from 78 to 35.
+
+**A cliff is two places at once.** Levelling a street from edge to edge took in the ground beside it, and beside
+Calçada da Serra that was the top of a cliff ten metres up, so the street rose to meet it. Points on another level no
+longer count.

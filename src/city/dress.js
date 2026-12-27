@@ -5,7 +5,7 @@ import { prop, partSize } from '../engine/props.js';
 import { surface } from '../engine/materials.js';
 import { hatchback, bus, tram, metro, Kit } from './vehicles.js';
 import { building } from './shape.js';
-import { PLACES, place } from './places.js';
+import { PLACES, place, DECK } from './places.js';
 import { BODY, SHOT, SIGHT, ALL } from '../engine/physics.js';
 
 const rng = (s) => { s = (Math.abs(Math.floor(s)) % 2147483646) + 1; return () => ((s = (s * 16807) % 2147483647) / 2147483647); };
@@ -107,7 +107,7 @@ export function dress(world, land) {
 
   // ================================================================ the top road of the bridge
   const B = world.onBridge; if (B) {
-    const at = (x, z) => B(x, 61.6, z), y = 61.6, wall = (za, gap) => { const a = at(-4, za), b = at(4, za); D.ironWall(a.x, a.z, b.x, b.z, 3.0, { gap, y }); };
+    const at = (x, z) => B(x, DECK, z), y = DECK, wall = (za, gap) => { const a = at(-4, za), b = at(4, za); D.ironWall(a.x, a.z, b.x, b.z, 3.0, { gap, y }); };
     wall(-120, [0.36, 0.64]); for (const [x, z, a] of [[-1.85, 24, 0], [-1.85, 38.2, 0], [1.85, 96, 0]]) { const p = at(x, z); metro(world, p.x, y + 0.02, p.z, 0.2325 + Math.PI / 2 + a); } { const p = at(1.5, 62); metro(world, p.x, y + 0.02, p.z, 0.2325 + Math.PI / 2 + 0.16); }
     for (const [id, x, z, a] of [['barrel_03', -2.8, -116, 0], ['barrel_03', 2.9, -112, 1], ['old_tyre', 2.2, -110, 0.4], ['wooden_crate_02', -3, -108, 0.3], ['vintage_suitcase', 2.9, 6, 0.6], ['wheelchair_01', -2.6, 78, 2.6], ['vintage_suitcase', 2.6, 121, 1.1], ['concrete_road_barrier_02', -2.2, 132, 0.2], ['concrete_road_barrier_02', 1.6, 146, -0.1], ['barrel_03', -3, 168, 0.4]]) { const p = at(x, z); D.put(id, p.x, p.z, 0.2325 + a, { y, solid: id !== 'vintage_suitcase' }); }
     for (const z of [-114, -100]) { const p = at(z < -110 ? -1.2 : 1.4, z); const s0 = D.y; D.y = () => y; D.sandbags(p.x, p.z, 0.2325, 5, 3); D.y = s0; }

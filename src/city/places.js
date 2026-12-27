@@ -3,7 +3,7 @@
 // those boards into a point in the city.
 const O = [278, 7], YAW = 0.2325;
 export const onDeck = (z, x = 0) => [O[0] + z * Math.sin(YAW) + x * Math.cos(YAW), O[1] + z * Math.cos(YAW) - x * Math.sin(YAW)];
-export const DECK = 61.6, DECK_YAW = YAW;
+export const DECK = 61.24, DECK_YAW = YAW;
 // the tram deck is not a street the map knows
 export const WAYS_EXTRA = [[...onDeck(-150), ...onDeck(-100), ...onDeck(0), ...onDeck(100), ...onDeck(200), ...onDeck(238), 336, 267, 335, 283]];
 
