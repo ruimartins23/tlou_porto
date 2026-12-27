@@ -1,7 +1,7 @@
 // CINZA — the weather. The evening starts gold, clouds over the
 // avenue, breaks when the bells do, is a storm by the bridge, and eases on the hill. It is not only a picture: rain drowns
 // footsteps and shortens sight, and thunder will cover a gunshot for those who wait for it.
-import { rain, overcast } from './engine/materials.js';
+import { rain, overcast, sunlight } from './engine/materials.js';
 import { Rain } from './engine/rain.js';
 import { wind, FROM_SEA } from './engine/wind.js';
 
@@ -72,7 +72,7 @@ export class Weather {
     const clear = 1 - this.cloud;
     u.beams.value = clear * clear;
     this.world.sun.intensity = this.world.bounce.intensity = SUN * (0.03 + 0.97 * clear * clear);
-    rain.value = this.fall; overcast.value = this.cloud;
+    rain.value = this.fall; overcast.value = this.cloud; { const s = this.world.sun; sunlight.light.value.set(s.color.r, s.color.g, s.color.b).multiplyScalar(s.intensity); }
     this.audio.setRain(this.fall, outdoors);
     this.world.hush = this.hush; this.world.murk = this.murk;
     this.rain.update(dt, eye, (x, z, y) => this.world.groundAt(x, z, y), (x, z) => this.world.land.tallAt(x, z));

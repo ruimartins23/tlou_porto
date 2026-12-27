@@ -84,6 +84,8 @@ export const sky = {
   tex: texture3D(open), min: shared(new THREE.Vector3(-1e4, -1e4, -1e4)), size: shared(new THREE.Vector3(2e4, 2e4, 2e4)),
   floor: shared(0.17),                       // light that has bounced its way in regardless
 };
+// which way the sun stands, and the light it sends, for what has to reckon with it by itself (interior.js)
+export const sunlight = { dir: shared(new THREE.Vector3(0, 1, 0)), light: shared(new THREE.Vector3(3, 2.6, 2)) };
 // The sun does not move: over every square metre, how high you must be to stand in its light.
 // This is the shadow of the whole city at any distance; the shadow maps only add what is near.
 export const sunAt = (P, N) => smoothstep(-0.9, 0.9, P.y.sub(sky.tall.sample(P.xz.add(N.xz.mul(0.9)).sub(sky.min.xz).div(sky.tallSize)).level(0).g.mul(255 / 1.8).sub(2)).sub(N.y.mul(0.2)));
@@ -460,20 +462,28 @@ function polished(m, w, shine, f0, most = 1) {
 }
 
 // Old window glass: almost black behind, never quite flat, so each pane catches its own sky.
-export function glazing() {
+// `room`: what can be seen through it (interior.js).
+export function glazing(room = null) {
   const m = new THREE.MeshPhysicalNodeMaterial();
   const g = project({});
   const cell = g.uv.mul(vec2(1.9, 1.3)).floor();
   const a = texture(NOISE, g.uv.div(1.7)).rg.sub(0.5).mul(0.05).add(vec2(hashOf(cell), hashOf(cell.add(13))).sub(0.5).mul(0.045));
   const w = normalize(g.N.add(g.T.mul(a.x)).add(g.B.mul(a.y)));
   const dust = texture(NOISE, g.uv.div(2.3)).b;
-  m.colorNode = mix(vec3(0.012, 0.014, 0.015), vec3(0.10, 0.095, 0.08), smoothstep(0.45, 0.95, dust).mul(0.6));
+  m.colorNode = mix(room ? room.color.mul(vec3(0.70, 0.74, 0.72)) : vec3(0.012, 0.014, 0.015), vec3(0.10, 0.095, 0.08), smoothstep(0.45, 0.95, dust).mul(0.6));
   m.roughnessNode = mix(float(0.05), float(0.4), smoothstep(0.4, 0.9, dust));
   m.ior = 1.9;
   m.normalNode = normalize(cameraViewMatrix.mul(vec3(w).toVec4(0)).xyz);
   m.aoNode = skySeen(positionWorld, w);
   polished(m, w, float(1), 0.096);
+  if (room) { m.userData.painted = true; m.emissiveNode = m.emissiveNode.add(room.glow.mul(0.62)); }
   return m;
+}
+
+// The same without the glass: a hole in a wall, and the room behind it.
+export function hollow(room) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.96 }); m.name = 'room behind'; m.userData.painted = true;
+  m.colorNode = room.color; m.emissiveNode = room.glow; m.aoNode = skySeen(positionWorld, normalize(normalWorldGeometry)); return m;
 }
 
 // A wall hung with sheets of corrugated iron. Each is its own piece: some still zinc grey, some

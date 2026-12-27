@@ -13,15 +13,15 @@ export class Quads {
   }
 
   // four corners, counter-clockwise seen from the front. uv runs 0..us, 0..vs along a->b, a->d
-  // `round`: a normal for each corner, where the surface is not really flat
-  quad(mat, a, b, c, d, { color = null, us = 1, vs = 1, cast = true, round = null, uv = null } = {}) {
+  // `round`: a normal for each corner, where the surface is not really flat; `colors`: a colour for each
+  quad(mat, a, b, c, d, { color = null, us = 1, vs = 1, cast = true, round = null, uv = null, colors = null } = {}) {
     const k = this._bucket(mat, a[0], a[2], cast), base = k.p.length / 3;
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
     [a, b, c, d].forEach((v, i) => { k.p.push(v[0], v[1], v[2]); if (round) k.n.push(...round[i]); else k.n.push(nx, ny, nz); });
     if (uv) k.uv.push(...uv); else k.uv.push(0, 0, us, 0, us, vs, 0, vs);
-    if (mat.userData.painted) { const q = color || [1, 1, 1]; for (let i = 0; i < 4; i++) k.c.push(q[0], q[1], q[2]); }
+    if (mat.userData.painted) { const q = color || [1, 1, 1]; for (let i = 0; i < 4; i++) k.c.push(...(colors ? colors[i] : q)); }
     k.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 

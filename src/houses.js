@@ -6,7 +6,8 @@
 // street. Then thirty years of nobody: panes out, boards up, plaster off the wall.
 import * as THREE from 'three';
 import { Face } from './engine/mesher.js';
-import { surface, tiled, glazing, ironwork, sheeting } from './engine/materials.js';
+import { surface, tiled, glazing, hollow, ironwork, sheeting } from './engine/materials.js';
+import { roomBehind } from './engine/interior.js';
 import { facade, rng, WALLS, WOODS } from './city/front.js';
 
 
@@ -66,8 +67,8 @@ export function mats(world) {
     stone: world.mats.granite, plinth: world.mats.retaining, roof: world.mats.roof, iron: world.mats.iron, planks: world.mats.wood,
     zinc: sheeting(),
     paint: surface({ scan: 'weathered_planks', name: 'joinery', size: 1.3, painted: true, gray: 1, gain: 2.1, vary: 0.2, bump: 0.7 }),
-    glass: glazing(),
-    dark: world.mats.dark, rail: rail.bars, railTrace: rail.trace,
+    glass: glazing(roomBehind()), dark: hollow(roomBehind()),
+    rail: rail.bars, railTrace: rail.trace,
   };
   return M;
 }

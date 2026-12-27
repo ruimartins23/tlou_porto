@@ -43,7 +43,7 @@ export function facade(m, F, W, H, o) {
       F.rect(wm, u0, row.v, a, top, 0, wo); F.rect(wm, z, row.v, u1, top, 0, wo);
       F.rect(wm, a, V1, z, top, 0, wo); if (lo > 0) F.rect(wm, a, row.v, z, V0, 0, wo);
       if (o.sills && lo > 0.5 && row.kind !== 'ground') o.sills.push([F, a, z, V0]);
-      opening(m, F, a, V0, z, V1, { r, door, wood: o.wood, ground: row.kind === 'ground', S, gutted: o.gutted });
+      opening(m, F, a, V0, z, V1, { r, door, wood: o.wood, ground: row.kind === 'ground', S, gutted: o.gutted, floor: row.v });
       if (balconies && !long && !o.gutted) balcony(m, F, Math.max(0.05, a - 0.3), Math.min(W - 0.05, z + 0.3), V0 - 0.06, r);
     }
     if (long && !o.gutted) { const e = Math.max(0.05, (pitch - Math.min(1.08, pitch - 0.62)) / 2 - 0.29); balcony(m, F, e, W - e, row.v, r); }
@@ -72,8 +72,17 @@ export function washing(m, F, a, z, sill, r) {
   }
 }
 
-export function opening(m, F, a, lo, z, hi, { r, door, wood, ground, S, gutted }) {
-  const D = 0.26, t = 0.17;
+// What stands behind an opening is worked out where it is drawn (engine/interior.js). Each corner says how far it is
+// from the middle and how high above the floor inside; the third number is the size of the hole, and which room it is.
+const step = (v, from, by, n) => Math.max(0, Math.min(n - 1, Math.round((v - from) / by)));
+function behind(F, a, lo, z, hi, floor, hung) {
+  const [x, y, e] = F.at((a + z) / 2, lo), s = Math.sin(x * 12.9898 + y * 37.719 + e * 78.233) * 43758.5453, c = (a + z) / 2;
+  const code = step(z - a, 0.5, 0.08, 16) + step(lo - floor, 0, 0.15, 8) * 16 + step(hi - lo, 0.7, 0.16, 16) * 128 + Math.floor((s - Math.floor(s)) * 127) * 2048 + (hung ? 262144 : 0);
+  return (u1, v1, u2, v2) => [[u1 - c, v1 - floor, code], [u2 - c, v1 - floor, code], [u2 - c, v2 - floor, code], [u1 - c, v2 - floor, code]];
+}
+
+export function opening(m, F, a, lo, z, hi, { r, door, wood, ground, S, gutted, floor = lo }) {
+  const D = 0.26, t = 0.17, room = behind(F, a, lo, z, hi, floor, false), hung = behind(F, a, lo, z, hi, floor, true);
   // cut-stone frame, a hand's breadth proud of the wall
   F.block(S, a - t, lo, a, hi + t, 0, 0.06); F.block(S, z, lo, z + t, hi + t, 0, 0.06);
   F.block(S, a, hi, z, hi + t, 0, 0.06);
@@ -81,13 +90,13 @@ export function opening(m, F, a, lo, z, hi, { r, door, wood, ground, S, gutted }
   F.reveal(S, a, lo, z, hi, D);
   const c = { color: wood }, w = z - a, state = r(), h = hi - lo;
   if (gutted || state < 0.13) {                               // nothing left but the hole
-    F.rect(m.dark, a, lo, z, hi, -D, { cast: false });
+    F.rect(m.dark, a, lo, z, hi, -D, { cast: false, colors: room(a, lo, z, hi) });
     if (!gutted && r() < 0.6) F.block(m.paint, a, lo, a + 0.07, hi, -D, -D + 0.06, c);
     return;
   }
   if (door || (ground && r() < 0.35)) {                       // panelled leaves under a fanlight
     const f = hi - Math.min(0.55, h * 0.2);
-    F.rect(m.glass, a, f, z, hi, -D + 0.02, { cast: false });
+    F.rect(m.glass, a, f, z, hi, -D + 0.02, { cast: false, colors: room(a, f, z, hi) });
     F.block(m.paint, a, f - 0.05, z, f + 0.05, -D, -D + 0.09, c);
     F.rect(m.paint, a, lo, z, f, -D + 0.04, { ...c, cast: false });
     const n = w > 1 ? 2 : 1;
@@ -98,7 +107,7 @@ export function opening(m, F, a, lo, z, hi, { r, door, wood, ground, S, gutted }
     return;
   }
   if (state < 0.25) {                                          // boarded from outside
-    F.rect(m.dark, a, lo, z, hi, -D, { cast: false });
+    F.rect(m.dark, a, lo, z, hi, -D, { cast: false, colors: room(a, lo, z, hi) });
     const n = 4 + Math.floor(r() * 3);
     for (let i = 0; i < n; i++) {
       if (r() < 0.18) continue;
@@ -118,12 +127,12 @@ export function opening(m, F, a, lo, z, hi, { r, door, wood, ground, S, gutted }
   }
   // a pair of casements with small panes, some of them out
   const e = 0.06, g = -D + 0.03, fr = -D + 0.075, light = hi - Math.min(0.5, h * 0.22);
-  F.rect(m.dark, a, lo, z, hi, -D - 0.05, { cast: false });
+  F.rect(m.dark, a, lo, z, hi, -D - 0.05, { cast: false, colors: hung(a, lo, z, hi) });
   const cols = 2, rowsN = h > 1.9 ? 3 : 2;
   for (let i = 0; i < cols; i++) {
     const x1 = a + (w / 2) * i, x2 = a + (w / 2) * (i + 1);
-    if (r() < 0.93) F.rect(m.glass, x1, light, x2, hi, g, { cast: false });
-    for (let j = 0; j < rowsN; j++) if (r() < 0.86) F.rect(m.glass, x1, lo + ((light - lo) * j) / rowsN, x2, lo + ((light - lo) * (j + 1)) / rowsN, g, { cast: false });
+    if (r() < 0.93) F.rect(m.glass, x1, light, x2, hi, g, { cast: false, colors: hung(x1, light, x2, hi) });
+    for (let j = 0; j < rowsN; j++) if (r() < 0.86) { const y1 = lo + ((light - lo) * j) / rowsN, y2 = lo + ((light - lo) * (j + 1)) / rowsN; F.rect(m.glass, x1, y1, x2, y2, g, { cast: false, colors: hung(x1, y1, x2, y2) }); }
     for (let j = 1; j < rowsN; j++) { const y = lo + ((light - lo) * j) / rowsN; F.rect(m.paint, x1, y - 0.016, x2, y + 0.016, fr - 0.01, { ...c, cast: false }); }
   }
   const bar = (u1, v1, u2, v2) => F.block(m.paint, u1, v1, u2, v2, g, fr, { ...c, cast: false });

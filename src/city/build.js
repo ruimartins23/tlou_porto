@@ -7,7 +7,7 @@ import { Heights, building, archway, wallRuns, churchFront, flights, span, TILE 
 import { Pen, front, flank, palace, WHITE, DOORS } from './sacred.js';
 
 const mat = (uuid, painted = false) => ({ uuid, userData: { painted } });
-const M = { wall: mat('wall', true), tiles: [0, 1, 2, 3].map((i) => mat('tiles' + i)), slabs: mat('slabs'), stone: mat('stone'), plinth: mat('plinth'), roof: mat('roof'), iron: mat('iron'), planks: mat('planks'), zinc: mat('zinc'), paint: mat('paint', true), glass: mat('glass'), dark: mat('dark'), rail: mat('rail'), far: mat('far', true), rubble: mat('rubble'), steps: mat('steps'), bark: mat('bark'), bough: mat('bough'), leaf: mat('leaf', true), wash: mat('wash', true), tuft: mat('tuft', true), ashlar: mat('ashlar'), azul: mat('azul') };
+const M = { wall: mat('wall', true), tiles: [0, 1, 2, 3].map((i) => mat('tiles' + i)), slabs: mat('slabs'), stone: mat('stone'), plinth: mat('plinth'), roof: mat('roof'), iron: mat('iron'), planks: mat('planks'), zinc: mat('zinc'), paint: mat('paint', true), glass: mat('glass', true), dark: mat('dark', true), rail: mat('rail'), far: mat('far', true), rubble: mat('rubble'), steps: mat('steps'), bark: mat('bark'), bough: mat('bough'), leaf: mat('leaf', true), wash: mat('wash', true), tuft: mat('tuft', true), ashlar: mat('ashlar'), azul: mat('azul') };
 const TILED = ['#5f7ba6', '#7f9a7c', '#6d86a4', '#7f9bb0'].map((c) => lin(c)), SOLID = new Set(['rail', 'leaf', 'tuft', 'bough', 'wash']);
 let land, list, walls, trees, stairs, spots, cells;
 

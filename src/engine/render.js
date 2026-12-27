@@ -20,7 +20,7 @@ import { Temporal } from './temporal.js';
 import { SunAir } from './air.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ClipShadows, LAYER, mask } from './shadows.js';
-import { NOISE, shared } from './materials.js';
+import { NOISE, shared, sunlight } from './materials.js';
 import { fray, thread, calm } from './thread.js';
 import { look, after } from '../city/batch.js';
 
@@ -124,7 +124,7 @@ export class Engine {
 
   // ------------------------------------------------------------------ sky, sun, air
   setSky({ sky, env }, toSun) {
-    this.u.sunDir.value.copy(toSun);
+    this.u.sunDir.value.copy(toSun); sunlight.dir.value.copy(toSun);
     const dome = new THREE.Mesh(new THREE.SphereGeometry(6400, 48, 24), new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false }));
     dome.material.colorNode = Fn(() => {
     const d = normalize(positionWorldDirection);
