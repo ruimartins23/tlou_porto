@@ -1059,3 +1059,10 @@ moves them. A foot sends them off: they bounce, ring, turn across the way they r
 what stops them. Running into one is heard up to fifteen metres away; creeping only nudges it. The dead and the Corvos
 kick them too, so a can that rattles behind you is somebody. `npm run checks` has it as `litter`: 201 kicks in twelve
 places, all of which must come to rest on the ground and outside the walls.
+
+## Standing still
+
+The recording of somebody standing was made braced for a fight: fists shut, arms out, feet apart, and nothing moved for
+as long as you stood there. Now the weight goes from one leg to the other every five to ten seconds, the arms hang, an
+empty hand is open, and the chest rises. After a sprint the breath comes fast and from the shoulders, with the mouth
+open, and takes several seconds to go. Beatriz and the Corvos stand the same way; the dead do not.

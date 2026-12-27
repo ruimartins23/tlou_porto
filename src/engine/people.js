@@ -321,6 +321,20 @@ export class Body {
     h.position.x = C * 0.025 * a;
   }
 
+  // Standing about: the weight goes from one leg to the other, the arms hang, and the breath comes. After a run it comes
+  // fast and from the shoulders, and takes a while to go. `effort`: how spent, 0 to 1.
+  _waits(dt, a, low) {
+    const s = this.s, E = this.effort || 0, k = this.puff = (this.puff || 0) + (E - (this.puff || 0)) * (1 - Math.exp(-dt * (E > (this.puff || 0) ? 1.6 : 0.42))); this.lung = (this.lung ?? this.quirk.head * 40) + dt * (1.5 + 4.6 * k);
+    const br = Math.sin(this.lung), up = Math.max(0, br), deep = 0.35 + 2.1 * k, still = (1 - a) * (1 - low) * (1 - s.aim) * (s.sit > 0.01 || s.fall > 0 ? 0 : 1), calm = still * (1 - Math.min(1, this.over.reduce((n, o) => Math.max(n, o.k), 0)));
+    this._add('chest', (-0.022 * br - 0.012) * deep, 0, 0); this._add('neck', 0.012 * br * deep, 0, 0); this._add('head', 0.010 * br * deep + 0.05 * k * still, 0, 0); this._add('spine', 0.075 * k * still, 0, 0);
+    this._add('clav.L', 0, 0, 0.016 * up * deep); this._add('clav.R', 0, 0, -0.016 * up * deep); if (!s.jaw) s.gasp = 0.05 * k + 0.05 * k * up; else s.gasp = 0;
+    this.idleT = still > 0.9 ? (this.idleT || 0) + dt : 0; if (!this.idleT) this.leans = 0; else if (this.idleT > (this.next || 2.5)) { this.leans = this.leans > 0 ? -1 : 1; this.next = this.idleT + 5 + 5 * Math.abs(Math.sin(s.t * 1.7)); }
+    this.rest = (this.rest || 0) + ((this.leans || 0) * still - (this.rest || 0)) * (1 - Math.exp(-dt * 1.7)); const r = this.rest; if (Math.abs(r) > 0.005) { this._add('hips', 0, 0, 0.045 * r); this._add('spine', 0, 0.03 * r, -0.05 * r); this._add('chest', 0, 0.03 * r, -0.02 * r); this._add('head', 0, 0, 0.025 * r); }
+    this.shift = 0.030 * r; if (calm > 0.01) for (const [S, d] of [['L', -1], ['R', 1]]) { this._add(`arm.${S}`, 0, 0, d * 0.085 * calm); this._add(`fore.${S}`, 0, 0, d * 0.03 * calm); }
+    // an empty hand is not a fist
+    for (const S of ['L', 'R']) if (S === 'L' ? this.empty : this.empty === 2) { const o = this.open ||= { L: 0, R: 0 }, w = this.over.some((q) => q.k > 0.3 && q.only !== LEGS) || s.aim > 0.1 || s.flinch > 0.1 ? 0 : 1; o[S] += (w - o[S]) * (1 - Math.exp(-dt * 7)); const T = this.turn; T[`grip.${S}`].slerp(T[`hand.${S}`], 0.62 * o[S]); T[`tips.${S}`].slerp(T[`grip.${S}`], 0.55 * o[S]); T[`thumb.${S}`].slerp(T[`hand.${S}`], 0.25 * o[S]); }
+  }
+
   pose(dt) {
     const s = this.s; s.t += dt;
     if (this.doll) { this.doll.step(dt); this._apply(); return; }        // nobody is moving it any more
@@ -341,7 +355,7 @@ export class Body {
     const s = this.s, dead = this.kind === 'infected' || this.kind === 'eco', kind = dead ? 'dead' : 'alive', P = this.buf, T = this.turn, a = s.amp, u = s.phase / 6.283185, G = this.gait;
     // ---- standing or going, upright or low
     sample(P, STILL[kind], s.t / clip(STILL[kind]).len);
-    if (!dead) blend(P, NONE, 0.55, LEGS);        // recorded braced for a fight; people wait with their feet under them
+    if (!dead) blend(P, NONE, 0.72, LEGS);        // recorded braced for a fight; people wait with their feet under them
     if (a > 0.01) {
       gait(kind, this.v, this, G); sample(ONE, G.a, u);
       if (G.w > 0.01) { sample(TWO, G.b, u); if (dead && G.a === 'zwalk') { blend(TWO, ONE, G.w); blend(ONE, TWO, 1); blend(ONE, sample(TWO, 'zwalk', u), 0.7, TRUNK); } else blend(ONE, TWO, G.w); }
@@ -377,12 +391,13 @@ export class Body {
     const fast = dead ? 0 : a * Math.max(0, Math.min(1, (this.v - 2.8) / 2.6)) * (1 - low) * (this.aloft ? 0 : 1); if (fast > 0.01) {
       const d = _t.copy(DOWN).applyQuaternion(T['thigh.L']).z - _t.copy(DOWN).applyQuaternion(T['thigh.R']).z; this._add('hips', -0.03 * fast, -0.1 * d * fast, 0); this._add('spine', -0.05 * fast, -0.03 * d * fast, 0); this._add('chest', -0.075 * fast, 0, 0); this._add('neck', -0.05 * fast, 0, 0);
     }
+    if (!dead) this._waits(dt, a, low);
     if (limp) { this._add('thigh.L', limp * 0.12 * a, 0, 0); this._add('shin.L', -limp * 0.16 * a, 0, 0); }
-    const gape = dead ? 0.07 + 0.05 * Math.max(0, br) + s.lunge * 0.3 : s.jaw || 0; T.jaw.copy(T.head).multiply(_q.setFromAxisAngle(X, gape));
+    const gape = dead ? 0.07 + 0.05 * Math.max(0, br) + s.lunge * 0.3 : s.jaw || s.gasp || 0; T.jaw.copy(T.head).multiply(_q.setFromAxisAngle(X, gape));
     const reach = Math.max(s.reach, s.lunge); if (reach > 0.01) this._reach(reach);
 
     // ---- the weight: hips as recorded, then as this stride and this ground want them
-    const h = this.bones.hips, leg = this.leg; h.position.set(P[0] * leg, this.hipY + P[1] * leg, this.hipZ + P[2] * leg);
+    const h = this.bones.hips, leg = this.leg; h.position.set(P[0] * leg + (dead ? 0 : (this.shift || 0)), this.hipY + P[1] * leg, this.hipZ + P[2] * leg);
     if (this.way) { const c = Math.cos(this.way), n = Math.sin(this.way), x = h.position.x, z = P[2] * leg; h.position.x = x * c + z * n; h.position.z = this.hipZ + z * c - x * n; }
     this._plant(dt); this.grasp?.(dt);
     this.mesh.rotation.set(this.tilt.x, 0, this.tilt.z);

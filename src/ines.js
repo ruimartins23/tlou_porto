@@ -141,6 +141,7 @@ export class Ines {
     for (let i = this.acts.length - 1; i >= 0; i--) { const a = this.acts[i]; a.t += dt; if (a.t >= a.end) { this.acts.splice(i, 1); if (a.then && a.end >= a.dur) a.then(); } }
     for (const a of this.acts) { a.u = a.from + (a.to - a.from) * Math.min(1, a.t / a.dur); a.k = a.most * Math.min(1, a.t / a.fade, a.hold ? 1 : Math.max(0, (a.end - a.t) / a.out)); if (a.then) a.k = a.most * Math.min(1, a.t / a.fade); A.push(a); }
 
+    B.empty = W.active && !W.atEase ? 1 : 2; B.effort = this.gone ? 0 : Math.max(Math.pow(1 - P.stamina / P.maxStamina, 0.8), P.health < 35 ? 0.35 : 0);
     G.position.set(P.position.x, P.position.y - EYE + P.stepOff, P.position.z); G.rotation.y = this.face; this.fresh = false;
     if (this.holding !== W.active || this.owns !== Object.keys(W.models).filter((k) => W.owned[k]).join()) { if (this.holding !== W.active && this.holding !== undefined) this.act('hook', { dur: 0.3, from: 0.35, to: 0, only: RIGHT, fade: 0.05, out: 0.2, tag: 'draw' }); this.stow(); }
     this.group.visible = this.view ? this.view.d > 0.5 : true;
