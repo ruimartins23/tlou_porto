@@ -1,6 +1,6 @@
 // CINZA engine — the camera that walks behind her.
 //
-// It hangs over her right shoulder, comes in close when she aims or talks, and never goes
+// It hangs over her right shoulder, or the left where a wall is in the way, comes in close when she aims or talks, and never goes
 // through a wall: it is pushed in at once by whatever is behind it and drifts back out slowly.
 // Posts, railings and branches do not count, or every lamp in the city would knock on it.
 import * as THREE from 'three';
@@ -32,6 +32,17 @@ export class Follow {
   // the first thing in the way of the lens, from a to b, or the whole way
   free(a, dx, dy, dz, far) { const h = this.physics.raycast(a.x, a.y, a.z, dx, dy, dz, far + PAD, LENS); return h ? Math.max(0, h.t - PAD) : far; }
 
+  // Which shoulder, and how far out from it. A wall at her elbow would fill half the picture, so the lens
+  // keeps off it, and goes round to the other side when there is more room there. Not while she takes aim.
+  shoulder(dt, A, right, view) {
+    const aim = view === 'aim', off = aim ? 0.2 : 0.52, far = this.side + off, R = this.free(A, right.x, 0, right.z, far), L = this.free(A, -right.x, 0, -right.z, far), h = this.hand ||= 1;
+    const mine = h > 0 ? R : L, other = h > 0 ? L : R; this.cramped = !aim && mine - off < 0.16 && other > mine + 0.3 ? (this.cramped || 0) + dt : 0; if (this.cramped > 0.35 || this.fresh && this.cramped) { this.hand = -h; this.cramped = 0; }
+    // the right is where she looks from when nothing says otherwise
+    this.easy = !aim && this.hand < 0 && R >= far - 0.02 ? (this.easy || 0) + dt : 0; if (this.easy > 1.2) { this.hand = 1; this.easy = 0; }
+    const want = this.hand * Math.max(0, Math.min(this.side, (this.hand > 0 ? R : L) - off)), r = this.fresh ? want : this.r + (want - this.r) * (1 - Math.exp(-dt * (aim ? 9 : 4)));
+    return Math.max(-Math.max(0, L), Math.min(Math.max(0, R), r));
+  }
+
   // Two people on a bench, from behind them, with what they are looking at beyond. It comes in slowly for as long
   // as they sit there, and gives a little when you look about.
   sitting(dt, p, baseFov, calm) {
@@ -53,7 +64,7 @@ export class Follow {
     if (spot) { const f = 1 - Math.exp(-dt * 3); this.lie ||= A.clone(); A.copy(this.lie.lerp(_p.set(spot.x, spot.y + 0.35, spot.z), f)); } else this.lie = null;
     this.axes(p.yaw, p.pitch); const { dir, right } = this, c = this.camera;
     // out to the shoulder first, then back from there
-    const room = this.free(A, right.x, 0, right.z, this.side); this.r = room < this.r ? room : this.r + (room - this.r) * (1 - Math.exp(-dt * 6));
+    this.r = this.shoulder(dt, A, right, view);
     const sx = A.x + right.x * this.r, sz = A.z + right.z * this.r; let sy = A.y + this.up; const roof = this.physics.raycast(A.x, A.y - 0.2, A.z, 0, 1, 0, this.up + 0.2 + PAD, LENS); if (roof) sy = Math.min(sy, A.y - 0.2 + roof.t - PAD);
     let far = this.back; const e = 0.13, ux = Math.sin(p.yaw) * dir.y, uy = Math.cos(p.pitch), uz = Math.cos(p.yaw) * dir.y;
     for (const [a, b] of [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { _p.set(sx + (right.x * a + ux * b) * e, sy + uy * b * e, sz + (right.z * a + uz * b) * e); far = Math.min(far, this.free(_p, -dir.x, -dir.y, -dir.z, this.back)); }
@@ -65,6 +76,13 @@ export class Follow {
     c.position.set(sx - dir.x * this.d + Math.sin(o) * sh, sy - dir.y * this.d + Math.cos(o * 1.27) * sh, sz - dir.z * this.d);
     const fov = baseFov * this.fov; if (Math.abs(c.fov - fov) > 0.02) { c.fov = fov; c.updateProjectionMatrix(); }
     c.updateMatrixWorld(); this.ears.position.copy(c.position).lerp(p.position, 0.65); this.fresh = false;
+  }
+
+  // A friend between the lens and her would fill the picture: the nearer they stand to it, the less of them is drawn.
+  past(dt, group, look, tall = 1.4) {
+    const c = this.camera.position, g = group.position, y = Math.max(g.y + 0.2, Math.min(g.y + tall, c.y)), dx = g.x - c.x, dz = g.z - c.z, d = Math.hypot(dx, y - c.y, dz), ahead = dx * this.dir.x + dz * this.dir.z, off = Math.abs(dx * this.right.x + dz * this.right.z);
+    const near = Math.min(1, Math.max(0, (1.25 - d) / 0.5)), between = ahead > 0 && ahead < this.d - 0.15 ? Math.min(1, Math.max(0, (0.62 - off) / 0.3)) : 0, want = ahead > -0.4 ? Math.max(near, between) * 0.86 : 0;
+    look.thin = this.fresh ? want : look.thin + (want - look.thin) * (1 - Math.exp(-dt * 7)); if (look.thin < 0.01) look.thin = 0;
   }
 
   // Turn the view until the middle of it is on a point. The lens is not where her eyes are,

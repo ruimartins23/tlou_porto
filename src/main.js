@@ -821,7 +821,7 @@ function tick(dt) {
       follow.update(dt, player, viewNow(), { baseFov: Settings.fov, calm: Settings.reducedMotion }); weapons.update(dt); ines.sight = weapons.aiming || ines.front > 0 ? weapons.sight : null; ines.update(dt);
       story.update(t, dt, player.position);
       follower.low = player.crouching;
-      follower.update(dt, t, player.position, player.yaw, player.moving);
+      follower.update(dt, t, player.position, player.yaw, player.moving); if (player.seat) follower.figure.mesh.userData.look.thin = 0; else follow.past(dt, follower.group, follower.figure.mesh.userData.look);
       story.mouths(dt); ui.tickDialogue(dt);
       audio.tick(dt);
       audio.setZone(zoneFor(player.position), weather.outdoors); audio.sounds.wet = weather.fall ?? 0;

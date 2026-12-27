@@ -6,7 +6,7 @@
 // halfway, each foot finds its own stair, and no two bodies in a crowd move together.
 import * as THREE from 'three';
 import {
-  texture, uv, uniform, mix, smoothstep, float, vec2, vec3, normalMap, positionWorld, normalWorldGeometry, normalize,
+  bool, texture, uv, uniform, mix, smoothstep, float, vec2, vec3, normalMap, positionWorld, normalWorldGeometry, normalize,
   positionGeometry, step, dot, interleavedGradientNoise, screenCoordinate, positionView, positionLocal, positionPrevious, normalView,
   dFdx, dFdy, attribute, select, max, sin, pow, vec4, clamp, cameraViewMatrix, cameraPosition, cameraProjectionMatrix, modelWorldMatrix, normalLocal, screenSize, Fn,
 } from 'three/tsl';
@@ -97,7 +97,7 @@ function dress(id) {
   const m = new THREE.MeshStandardNodeMaterial(), { tail, meta: { strands } } = DATA[id]; m.name = `body ${id}`;
   const D = texture(tex(`people/${id}_d`, true)), uvw = uv();
   const own = (k, v) => uniform(v).onObjectUpdate(({ object }) => object.userData.look?.[k]);
-  const U = { rot: own('rot', 0), dirt: own('dirt', 0.4), blood: own('blood', 0), seed: own('seed', 0), tint: own('tint', new THREE.Color('#ffffff')) };
+  const U = { rot: own('rot', 0), dirt: own('dirt', 0.4), blood: own('blood', 0), seed: own('seed', 0), tint: own('tint', new THREE.Color('#ffffff')), thin: own('thin', 0) };
   const left = step(uvw.x, 0.5), high = step(uvw.y, 0.5);
   const skin = left.mul(high), hair = left.mul(float(1).sub(high));
   // the eyes have a corner of the atlas to themselves
@@ -135,6 +135,8 @@ function dress(id) {
   const brow = step(0.625, uvw.x).mul(step(uvw.x, 0.75)).mul(step(0.75, uvw.y)).mul(step(uvw.y, 0.875));
   m.opacityNode = D.a.add(interleavedGradientNoise(screenCoordinate.xy.add(thread.mul(5.588238))).sub(0.5).mul(0.86).mul(fray).mul(hair.add(brow)));
   m.alphaTest = 0.45;
+  // somebody standing right in front of the lens is let through, grain by grain; their shadow stays (follow.js)
+  m.maskNode = U.thin.lessThan(interleavedGradientNoise(screenCoordinate.xy.add(thread.mul(5.588238))).mul(0.98).add(0.01)); m.maskShadowNode = bool(true);
   m.roughnessNode = mix(mix(mix(mix(float(0.86), mix(float(0.44), float(0.66), n3.g), skin), float(strands ? 0.8 : 0.55), hair), float(0.34), gore.mul(0.8)), mix(float(0.09), float(0.3), U.rot), eye);
   const lid = c.mul(eye).mul(mix(float(0.10), float(0.05), U.rot));      // the light that gets in under a lid
   m.emissiveNode = lid;
@@ -176,7 +178,7 @@ export class Body {
     this.hipY = list[0].position.y; this.hipZ = list[0].position.z;
     const { rot = 0, dirt = 0.4, tint = '#ffffff', seed = 0, blood = 0 } = look;
     const mesh = this.mesh = new THREE.SkinnedMesh(g, dress(id));
-    mesh.userData.look = { rot, dirt, blood, seed, tint: new THREE.Color(tint), swing: new THREE.Vector4(), swung: new THREE.Vector4() };
+    mesh.userData.look = { rot, dirt, blood, seed, thin: 0, tint: new THREE.Color(tint), swing: new THREE.Vector4(), swung: new THREE.Vector4() };
     this.tail = DATA[id].tail; this.lock0 = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, sx: 0, sz: 0, ux: 0, uz: 0, on: false };
     mesh.add(list[0]);
     mesh.updateMatrixWorld(true);
