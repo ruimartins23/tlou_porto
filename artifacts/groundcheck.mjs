@@ -5,6 +5,7 @@
 // 3. the two sides of a street are level with each other
 // 4. a pavement is level with the street it runs beside
 // 5. no sliver of paving slabs lies up the middle of a road
+// 6. a square or an avenue has no ridge across it
 import fs from 'node:fs'; import zlib from 'node:zlib';
 const root = process.argv[2] || '.', gun = (f) => zlib.gunzipSync(fs.readFileSync(`${root}/public/${f}`));
 const M = JSON.parse(gun('porto.bin')), b = gun('ground.bin'), [W, D, G] = M.grid, [KW, KD, K] = M.kinds, box = M.box, N = W * D;
@@ -38,6 +39,12 @@ ok(part(kerb, 0.5) < 0.12 && part(kerb, 0.9) < 0.7, 'pavements are level with th
   const wide = run(run(run(run(kinds.map((k, n) => (under[n] || (k !== 0 && k !== 2) ? 1 : 0)), 1, false), KW, false), 1, true), KW, true), thin = (n) => kinds[n] === 1 && !under[n] && !wide[n], seen = new Uint8Array(KW * KD), strips = [];
   for (let j = 6; j < KD - 6; j++) for (let i = 6; i < KW - 6; i++) { const n0 = j * KW + i; if (seen[n0] || !thin(n0)) continue; const st = [n0]; seen[n0] = 1; let x1 = i, x2 = i, z1 = j, z2 = j; while (st.length) { const n = st.pop(), a = n % KW, c = (n - a) / KW; x1 = Math.min(x1, a); x2 = Math.max(x2, a); z1 = Math.min(z1, c); z2 = Math.max(z2, c); for (let q = -1; q <= 1; q++) for (let w = -1; w <= 1; w++) { const m = n + q * KW + w, e = a + w; if (e > 5 && e < KW - 6 && c + q > 5 && c + q < KD - 6 && !seen[m] && thin(m)) { seen[m] = 1; st.push(m); } } } const len = Math.hypot(x2 - x1, z2 - z1) * K; if (len > 4) strips.push([len, box.x1 + (x1 + x2) / 2 * K, box.z1 + (z1 + z2) / 2 * K]); }
   strips.sort((p, q) => q[0] - p[0]); ok(strips.length <= 6, 'no slivers of slabs up the middle of a road', `${strips.length} strips over 4 m${strips.length ? ', longest ' + where(strips.slice(0, 3)) : ''}`);
+}
+
+// 6. across an open square the ground is one sheet: how far any point is out of line with those six metres either side
+{
+  let worst = [0], n = 0; for (const [x1, z1, x2, z2] of [[138, -876, 162, -620], [172, -552, 184, -474], [300, -790, 350, -776], [237, -236, 241, -176]]) for (let x = x1; x <= x2; x += 2) for (let z = z1; z <= z2; z += 2) for (const [a, c] of [[6, 0], [0, 6]]) { const v = Math.abs(at(x, z) - (at(x - a, z - c) + at(x + a, z + c)) / 2); n++; if (v > worst[0]) worst = [v, x, z]; }
+  ok(worst[0] < 0.4, 'squares and avenues have no ridges', `${n} places, worst ${worst[0].toFixed(2)} m at ${worst[1]},${worst[2]}`);
 }
 
 for (const [v, n, note] of rows) console.log(v ? 'PASS ' : 'FAIL ', n.padEnd(44), note); const good = rows.filter((r) => r[0]).length;

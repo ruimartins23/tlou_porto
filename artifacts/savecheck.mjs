@@ -78,6 +78,13 @@ const after = await p.evaluate(async () => {
   insideWall: g.world.insideSolid(g.player.position.x, g.player.position.y - 0.8, g.player.position.z) };
 });
 
+// a save from before the streets were levelled: written three metres under the ground there is now, and three over it
+const old = []; for (const dy of [-3, 3]) {
+  await p.evaluate(async (dy) => { const g = window.__game, d = JSON.parse(localStorage.getItem('cinza.save')); d.checkpoint.x = 160; d.checkpoint.z = -700; d.checkpoint.y = g.world.city.land.at(160, -700) + dy; localStorage.setItem('cinza.save', JSON.stringify(d)); }, dy);
+  await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 40000 });
+  old.push(await p.evaluate(async () => { document.getElementById('btn-continue').click(); await new Promise((r) => setTimeout(r, 1400)); const g = window.__game, q = g.player.position; return +(q.y - 1.68 - g.world.city.land.at(q.x, q.z)).toFixed(2); }));
+}
+
 const results = [];
 const check = (n, pass, d) => results.push({ n, pass, d });
 check('Continue is offered after a save', after.continueOffered, `${after.continueOffered}`);
@@ -88,6 +95,7 @@ check('every saved field restores', diffs.length === 0,
     : `${Object.keys(A).length} fields identical`);
 check('you resume on solid ground', after.standingOn !== null && !after.insideWall,
   `ground=${after.standingOn}, insideWall=${after.insideWall}`);
+check('a save from the old ground wakes on the new', old.every((v) => Math.abs(v) < 0.3), `${old.join(' and ')} m off the ground`);
 check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');
 for (const c of results) console.log(`${c.pass ? 'PASS' : 'FAIL'}  ${c.n.padEnd(32)} ${c.d}`);
 const failed = results.filter((c) => !c.pass);

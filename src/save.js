@@ -54,6 +54,13 @@ export function saveGame({ story, player, weapons, ui, enemies, trail = [] }) {
   } catch (e) { return false; }
 }
 
+// The streets have been levelled since some saves were written. Whoever stopped on the old ground
+// wakes on the new: if there is nothing underfoot at the height that was saved, the nearest floor will do.
+function footing(world, v) {
+  const y = world.groundAt(v.x, v.z, v.y + 0.5); if (y !== null && Math.abs(y - v.y) < 0.4) return v;
+  const g = world.groundAt(v.x, v.z, v.y + 5); if (g !== null && Math.abs(g - v.y) < 5) v.y = g; return v;
+}
+
 // Restore into a freshly-built game. Returns true if a save was applied.
 export function loadGame({ story, player, weapons, ui, follower, enemies, trail = [], onStage }) {
   let d;
@@ -97,10 +104,10 @@ export function loadGame({ story, player, weapons, ui, follower, enemies, trail 
   ui.journalEntries = (d.journal || []).slice();
   ui.renderJournal();
 
-  const cp = d.checkpoint;
+  const cp = d.checkpoint, V = player.position.constructor; cp.y = footing(story.world, new V(cp.x, cp.y, cp.z)).y;
   story.checkpoint = { pos: new player.position.constructor(cp.x, cp.y, cp.z), yaw: cp.yaw, stage: cp.stage, leg: cp.leg ?? 0 };
   story.setStage(d.stage);
-  if (d.objective && d.stage === cp.stage) { story.objective = d.objective; story.s.leg = d.s?.leg ?? 0; story.goal = d.goal ? new player.position.constructor(...d.goal) : null; ui.setObjective(d.objective); }
+  if (d.objective && d.stage === cp.stage) { story.objective = d.objective; story.s.leg = d.s?.leg ?? 0; story.goal = d.goal ? footing(story.world, new V(...d.goal)) : null; ui.setObjective(d.objective); }
   onStage?.(d.stage);
   player.teleport(cp.x, cp.y, cp.z, cp.yaw);
   follower.setActive(d.stage >= 1, new player.position.constructor(cp.x + 1, cp.y, cp.z + 1));

@@ -887,3 +887,39 @@ Inês used to name the towers of Porto with her back to them. Now the two of the
 her pack on the grass and the Clérigos and the Sé on the skyline in front (`sit` in `src/story.js`, `sat` in
 `src/engine/people.js`, `sitting` in `src/engine/follow.js`). Everything else on the screen goes away until they
 get up.
+
+## A sprint that runs
+
+The recording was fine; what the game did with it was not. Her hips were hung from whichever foot was lowest, so
+they dropped and sprang back at every step. When she moves they now keep the path they were recorded on, and the
+legs make up the difference with the ground. A foot is let go when its leg has no length left, instead of dragging
+the body down after it. The pelvis turns with the thigh in front, the steps are a little quicker, the pack and the
+gun on it lag and settle, and a gun or a plank is carried low.
+
+| at a sprint | before | after |
+|---|---|---|
+| sharpest change in the path of the hips, in a thirtieth of a second | 11.6 cm | 3.1 cm |
+| rise and fall of the body | 9.1 cm, in jerks | 6.5 cm, a smooth wave |
+| steps a second | 3.7 | 4.0 |
+| turn of the hips | 2 degrees | 7 degrees |
+
+`thirdcheck.mjs` measures the hips, and fails the version before. Everybody who runs shares this: Beatriz, the
+soldiers and the infected.
+
+## Streets without humps
+
+The elevation data is one height every thirty metres, taken from above, so it has roofs and trees in it. Beside a
+tall building that left banks across streets that are flat: a ridge four metres high down the middle of the Avenida
+dos Aliados, humps beside the market, a dip before the bridge.
+
+`tools/humps.mjs` treats a street as a stiff strip and the big squares as one sheet, and lets them settle between
+the things that may not move: stairs, bridge ends, the floors of the halls, the river bank. Real slopes stay. It
+then measures every street again, and wherever one came out worse it is put back as it was.
+
+- Aliados, Liberdade, the square in front of the station and Dom João I are each one even slope, and so is the way
+  down to the bridge. In the squares and avenues the worst ridge was 1.95 m and is 0.20 m.
+- Over all 89 km of street, the length more than 15 cm out of line with itself went from 5.0 km to 3.6 km. Most of
+  what is left is in back lanes and on real drops, such as the Calçada da Serra under the bridge.
+- A save made on the old ground wakes on the new (`footing` in `src/save.js`); `savecheck.mjs` tries one three
+  metres too low and one three metres too high.
+- `groundcheck.mjs` measures ridges, and fails the ground before.
