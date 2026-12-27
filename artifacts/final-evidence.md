@@ -992,3 +992,26 @@ Now none of the 2,200 streets on either bank is shut.
 - **Stairs.** Three climbs too steep to walk are stairs, and a flight in the Barredo leaves its lane a landing.
 - **The bridge.** The iron legs stop whoever walks into them where the arch comes down to the quays.
 
+## The bumpy lanes of Porto
+
+Levelled one street at a time, the old town stayed bumpy: a lane there is thirty metres long, begins on a stair and
+ends at a corner, and all three were held where they were. `tools/lanes.mjs` takes every street and stair on this bank
+as one net joined at its corners, 2,206 lines, and settles them together. A street bends as little as it can; a stair
+keeps its shape and leans with what it stands on; two ways over the same paving are level; and where a street would
+come out steeper than it went in, the net gives way. Then the ground is fitted to it, and what lies beside follows.
+
+| Porto side | before | now |
+|---|---|---|
+| street that bends by more than 15 cm in 12 m | 2,456 m of 69,612 | 290 m |
+| by more than 30 cm | 514 m | 51 m |
+| steeper than 20 / 30 / 40 / 60 % | 183 / 37 / 17 / 4 m | 97 / 17 / 6 / 0 m |
+| jolts over 12 cm in 141 km walked both ways | 1,104 | 74 |
+
+- **Rua dos Caldeireiros** sagged by two metres in the middle and rose again; it runs down evenly now. **Santa Catarina**
+  had a mound as high as a person where the survey saw awnings and trees.
+- The first try was too stiff: a line that ends beside a square ran on past the mark and left a pit at the corner. The
+  second was too timid and left four times as many bumps. How far a street may be stretched straight is 17 m.
+- What is left lies against something that does not move: the shelter's door, the river wall, the foot of a stair.
+- Gaia, the squares, the halls and the bridge are as they were, to the centimetre.
+
+`groundcheck.mjs` measures the lanes, and fails the ground before.

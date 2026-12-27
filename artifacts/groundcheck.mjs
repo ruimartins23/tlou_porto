@@ -6,6 +6,7 @@
 // 4. a pavement is level with the street it runs beside
 // 5. no sliver of paving slabs lies up the middle of a road
 // 6. a square or an avenue has no ridge across it
+// 7. nor has a lane a hump along it
 import fs from 'node:fs'; import zlib from 'node:zlib';
 const root = process.argv[2] || '.', gun = (f) => zlib.gunzipSync(fs.readFileSync(`${root}/public/${f}`));
 const M = JSON.parse(gun('porto.bin')), b = gun('ground.bin'), [W, D, G] = M.grid, [KW, KD, K] = M.kinds, box = M.box, N = W * D;
@@ -45,6 +46,13 @@ ok(part(kerb, 0.5) < 0.12 && part(kerb, 0.9) < 0.7, 'pavements are level with th
 {
   let worst = [0], n = 0; for (const [x1, z1, x2, z2] of [[138, -876, 162, -620], [172, -552, 184, -474], [300, -790, 350, -776], [237, -236, 241, -176]]) for (let x = x1; x <= x2; x += 2) for (let z = z1; z <= z2; z += 2) for (const [a, c] of [[6, 0], [0, 6]]) { const v = Math.abs(at(x, z) - (at(x - a, z - c) + at(x + a, z + c)) / 2); n++; if (v > worst[0]) worst = [v, x, z]; }
   ok(worst[0] < 0.4, 'squares and avenues have no ridges', `${n} places, worst ${worst[0].toFixed(2)} m at ${worst[1]},${worst[2]}`);
+}
+
+// 7. along the middle of every street that is not a stair, on the Porto side: how far it is out of line with those six metres before and behind
+{
+  const off = []; let all = 0; for (const s of M.streets) { if (s[4] || s[1] === 'steps') continue; const q = []; for (let k = 0; k + 3 < s[0].length; k += 2) { const [x1, z1, x2, z2] = s[0].slice(k, k + 4).map((v) => v / 20), L = Math.hypot(x2 - x1, z2 - z1); for (let t = 0; t < L; t++) q.push([x1 + ((x2 - x1) * t) / L, z1 + ((z2 - z1) * t) / L]); }
+    if (!q.some(([, z]) => z < 60) || q.some(([x, z]) => x < box.x1 + 4 || x > box.x2 - 4 || z < box.z1 + 4 || z > box.z2 - 4)) continue; const h = q.map((c) => at(...c)); all += h.length; for (let i = 6; i < h.length - 6; i++) off.push([Math.abs(h[i] - (h[i - 6] + h[i + 6]) / 2), ...q[i]]); }
+  off.sort((p, r) => r[0] - p[0]); const over = (v) => off.filter((o) => o[0] > v).length; ok(over(0.15) < 500 && over(0.3) < 110, 'the lanes of Porto are even', `${over(0.15)} m of ${all} bend by more than 15 cm in 12 m, ${over(0.3)} m by more than 30; worst ${where(off.slice(0, 1))}`);
 }
 
 for (const [v, n, note] of rows) console.log(v ? 'PASS ' : 'FAIL ', n.padEnd(44), note); const good = rows.filter((r) => r[0]).length;

@@ -1,35 +1,18 @@
 // The humps in the streets.
-//   node tools/humps.mjs [folder with ground.bin and light.bin to start from]        run it after tools/banks.mjs and tools/passages.mjs
+//   node tools/humps.mjs [folder with ground.bin and light.bin to start from]        run it after tools/banks.mjs and tools/passages.mjs, and tools/lanes.mjs after it
 //
 // porto.mjs settles the heights along the middle of every mapped way. Down a street with one such
 // line that is all there is to say. Across a square, where half a dozen ways run side by side, each
 // had its own idea of the height, and the ground between them was left in ridges. Here the open
 // places are laid again as one sheet, as stiff as paving is, and so is every street that bends
 // harder than a cart could take. Stairs, halls, river banks and steep hillsides are held as they are.
-import fs from 'node:fs'; import zlib from 'node:zlib';
+import fs from 'node:fs'; import zlib from 'node:zlib'; import { OPEN, LIPS } from './places.mjs';
 const from = process.argv[2] || 'public', un = (d, f) => zlib.gunzipSync(fs.readFileSync(`${d}/${f}`)), map = JSON.parse(un('public', 'porto.bin')), buf = un(from, 'ground.bin'), light = un(from, 'light.bin');
 const [W, D, G] = map.grid, [KW, KD, K] = map.kinds, box = map.box, N = W * D, kind = buf.subarray(N * 3, N * 3 + KW * KD), side = buf.subarray(N * 3 + KW * KD, N * 3 + KW * KD * 2);
 const X = (i) => box.x1 + i * G, Z = (j) => box.z1 + j * G, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), H = new Float64Array(N), shore = (n) => (buf[N * 2 + n] - 128) / 16; for (let n = 0; n < N; n++) H[n] = buf.readUInt16LE(n * 2) / 100 - 10;
 const cell = (x, z) => clamp(Math.floor((z - box.z1) / K), 0, KD - 1) * KW + clamp(Math.floor((x - box.x1) / K), 0, KW - 1);
 const inside = (p, x, z) => { let o = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [a, b] = p[i], [c, d] = p[j]; if ((b > z) !== (d > z) && x < ((c - a) * (z - b)) / (d - b) + a) o = !o; } return o; };
 
-// ---- the open places: squares and the avenue, corner by corner
-const OPEN = [
-  [[116, -912], [226, -912], [204, -856], [190, -760], [178, -700], [186, -668], [262, -598], [262, -572], [176, -592], [66, -574], [66, -612], [108, -700], [118, -770]],     // Aliados and Liberdade
-  [[176, -596], [262, -596], [262, -566], [204, -566], [206, -470], [180, -444], [134, -444], [126, -500], [160, -540]],                                                     // in front of São Bento
-  [[298, -876], [330, -880], [372, -800], [398, -742], [350, -728], [296, -744]],                                                                                            // Dom João I
-  [[128, -330], [214, -330], [214, -268], [140, -268]],                                                                                                                      // north of the Sé
-  [[350, 266], [358, 262], [384, 253], [405, 245], [405, 262], [394, 268], [391, 282], [380, 304], [350, 304]],                                                             // the terrace of the Serra do Pilar
-];
-// and the lips: where a street meets the level floor of a hall, or a landing, all at once
-const LIPS = [
-  [[221, -264], [244, -264], [254, -186], [252, -164], [226, -164], [226, -200]],       // down to the bridge
-  [[120, -265], [152, -265], [152, -250], [110, -250], [110, -258]],                                  // off the terrace of the Sé
-  [[318, 279], [327, 279], [331, 268], [343, 268], [345, 302], [318, 302]],                                 // up to the avenue in Gaia
-  [[430, -954], [524, -954], [524, -860], [430, -860]],                                  // round the market
-  [[-66, 28], [-26, 28], [-26, 56], [-66, 56]],                                          // the shelter's door
-  [[-78, 408], [-38, 408], [-38, 433], [-78, 433]],                                      // and the lodge's
-];
 // where the survey is no help: roads laid by hand, half their width and then x, z and height, corner by corner
 const LAID = [
   [3.8, [348.8, 261.5, 61], [354.3, 255.8, 59.8], [363.3, 251.3, 57.8], [377, 241, 54.2], [396, 227, 49.6], [415, 213, 45.3], [434, 199, 41.2], [455, 188, 37.3], [466, 183.6, 35.4]],      // Rua do Casino da Ponte
