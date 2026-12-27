@@ -7,7 +7,9 @@ import { BODY, SHOT, ALL } from '../engine/physics.js';
 
 const iron = (w) => ({ addBox: (...a) => w.physics.made('metal', () => w.physics.addBox(...a)), addCylinder: (...a) => w.physics.made('metal', () => w.physics.addCylinder(...a)) });
 
-export const SPAN = 178.8, UP = 61.6, LOW = 11.6, NORTH = -148, SOUTH = 236, BREAK = [58, 126];
+export const SPAN = 178.8, UP = 61.6, LOW = 9.4, NORTH = -148, SOUTH = 236, BREAK = [58, 126];
+// what is left of the lower road: each end lies level with the square it comes out on
+const LOWER = [[6.8, BREAK[0], 8.85], [BREAK[1], 163.4, LOW]];
 const HALF = 4.1;                                          // half the width of a deck
 
 export function buildBridge(world, land, at) {
@@ -24,7 +26,8 @@ export function buildBridge(world, land, at) {
     beam(xa, lo(a), za, xb, lo(b), zb, 0.72, 0.62); beam(xa, hi(a), za, xb, hi(b), zb, 0.72, 0.62);
     beam(xa, lo(a), za, xb, hi(b), zb, 0.30); beam(xa, hi(a), za, xb, lo(b), zb, 0.30);
     if (i) beam(xa, lo(a), za, xa, hi(a), za, 0.42);
-    if (e > 0) { for (const f of [lo, hi]) { beam(-xa, f(a), za, xa, f(a), za, 0.26); beam(-xa, f(a), za, xb, f(b), zb, 0.17); beam(xa, f(a), za, -xb, f(b), zb, 0.17); } }
+    // between the ribs, but not where the lower road goes through
+    if (e > 0) { for (const f of [lo, hi]) { if (f(a) > 14) beam(-xa, f(a), za, xa, f(a), za, 0.26); if (Math.min(f(a), f(b)) > 14) beam(-xa, f(a), za, xb, f(b), zb, 0.17); if (Math.min(f(a), f(b)) > 14) beam(xa, f(a), za, -xb, f(b), zb, 0.17); } }
   }
   // ---- a deck: two lattice girders, cross-beams, a railing each side
   const girder = (z0, z1, y, deep, step, bend = null) => {
@@ -39,13 +42,13 @@ export function buildBridge(world, land, at) {
     }
   }, rail = [];
   girder(NORTH, SOUTH, UP, 3.4, 4.4);
-  girder(-4, BREAK[0], LOW, 2.1, 4); girder(BREAK[1], SPAN + 4, LOW, 2.1, 4);
+  for (const [a, b, y] of LOWER) girder(a, b, y, 2.1, 4);
   // what is left of the middle hangs from the arch or has gone into the river
   for (const [z, y, rx, rz, l] of [[66, 7.2, 0.52, 0.10, 17], [113, 4.4, -0.62, -0.2, 21], [89, -0.6, 0.12, 0.42, 14]]) { const g = new THREE.Group(); g.position.set(rz * 4, y, z); g.rotation.set(rx, 0.08, rz); const deck = new THREE.Mesh(new THREE.BoxGeometry(HALF * 2, 0.35, l), M.rust), a = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.9, l), M.iron), b = a.clone(); a.position.set(3.7, -1, 0); b.position.set(-3.7, -1, 0); for (const o of [deck, a, b]) { o.castShadow = o.receiveShadow = true; g.add(o); } world.scene.add(g); }
   // hangers from the arch to the lower road, columns from the arch to the upper one
   for (let i = 1; i < N; i++) {
     const t = i / N, z = t * SPAN; if (i % 2 === 0) for (const e of [-1, 1]) {
-      if (lo(t) > LOW + 2 && (z < BREAK[0] + 1 || z > BREAK[1] - 1)) { beam(e * lean(t), lo(t), z, e * HALF, LOW - 0.4, z, 0.2); const p = at(e * HALF, 0, z); iron(world).addCylinder(e * HALF, z, 0.16, LOW, LOW + 4, BODY | SHOT); }
+      if (lo(t) > LOW + 2 && (z < BREAK[0] + 1 || z > BREAK[1] - 1)) { const D = LOWER[z < BREAK[0] + 1 ? 0 : 1][2]; beam(e * lean(t), lo(t), z, e * HALF, D - 0.4, z, 0.2); const p = at(e * HALF, 0, z); iron(world).addCylinder(e * HALF, z, 0.16, D, D + 4, BODY | SHOT); }
       else if (lo(t) > LOW + 2) beam(e * lean(t), lo(t), z, e * (lean(t) - 0.5), lo(t) - 3 - ((i * 7) % 5) * 2.4, z + 0.8, 0.13);
       if (UP - 3.4 - hi(t) > 1.4) { beam(e * lean(t), hi(t), z, e * (HALF - 0.35), UP - 3.4, z, 0.42); if (e > 0) { const y1 = hi(t), y2 = UP - 3.4; beam(-lean(t), y1, z, HALF - 0.35, y2, z, 0.16); beam(lean(t), y1, z, -HALF + 0.35, y2, z, 0.16); } }
     }
@@ -59,9 +62,9 @@ export function buildBridge(world, land, at) {
   put(stone, M.graniteBig); put(trim, M.granite);
   // ---- what you walk on
   const floor = (z0, z1, y, mat, w = HALF * 2) => { const g = new THREE.BoxGeometry(w, 0.3, z1 - z0), o = new THREE.Mesh(g, mat); o.position.set(0, y - 0.15, (z0 + z1) / 2); o.castShadow = o.receiveShadow = true; world.scene.add(o); world.walkable(o); iron(world).addBox(0, (z0 + z1) / 2, w / 2, (z1 - z0) / 2, y - 0.5, y - 0.02, 0, SHOT); };
-  floor(NORTH, SOUTH, UP, M.stoneFloor); floor(-6, BREAK[0], LOW, M.cobbleSmall); floor(BREAK[1], SPAN + 6, LOW, M.cobbleSmall);
-  for (const [z0, z1, y] of [[NORTH, SOUTH, UP], [-6, BREAK[0], LOW], [BREAK[1], SPAN + 6, LOW]]) for (const e of [-1, 1]) world.solid(e * HALF - 0.07, e * HALF + 0.07, y - 0.4, y + 1.12, z0, z1, BODY);
-  for (const z of BREAK) world.solid(-HALF, HALF, LOW, LOW + 1.1, z - 0.1, z + 0.1, BODY);
+  floor(NORTH, SOUTH, UP, M.stoneFloor); for (const [a, b, y] of LOWER) floor(a, b, y, M.cobbleSmall);
+  for (const [z0, z1, y] of [[NORTH, SOUTH, UP], ...LOWER]) for (const e of [-1, 1]) world.solid(e * HALF - 0.07, e * HALF + 0.07, y - 0.4, y + 1.12, z0, z1, BODY);
+  for (const [i, z] of BREAK.entries()) world.solid(-HALF, HALF, LOWER[i][2], LOWER[i][2] + 1.1, z - 0.1, z + 0.1, BODY);
   // the metro ran up here: two tracks let into the slabs, and the wires that fed it
   const steel = []; for (const x of [-2.55, -1.12, 1.12, 2.55]) block(x, UP + 0.012, (NORTH + SOUTH) / 2, 0.07, 0.03, SOUTH - NORTH, steel); put(steel, M.rust, false);
   // one pair of poles in five has lost its arms: a wire strung to those is down, off the last arm that still

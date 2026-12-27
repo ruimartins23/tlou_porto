@@ -39,7 +39,7 @@ export class Dresser {
 
   // the nearest house front to a point: where on it, and which way it looks
   front(x, z, max = 14) {
-    this.walls ||= (() => { const g = new Map(); this.land.map.buildings.forEach((raw, i) => { const b = building(raw, i, this.land); b.p.forEach((a, j) => { if (b.edges[j] !== '2') return; const c = b.p[(j + 1) % b.p.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 2.2) return; const e = { a, c, L, nx: (c[1] - a[1]) / L, nz: -(c[0] - a[0]) / L, H: b.H, y: b.y }, k = `${Math.floor((a[0] + c[0]) / 48)}|${Math.floor((a[1] + c[1]) / 48)}`; if (!g.has(k)) g.set(k, []); g.get(k).push(e); }); }); return g; })();
+    this.walls ||= (() => { const g = new Map(); this.land.map.buildings.forEach((raw, i) => { const b = building(raw, i, this.land); if (b.lift) return; b.p.forEach((a, j) => { if (b.edges[j] !== '2') return; const c = b.p[(j + 1) % b.p.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 2.2) return; const e = { a, c, L, nx: (c[1] - a[1]) / L, nz: -(c[0] - a[0]) / L, H: b.H, y: b.y }, k = `${Math.floor((a[0] + c[0]) / 48)}|${Math.floor((a[1] + c[1]) / 48)}`; if (!g.has(k)) g.set(k, []); g.get(k).push(e); }); }); return g; })();
     let best = null; const I = Math.floor(x / 24), J = Math.floor(z / 24); for (let i = I - 1; i <= I + 1; i++) for (let j = J - 1; j <= J + 1; j++) for (const e of this.walls.get(`${i}|${j}`) || []) { const dx = e.c[0] - e.a[0], dz = e.c[1] - e.a[1], t = Math.max(0.12, Math.min(0.88, ((x - e.a[0]) * dx + (z - e.a[1]) * dz) / (e.L * e.L))), px = e.a[0] + dx * t, pz = e.a[1] + dz * t, d = Math.hypot(x - px, z - pz); if (d < max && (x - px) * e.nx + (z - pz) * e.nz > -0.2 && (!best || d < best.d)) best = { ...e, d, x: px, z: pz, yaw: Math.atan2(e.nx, e.nz) }; }
     return best;
   }
@@ -114,11 +114,14 @@ export function dress(world, land) {
   // ================================================================ everywhere else, by rule
   const S = land.map.streets, off = [], story = Object.values(PLACES).map((p) => place(world, p)), clear = (x, z, r) => story.every((p) => (p.x - x) ** 2 + (p.z - z) ** 2 > r * r);
   S.forEach(([pts, kind, w10, name, up, steps], si) => {
-    if (steps || kind === 'steps' || up) return; const w = w10 / 10, r = rng(si * 7 + 41); let L = 8 + r() * 20;
+    if (steps || kind === 'steps' || up) return; const w = w10 / 10, r = rng(land.seat(si) * 7 + 41); let L = 8 + r() * 20;
     for (let i = 0; i + 3 < pts.length; i += 2) {
       const ax = pts[i] / 20, az = pts[i + 1] / 20, dx = pts[i + 2] / 20 - ax, dz = pts[i + 3] / 20 - az, l = Math.hypot(dx, dz); if (l < 0.5) continue; let t = L; while (t < l) {
         const x = ax + (dx * t) / l, z = az + (dz * t) / l, d = nearRoute(x, z), side = r() < 0.5 ? -1 : 1, nx = -dz / l, nz = dx / l, yaw = -Math.atan2(dz, dx) + (r() < 0.5 ? Math.PI : 0) + (r() - 0.5) * 0.18, q = r(), keep = d < 40 ? 0.62 : d < 120 ? 0.4 : 0.2, o = Math.max(0, w / 2 - 1.15), px = x + nx * side * o, pz = z + nz * side * o;
-        if (q < keep && w >= 5 && clear(px, pz, 5.5) && D.room(px, pz, 2.1, 0.2)) { const kindOf = r(), paint = PAINTS[Math.floor(r() * PAINTS.length)]; if (kindOf < 0.62) car(px, pz, yaw, { color: paint }); else if (kindOf < 0.8) car(px, pz, yaw + (r() - 0.5) * 0.8, { burnt: true }); else cloth(px, pz, yaw); }
+        if (q < keep && w >= 5 && clear(px, pz, 5.5) && D.room(px, pz, 2.1, 0.2)) { const kindOf = r(), paint = PAINTS[Math.floor(r() * PAINTS.length)]; const turn = kindOf < 0.62 || kindOf >= 0.8 ? 0 : (r() - 0.5) * 0.8;
+          // nobody parks where nobody could get by: a clear metre along the other side
+          let by = true; for (let a = -2.4; by && a <= 2.4; a += 0.8) for (const u of [1.2, 1.55, 1.9]) { const X = px + (dx * a) / l - nx * side * u, Z = pz + (dz * a) / l - nz * side * u; if (world.physics.inside(X, land.at(X, Z) + 0.7, Z)) { by = false; break; } }
+          if (!by) { /* left empty */ } else if (kindOf < 0.62) car(px, pz, yaw, { color: paint }); else if (kindOf < 0.8) car(px, pz, yaw + turn, { burnt: true }); else cloth(px, pz, yaw); }
         t += 15 + r() * 34;
       } L = Math.max(0, t - l);
     }

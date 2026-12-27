@@ -1,0 +1,17 @@
+// The streets that used to be shut stay open: under the two houses that stand over a street, round the
+// corners and halls that stood on a line of the map, and out along both ends of the bridge's lower road.
+// Then every street in Gaia is walked, and no more of them may stop short inside the town than do today.
+import { chromium } from '@playwright/test'; import zlib from 'node:zlib'; import fs from 'node:fs';
+const m = JSON.parse(zlib.gunzipSync(fs.readFileSync('public/porto.bin'))), b = await chromium.launch({ channel: 'chromium' }), t = await b.newPage(), errors = []; t.on('pageerror', (e) => errors.push(e.message));
+const D = (xb, zb) => [278 + zb * 0.2304 + xb * 0.9731, 7 + zb * 0.9731 - xb * 0.2304], routes = {
+  'Rua da Barroca, under the house': [[147.1, 352.8], [152.85, 361.2]], 'the lane under the row house': [[499, 641], [497.7, 658]], 'the edge path round the corner house': [[281.4, 299.3], [276.7, 306.2], [272.9, 315.7], [270.6, 322.2]], 'Rua de França, beside the lodge': [[-70, 468.3], [-77.6, 466.3], [-79.5, 440]], 'Largo Luiz I, round the pier': [[308.2, 193.9], [310.6, 195.6], [317, 193.2], [316.4, 189.3], [320.7, 186.8]],
+  'the lower road, Gaia': [D(0, 184), D(0, 128)], 'the lower road, Ribeira': [D(0, -6), D(0, 56)], 'the quay under the road, Ribeira': [D(-9, 1), D(9, 1)], 'the quay under the road, Gaia': [D(-7, 172), D(7, 172)] };
+const ways = m.streets.filter((s) => !s[4]).map((s) => [s[3] || s[1], s[0].reduce((o, v, k) => (k % 2 ? o[o.length - 1].push(v / 20) : o.push([v / 20]), o), [])]).filter(([, p]) => p.some(([x, z]) => z > 150 && z < 680 && x > -580 && x < 830));
+await t.goto((process.env.CINZA_URL || 'http://127.0.0.1:5188') + '/?test=1'); await t.waitForFunction(() => window.__game?.world?.city?.land, null, { timeout: 60000 });
+const r = await t.evaluate(({ routes, ways }) => {
+  const g = window.__game, P = g.world.physics, La = g.world.city.land, S = 0.45, walk = (p) => { const [x, z] = p[0], y0 = P.support(x, z, La.at(x, z) + 1.2, 1.6, 0.2) ?? La.at(x, z), b = { x, z, y: y0, r: 0.34, h: 1.75, step: S }; for (let k = 1; k < p.length; k++) { const L = Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]); let n = 0; for (;;) { const dx = p[k][0] - b.x, dz = p[k][1] - b.z, d = Math.hypot(dx, dz); if (d < 0.6) break; if (n++ > L / 0.06 * 1.8 + 30) return [b.x, b.z]; P.move(b, dx / d * 0.06, dz / d * 0.06); const y = P.support(b.x, b.z, b.y, S, 0.2); if (y === null || y - b.y < -1.2) return [b.x, b.z]; b.y = y; } } return null; };
+  const shut = []; for (const [n, p] of Object.entries(routes)) for (const [w, q] of [['out', p], ['back', [...p].reverse()]]) { const s = walk(q); if (s) shut.push(`${n} (${w}) stops at ${s.map((v) => v.toFixed(1))}`); }
+  const stops = []; for (const [n, p] of ways) for (const q of [p, [...p].reverse()]) { const s = walk(q); if (s && s[0] > -567 && s[0] < 817 && s[1] < 667 && s[1] > 150) stops.push(`${n} ${s.map((v) => v.toFixed(0))}`); } return { shut, stops };
+}, { routes, ways }); await b.close();
+for (const s of r.shut) console.log('SHUT ' + s); if (r.stops.length > 14) console.log(r.stops.join(' | ')); if (errors.length) console.log(errors.slice(0, 3).join('\n'));
+const ok = !r.shut.length && r.stops.length <= 14 && !errors.length; console.log(`${ok ? 'OPEN' : 'NOT OPEN'}: ${Object.keys(routes).length} ways walked both ways, ${r.shut.length} shut; ${r.stops.length} of ${ways.length * 2} walks in Gaia stop inside the town`); process.exit(ok ? 0 : 1);

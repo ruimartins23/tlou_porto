@@ -50,7 +50,7 @@ function drawIn(p, d) {
 
 // [points x20, height x10, edges, ruin, kind, name, open runs of shared walls x10] -> something to build
 export function building(raw, i, land) {
-  const [q, h10, edges, ruin, kind, name, bare, inward] = raw, n = q.length / 2; let p = [];
+  const [q, h10, edges, ruin, kind, name, bare, inward, arch] = raw, n = q.length / 2; let p = [];
   for (let k = 0; k < n; k++) p.push([q[k * 2] / 20, q[k * 2 + 1] / 20]); if (inward) p = drawIn(p, inward);
   let cx = 0, cz = 0, lo = Infinity, hi = -Infinity, fs = 0, fn = 0, area = 0, dip = Infinity;
   for (let k = 0; k < n; k++) {
@@ -64,7 +64,19 @@ export function building(raw, i, land) {
   const k = kind || '', nm = name || '', style = ruin ? '' : HOLY(k, nm, area) ? 'church' : GRAND(k, nm, area, cx / n, cz / n, h10 / 10) ? 'grand' : '';
   // a wall is measured from its first corner and drawn from its second
   const open = []; if (bare) for (let j = 0; j < bare.length; j += 3) { const k = bare[j], a = p[k], c = p[(k + 1) % n], L = Math.hypot(c[0] - a[0], c[1] - a[1]); (open[k] ||= []).unshift([Math.max(0, L - bare[j + 2] / 10), Math.min(L, L - bare[j + 1] / 10)]); }
-  return { i, p, edges, open, style, ruin: !!ruin, kind: k, name: nm, stone: STONE.test(kind || ''), cx: cx / n, cz: cz / n, y, H: (top - y) * (ruin ? 0.52 : 1), area };
+  return { i, p, edges, open, style, ruin: !!ruin, kind: k, name: nm, stone: STONE.test(kind || ''), cx: cx / n, cz: cz / n, y, H: (top - y) * (ruin ? 0.52 : 1), area, lift: arch ? hi + arch / 10 - y : 0 };
+}
+
+// A house that stands over a street: the ground floor is an arch at either end, on a pier each side.
+// Where each front is, how wide the piers are, and where the arch springs from them.
+export function archway(b) {
+  const out = [], T = 0.55; if (!b.lift) return out; const n = b.p.length;
+  for (let k = 0; k < n; k++) {
+    if (b.edges[k] === '0') continue; const c = b.p[k], a = b.p[(k + 1) % n], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 2.6) continue;
+    const ux = (c[0] - a[0]) / L, uz = (c[1] - a[1]) / L, nx = uz, nz = -ux, s = Math.sign((b.cx - a[0]) * nx + (b.cz - a[1]) * nz) || 1, pier = L > 5.2 ? Math.min(1.5, (L - 4.2) / 2) : 0.35, half = L / 2 - pier, rise = Math.min(half * 0.62, b.lift * 0.32);
+    out.push({ a, ux, uz, nx: -nx * s, nz: -nz * s, L, T, pier, half, rise, spring: b.lift - 0.45 - rise, piers: [pier / 2, L - pier / 2].map((u) => ({ x: a[0] + ux * u + nx * s * T / 2, z: a[1] + uz * u + nz * s * T / 2, hu: pier / 2, hv: T / 2 })) });
+  }
+  return out;
 }
 
 // A wall as straight runs with a height for each.

@@ -213,7 +213,11 @@ export class Physics {
     const L = this.land, bad = (px, pz) => {
       if (!L.within(px, pz)) return true;
       if (b.y - L.at(px, pz) > 1.2 || this.floorAt(px, pz, b.y + b.step) > L.at(px, pz) + 0.3) return false;     // on a bridge or a stair, not on the ground
-      if (L.shore(px, pz) < b.r + 0.25) return true;
+      const wet = L.shore(px, pz); if (wet < b.r + 0.25) {
+        // a floor that goes out over the water level with the bank: the lower road of the bridge, a landing stage
+        const on = (u, v) => this.floorAt(u, v, b.y + b.step) !== null; if (wet <= 0) return !on(px, pz);
+        const gx = L.shore(px + 0.5, pz) - L.shore(px - 0.5, pz), gz = L.shore(px, pz + 0.5) - L.shore(px, pz - 0.5), g = Math.hypot(gx, gz); return g < 1e-4 || !on(px - (gx / g) * (wet + 0.4), pz - (gz / g) * (wet + 0.4));
+      }
       const dx = px - x, dz = pz - z, l = Math.hypot(dx, dz); return l > 1e-5 && L.grade(px, pz, dx / l, dz / l) > 0.95;
     };
     if (!bad(b.x, b.z)) return false;

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mats, blueTiles } from '../houses.js';
 import { surface, farCity, foliage, bark, turf, washing } from '../engine/materials.js';
 import { LAYER } from '../engine/shadows.js';
-import { building, wallRuns, churchFront, span, TILE } from './shape.js';
+import { building, archway, wallRuns, churchFront, span, TILE } from './shape.js';
 import { Batch } from './batch.js';
 import { Arena } from './arena.js';
 import { BODY, SHOT, SIGHT, ALL } from '../engine/physics.js';
@@ -158,7 +158,7 @@ export class City {
   // What stops a body, a bullet or a glance.
   solids(physics) {
     const { map } = this.land;
-    map.buildings.forEach((raw, i) => { const b = building(raw, i, this.land); physics.addPrism(b.p.flat(), b.y - 1, b.y + b.H + 0.4, ALL); if (b.style !== 'church') return;
+    map.buildings.forEach((raw, i) => { const b = building(raw, i, this.land); physics.addPrism(b.p.flat(), b.lift ? b.y + b.lift : b.y - 1, b.y + b.H + 0.4, ALL); for (const f of archway(b)) for (const p of f.piers) physics.addBox(p.x, p.z, p.hu, p.hv, b.y - 1, b.y + b.lift, -Math.atan2(f.uz, f.ux), ALL); if (b.style !== 'church') return;
       const f = churchFront(b, this.land); if (f) physics.addBox(f.mid[0] - f.D[0] * 0.75, f.mid[1] - f.D[1] * 0.75, f.w / 2, 0.75, f.lo - 0.5, b.y + b.H, Math.atan2(f.D[0], f.D[1]), ALL); });
     // the stone under a stair, where its side stands higher than a step: nobody walks in under the treads
     for (const f of this.land.flights) if (!f.steep && f.side > 0.6) for (let i = 0; i < f.n; i++) {

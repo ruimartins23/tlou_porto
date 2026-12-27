@@ -3,7 +3,7 @@
 import earcut from 'three/src/extras/lib/earcut.js';
 import { Quads, Face } from '../engine/quads.js';
 import { facade, opening, washing, rng, WALLS, WOODS, lin } from './front.js';
-import { Heights, building, wallRuns, churchFront, flights, span, TILE } from './shape.js';
+import { Heights, building, archway, wallRuns, churchFront, flights, span, TILE } from './shape.js';
 import { Pen, front, flank, palace, WHITE, DOORS } from './sacred.js';
 
 const mat = (uuid, painted = false) => ({ uuid, userData: { painted } });
@@ -51,6 +51,7 @@ function temple(q, b, near) {
 }
 function house(q, b, near) {
   if (b.style === 'church') return temple(q, b, near);
+  if (b.lift) { arches(q, b, near); return house(q, { ...b, y: b.y + b.lift, H: Math.max(2.6, b.H - b.lift), lift: 0, raised: true }, near); }
   const r = rng(b.i * 7.31 + 3), n = b.p.length, m = M;
   const grand = b.style === 'grand', limed = grand && (/Bolsa|Bispo|Episcopal|São João|Artes/.test(b.name) || (b.stone && r() < 0.35)), pen = near && grand ? new Pen(q, M) : null, big = { color: limed ? WHITE : null, wood: DOORS[Math.floor(r() * 3)], r };
   const color = limed ? WHITE : b.stone || grand ? [0.50, 0.47, 0.41] : WALLS[Math.floor(r() * WALLS.length)], wood = WOODS[Math.floor(r() * WOODS.length)];
@@ -72,17 +73,35 @@ function house(q, b, near) {
     for (let i = 0; i < parts; i++) {
       const w = L / parts, u0 = i * w, P = new Face(q, F.at(u0, 0, 0), U, N);
       let top = -1e9; for (let s = 0; s <= 4; s++) top = Math.max(top, g(u0 + (w * (s + 0.02)) / 4.04, 0.7));
-      const base = Math.max(0, Math.min(H, top - y)), street = H - base > 2.4;
+      const base = Math.max(0, Math.min(H, top - y)), street = !b.raised && H - base > 2.4;
       if (b.ruin) { if (near) facade(m, P, w, H, { r, color, wood, tiles: -1, gutted: true, stone: m.stone, stoneGround, base, street, plain: true }); else windows(q, P, w, H, base, color, e === '2', 0.9); continue; }
       if (pen) palace(new Face(pen, P.o, U, N), w, H, base, { ...big, grand: e === '2' });
       else if (near) facade(m, P, w, H, { r, color: e === '2' ? color : pale, wood, tiles: e === '2' ? tiles : -1, gutted: false, stone: m.stone, stoneGround: b.stone || stoneGround, base, street, plain: e === '1', bays: b.stone ? Math.max(1, Math.round(w / 3)) : undefined, sills: b.stone ? null : (b.sills ||= []) });
-      else windows(q, P, w, H, base, e === '2' ? shown : pale, e === '2', shut);
+      else windows(q, P, w, H, base, e === '2' ? shown : pale, e === '2' && !b.raised, shut);
     }
-    if (near && e === '2' && !b.ruin) { F.block(m.stone, 0, H - 0.34, L, H - 0.02, 0, 0.22); weeds(q, F, L, r, g); }
+    if (near && e === '2' && !b.ruin) { F.block(m.stone, 0, H - 0.34, L, H - 0.02, 0, 0.22); if (!b.raised) weeds(q, F, L, r, g); }
   }
   if (b.ruin) return shell(q, b, near, r);
   if (b.sills) { const s = rng(b.i * 3.7 + 41); if (s() < 0.34) for (const [F, a, z, v] of b.sills) if (s() < 0.3) washing(m, F, a, z, v, s); b.sills = null; }
   roof(q, b, near, r);
+}
+
+// the street goes through under the house: piers and an arch of cut stone at each end, boards and beams overhead
+function arches(q, b, near) {
+  const { y, lift } = b, top = y + lift, stone = near ? M.stone : M.far, grey = [0.47, 0.44, 0.39];
+  for (const f of archway(b)) {
+    for (const p of f.piers) box(q, stone, p.x, p.z, f.ux, f.uz, p.hu, p.hv, y - 0.6, top, grey);
+    const P = (u, v, d) => [f.a[0] + f.ux * u - f.nx * d, y + v, f.a[1] + f.uz * u - f.nz * d], put = (A, B, C, D, o) => { near ? q.quad(o ? M.stone : M.slabs, A, B, C, D) : quadFar(q, A, B, C, D, 0, [0, 0, 0, 0, 0, 0, 0, 0], grey); }, N = near ? 12 : 4;
+    const turn = f.ux * f.nz - f.uz * f.nx < 0, face = (A, B, C, D, o) => (turn ? put(B, A, D, C, o) : put(A, B, C, D, o)), at = (i) => { const t = -Math.cos((Math.PI * i) / N); return [f.L / 2 + f.half * t, f.spring + f.rise * Math.sqrt(Math.max(0, 1 - t * t))]; };
+    for (let i = 0; i < N; i++) {
+      const [u1, v1] = at(i), [u2, v2] = at(i + 1), r1 = Math.min(lift, v1 + 0.34), r2 = Math.min(lift, v2 + 0.34);
+      for (const [d, back] of [[-0.012, 0], [f.T, 1]]) { const F = (A, B, C, D, o) => (back ? face(B, A, D, C, o) : face(A, B, C, D, o)); F(P(u1, v1, d), P(u2, v2, d), P(u2, r2, d), P(u1, r1, d), 1); if (lift - Math.min(r1, r2) > 0.01) F(P(u1, r1, d), P(u2, r2, d), P(u2, lift, d), P(u1, lift, d), 0); }
+      face(P(u1, v1, f.T), P(u2, v2, f.T), P(u2, v2, -0.012), P(u1, v1, -0.012), 1);
+    }
+  }
+  const t = earcut(b.p.flat()), wood = near ? M.planks : M.far; for (let i = 0; i < t.length; i += 3) { let [a, c, e] = [b.p[t[i]], b.p[t[i + 1]], b.p[t[i + 2]]]; if ((c[0] - a[0]) * (e[1] - a[1]) - (c[1] - a[1]) * (e[0] - a[0]) < 0) [c, e] = [e, c]; const v = (s) => [s[0], top - 0.02, s[1]]; if (near) q.quad(wood, v(a), v(c), v(e), v(e), { cast: false }); else quadFar(q, v(a), v(c), v(e), v(e), 0, [0, 0, 0, 0, 0, 0, 0, 0], [0.2, 0.16, 0.12]); }
+  if (!near || b.p.length !== 4) return; const k = b.edges[0] === '0' ? 1 : 0, [A, B, C, D] = [0, 1, 2, 3].map((i) => b.p[(i + k) % 4]), n = Math.max(2, Math.round(Math.hypot(D[0] - A[0], D[1] - A[1]) / 1.1));
+  for (let i = 1; i < n; i++) { const s = i / n, x1 = A[0] + (D[0] - A[0]) * s, z1 = A[1] + (D[1] - A[1]) * s, x2 = B[0] + (C[0] - B[0]) * s, z2 = B[1] + (C[1] - B[1]) * s, l = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / l, uz = (z2 - z1) / l, P = (a, c) => [(x1 + x2) / 2 + ux * a - uz * c, top - 0.24, (z1 + z2) / 2 + uz * a + ux * c]; box(q, M.planks, (x1 + x2) / 2, (z1 + z2) / 2, ux, uz, l / 2, 0.09, top - 0.24, top - 0.02); q.quad(M.planks, P(-l / 2, -0.09), P(l / 2, -0.09), P(l / 2, 0.09), P(-l / 2, 0.09), { cast: false }); }
 }
 
 // What the front of a house is painted has nothing to do with its sides. Nobody was meant to see

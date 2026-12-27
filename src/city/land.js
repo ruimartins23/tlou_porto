@@ -97,6 +97,8 @@ export class Land {
   }
 
   shore(x, z) { return (this._bi(this.shoreMap, x, z) - 128) / 16; }         // metres to the river, up to eight
+  // a street's old place in the list, before some were left out: what is dealt by its number stays where it was
+  seat(i) { for (const g of this.map.gone || []) if (g <= i) i++; return i; }
   within(x, z) { const b = this.box; return x > b.x1 && x < b.x2 && z > b.z1 && z < b.z2; }
   floor(x, z) { return this.within(x, z) && this.shore(x, z) > 0 ? this.at(x, z) : null; }
   grade(x, z, dx, dz) { return (this.at(x + dx * 0.7, z + dz * 0.7) - this.at(x, z)) / 0.7; }
