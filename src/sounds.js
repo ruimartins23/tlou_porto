@@ -15,6 +15,7 @@ const BOOK = {
   brickLand: [B('brick', 0.72, 7, 70, 0.08)], brickHit: [B('fall', 0.5, 6, 50, 0.08, 1.25), B('brick', 0.32, 6, 50, 0.08)], bottleBreak: [B('glass', 0.7, 8, 80)],
   molotov: [B('glass', 0.72, 8, 90), B('blaze', 0.75, 9, 90)], takedown: [B('cloth', 0.8, 3, 14), B('fall', 0.22, 3, 14, 0.05, 1.3)],
   chip: [B('chip', 0.62, 7, 70, 0.12)], clang: [B('clang', 0.6, 9, 90, 0.12)], splinter: [B('splinter', 0.6, 7, 60, 0.1)],
+  gullCall: [B('gull', 0.5, 18, 170, 0.08)], crowCall: [B('crow', 0.42, 18, 170, 0.07)], gullUp: [B('gull', 0.42, 12, 90, 0.08, 1.05)], crowUp: [B('crow', 0.45, 12, 90, 0.07)], wings: [B('wings', 0.85, 8, 70, 0.07)],
   plankWall: [B('splinter', 0.62, 5, 40, 0.1, 0.8), B('chip', 0.25, 5, 40, 0.1)],
 };
 // things done with the hands take a moment: [seconds in, recording]

@@ -174,21 +174,25 @@ export class GameAudio {
 
   // a zone-flavoured one-shot: gulls on the water, crows in the streets, drips indoors,
   // iron complaining on the bridge, masonry letting go somewhere out of sight
+  // somewhere up over the roofs, in no particular direction
+  afar() { const p = this.listener?.position; if (!p) return null; const a = Math.random() * 6.283, d = 14 + Math.random() * 45; return { x: p.x + Math.cos(a) * d, y: p.y + 8 + Math.random() * 14, z: p.z + Math.sin(a) * d }; }
+
   ambientSpot() {
     const z = this.zone;
     const r = Math.random();
     if (z === 'ribeira') {
-      if (r < 0.5) { this.blip(1500 + Math.random() * 400, 0.5, 0.05, 'sawtooth', 0, 900); this.blip(1300, 0.4, 0.035, 'sawtooth', 0.42, 800); }
+      if (r < 0.7) this.play('gullCall', this.afar());
       else this.noiseBurst(1.4, 0.03, 420, 0, 'lowpass');
     } else if (z === 'station' || z === 'caves' || z === 'market') {
       if (r < 0.55) { this.blip(2100, 0.05, 0.05, 'sine', 0, 700); }        // a drip
       else if (r < 0.8) this.noiseBurst(0.9, 0.025, 220, 0, 'lowpass');      // settling dust
       else this.blip(120, 0.7, 0.035, 'triangle', 0, 80);                    // something shifting
     } else if (z === 'bridge') {
-      if (r < 0.5) { this.blip(180, 1.6, 0.05, 'sawtooth', 0, 120); }        // iron groan
+      if (r < 0.35) { this.blip(180, 1.6, 0.05, 'sawtooth', 0, 120); }        // iron groan
+      else if (r < 0.7) this.play('gullCall', this.afar());
       else this.noiseBurst(1.8, 0.03, 300, 0, 'lowpass');
     } else {
-      if (r < 0.35) this.crowCry();
+      if (r < 0.3) this.play('crowCall', this.afar());
       else if (r < 0.6) this.noiseBurst(1.6, 0.028, 500, 0, 'lowpass');      // distant collapse
       else this.blip(90, 1.1, 0.03, 'triangle', 0, 60);                      // a timber giving
     }
@@ -370,8 +374,8 @@ export class GameAudio {
       case 'wings': {      // a flock going up: a clatter that comes apart into single beats
         for (let i = 0, at = 0; i < 26; i++) { const k = 1 - i / 26; this.noiseBurst(0.035 + Math.random() * 0.03, 0.17 * k * (0.5 + Math.random() * 0.5), 900 + Math.random() * 1500, at, 'bandpass'); at += 0.022 + Math.random() * (0.03 + 0.06 * (1 - k)); }
         break; }
-      case 'crowUp': this.crowCry(); break;
-      case 'gullUp': for (const [f, at] of [[1500, 0.1], [1380, 0.42], [1290, 0.7]]) this.blip(f + Math.random() * 120, 0.26, 0.06, 'sawtooth', at, f * 0.62); break;
+      case 'crowUp': case 'crowCall': this.crowCry(); break;
+      case 'gullUp': case 'gullCall': for (const [f, at] of [[1500, 0.1], [1380, 0.42], [1290, 0.7]]) this.blip(f + Math.random() * 120, 0.26, 0.06, 'sawtooth', at, f * 0.62); break;
       case 'swing':
         // a real whoosh — air moving past the plank
         this.noiseBurst(0.16, 0.14, 1700, 0, 'bandpass');
