@@ -6,6 +6,16 @@ import * as THREE from 'three';
 const STYLE = { ponytail01: { from: 0.05, back: 0.1, loose: 1, stiff: 0.2, wisps: 30, fringe: 1 }, braid01: { from: -0.045, back: 0.05, loose: 0.62, stiff: 0.3, wisps: 28, fringe: 0 }, bob01: { wisps: 44 }, short01: { wisps: 0 }, short02: { wisps: 34 }, short03: { wisps: 20 }, short04: { wisps: 20 } };
 const rng = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
+// Where a sheet of hair ends on the forehead it was given a rolled edge, a millimetre tall. The hair dips into the skin
+// just before it, so all that showed was a wire lying on the face, apart from the hair. It goes.
+export function trim(g) {
+  const P = g.attributes.position, U = g.attributes.uv, I = g.index, ids = new Map(), id = (i) => { const k = `${P.getX(i)},${P.getY(i)},${P.getZ(i)}`; if (!ids.has(k)) ids.set(k, ids.size); return ids.get(k); }, edges = new Map(), key = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const hair = (i) => U.getX(i) < 0.4999 && U.getY(i) > 0.5, tris = []; for (let t = 0; t < I.count; t += 3) { const v = [I.getX(t), I.getX(t + 1), I.getX(t + 2)]; if (!hair(v[0])) continue; const w = v.map(id), e = [0, 1, 2].map((k) => key(w[k], w[(k + 1) % 3])); for (const k of e) edges.set(k, (edges.get(k) || 0) + 1);
+    if (P.getZ(v[0]) < 0.06) continue; a.fromBufferAttribute(P, v[0]); b.fromBufferAttribute(P, v[1]).sub(a); c.fromBufferAttribute(P, v[2]).sub(a); const long = Math.max(b.length(), c.length(), b.distanceTo(c)), tall = b.clone().cross(c).length() / long; if (tall < 0.0013 && long > 0.004) tris.push({ t, e }); }
+  const rim = new Set(tris.filter((o) => o.e.some((k) => edges.get(k) === 1)).flatMap((o) => o.e)), gone = new Set(tris.filter((o) => o.e.some((k) => rim.has(k))).map((o) => o.t)); if (!gone.size) return;
+  const out = []; for (let t = 0; t < I.count; t += 3) if (!gone.has(t)) out.push(I.getX(t), I.getX(t + 1), I.getX(t + 2)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(out), 1));
+}
+
 export function hairOf(g, meta) {
   const how = STYLE[meta.hair], P = g.attributes.position, U = g.attributes.uv, N = g.attributes.normal, I = g.index, n = P.count, none = { g, dress: (o) => o, tail: null }; if (!how) return none;
   const hair = (i) => U.getX(i) < 0.4999 && U.getY(i) > 0.5, head = meta.bones.findIndex((b) => b.name === 'head'), H = meta.bones[head].at;

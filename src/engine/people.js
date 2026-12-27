@@ -8,10 +8,11 @@ import * as THREE from 'three';
 import {
   bool, texture, uv, uniform, mix, smoothstep, float, vec2, vec3, normalMap, positionWorld, normalWorldGeometry, normalize,
   positionGeometry, step, dot, interleavedGradientNoise, screenCoordinate, positionView, positionLocal, positionPrevious, normalView,
-  dFdx, dFdy, attribute, select, max, sin, pow, vec4, clamp, cameraViewMatrix, cameraPosition, cameraProjectionMatrix, modelWorldMatrix, normalLocal, screenSize, Fn,
+  dFdx, dFdy, fract, atan, cross, sign, attribute, select, max, sin, pow, vec4, clamp, cameraViewMatrix, cameraPosition, cameraProjectionMatrix, modelWorldMatrix, normalLocal, screenSize, Fn,
 } from 'three/tsl';
 import { NOISE, skySeen, sunAt, overcast } from './materials.js';
-import { hairOf } from './hair.js';
+import { hairOf, trim } from './hair.js';
+import { eyesOf, looking, Eyes } from './eyes.js';
 import { wind, gustAt, FROM_SEA, now, was } from './wind.js';
 import { fray, thread, calm } from './thread.js';
 import { track, tex, BASE } from './assets.js';
@@ -39,8 +40,8 @@ function unpack(buf, meta) {
   g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(buf, n * 16, n * 4), 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(buf, n * 20, n * 4), 4, true));
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, n * 24, meta.indices), 1));
-  const far = coarse(g), hair = hairOf(g, meta);
-  return { g: hair.g, meta, far: hair.dress(far), tail: hair.tail };
+  if (meta.strands) trim(g); const far = coarse(g), hair = hairOf(g, meta), eyes = eyesOf(hair.g), light = hair.dress(far); light.setAttribute('lid', hair.g.attributes.lid);
+  return { g: hair.g, meta, far: light, tail: hair.tail, eyes };
 }
 
 // The same body for when it is a street away: corners that fall in the same small cell of
@@ -79,6 +80,15 @@ function combed(relief, colour, only, stray) {
   const sun = vec3(1.0, 0.80, 0.56).mul(ring(L, wander.sub(0.07), 110).mul(0.10)).add(colour.mul(vec3(1.0, 0.76, 0.5)).mul(ring(L, wander.add(0.11), 16)).mul(1.5)).mul(lit);
   const sky = vec3(0.62, 0.72, 0.86).mul(ring(up, wander, 26).mul(0.045)).add(colour.mul(ring(up, wander.add(0.1), 9)).mul(0.22)).mul(skySeen(positionWorld, normalize(normalWorldGeometry)));
   return { N, shine: sun.add(sky).mul(only) };
+}
+
+// The streaks of a cropped head, and the way light falls across them, for bodies that brought no combed hair.
+function cropped(id, strands) {
+  if (strands || !DATA[id].meta.hair) return null; const H = DATA[id].meta.bones.find((b) => b.name === 'head').at, d = positionGeometry.sub(vec3(0, H[1] + 0.105, H[2] + 0.005)), back = vec3(d.x, d.y.mul(0.9).sub(d.z.mul(0.44)), d.z.mul(0.9).add(d.y.mul(0.44)));
+  const round = atan(back.x, back.z).div(6.28318), down = back.y.div(back.length()), near = smoothstep(9, 3, positionView.length()), at = (u, v) => texture(NOISE, vec2(round.mul(u), down.mul(v)));
+  const lock = mix(float(0.5), smoothstep(0.33, 0.67, at(3, 0.09).r.mul(0.42).add(at(8, 0.2).g.mul(0.58))), near).toVar();
+  const bent = (off) => { const px = dFdx(positionView).toVar(), py = dFdy(positionView).toVar(), N = normalView.toVar(), a = cross(py, N), b = cross(N, px), det = dot(px, a).toVar(), h = lock.mul(float(1).sub(off)).mul(0.0030); return normalize(det.abs().mul(N).sub(a.mul(dFdx(h)).add(b.mul(dFdy(h))).mul(sign(det)))); };
+  return { lock, bent };
 }
 
 // What hangs free of the head: `sway` says how far along the tail a point is and which lock it
@@ -127,6 +137,10 @@ function dress(id) {
   // the scan's iris is a deep red: the colour goes, its pattern stays, and it comes out hazel brown
   const alive = mix(c.mul(1.25), vec3(0.72, 0.40, 0.17).mul(c.r).mul(1.15).add(vec3(0.006, 0.004, 0.002)), smoothstep(0.015, 0.06, c.r.sub(c.b))), clouded = mix(c.mul(vec3(0.62, 0.40, 0.33)), vec3(0.36, 0.37, 0.33), sat.mul(0.8));
   c = mix(c, mix(alive, clouded, U.rot), eye);
+  // Cropped heads were cast smooth, like a cap. Hair grows out from the crown: streaks that run down from it, some
+  // darker than others, each with a side to it; and on the dead it has come out in handfuls.
+  const crown = cropped(id, strands), shorn = crown ? smoothstep(0.50, 0.57, n2.r.mul(0.5).add(n1.g.mul(0.5)).add(n3.b.sub(0.5).mul(0.16))).mul(U.rot).mul(hair).toVar() : float(0);
+  if (crown) c = mix(c.mul(mix(float(1), crown.lock.mul(1.25).add(0.38), hair)), dead.add(vec3(0.10, 0.085, 0.065)).mul(mix(vec3(1), vec3(0.62, 0.40, 0.33), smoothstep(0.4, 0.7, n3.r))).mul(0.62), shorn);
   // mud climbs from the hem; damp and soot settle in patches
   const mud = smoothstep(0.95, 0.05, P.y.add(n1.r.mul(0.7)).sub(0.2)).mul(0.8).add(smoothstep(0.5, 0.8, n1.b).mul(0.7)).mul(U.dirt).min(1).mul(float(1).sub(eye));
   c = mix(c, vec3(0.085, 0.068, 0.048).mul(n2.g.mul(0.8).add(0.6)), mud.mul(mix(float(0.45), float(0.88), cloth)));
@@ -140,16 +154,18 @@ function dress(id) {
   m.alphaTest = 0.45;
   // somebody standing right in front of the lens is let through, grain by grain; their shadow stays (follow.js)
   m.maskNode = U.thin.lessThan(interleavedGradientNoise(screenCoordinate.xy.add(thread.mul(5.588238))).mul(0.98).add(0.01)); m.maskShadowNode = bool(true);
-  m.roughnessNode = mix(mix(mix(mix(float(0.86), mix(float(0.44), float(0.66), n3.g), skin), float(strands ? 0.8 : 0.55), hair), float(0.34), gore.mul(0.8)), mix(float(0.09), float(0.3), U.rot), eye);
+  m.roughnessNode = mix(mix(mix(mix(float(0.86), mix(float(0.44), float(0.66), n3.g), skin), float(strands ? 0.8 : 0.9), hair), float(0.34), gore.mul(0.8)), mix(float(0.09), float(0.3), U.rot), eye);
   const lid = c.mul(eye).mul(mix(float(0.10), float(0.05), U.rot));      // the light that gets in under a lid
   m.emissiveNode = lid;
   m.metalnessNode = float(0);
   const relief = texture(tex(`people/${id}_n`)); m.normalNode = normalMap(vec3(relief.xy.add(weave.rg.sub(0.5).mul(worn).mul(0.55)), relief.z), vec2(1, 1));
+  if (crown) m.normalNode = normalize(mix(m.normalNode, crown.bent(shorn), hair));      // (mixed, not chosen: a branch would keep what they share to itself)
   if (strands) {
     const stray = step(1.5, attribute('sway', 'vec2').y); m.colorNode = c = mix(c, c.mul(1.5), stray);      // one hair alone lets the light through
     const { N, shine } = combed(relief, c, hair, stray); m.normalNode = select(hair.greaterThan(0.5), N, m.normalNode); m.emissiveNode = lid.add(shine.mul(hair));
   }
   if (tail) m.positionNode = swinging(own);
+  if (DATA[id].eyes) looking(m, DATA[id].eyes, own('gaze', new THREE.Vector4()), crown ? U.rot.mul(hair).mul(fract(U.seed.mul(7.31)).mul(0.0065).add(0.0025)).mul(DATA[id].g.attributes.sway ? step(attribute('sway', 'vec2').y, 1.5) : 1) : null);
   m.aoNode = skySeen(positionWorld, normalize(normalWorldGeometry));
   m.side = THREE.DoubleSide;               // hair and hems are single sheets
   WEAR.set(id, m);
@@ -181,7 +197,8 @@ export class Body {
     this.hipY = list[0].position.y; this.hipZ = list[0].position.z;
     const { rot = 0, dirt = 0.4, tint = '#ffffff', seed = 0, blood = 0 } = look;
     const mesh = this.mesh = new THREE.SkinnedMesh(g, dress(id));
-    mesh.userData.look = { rot, dirt, blood, seed, thin: 0, tint: new THREE.Color(tint), swing: new THREE.Vector4(), swung: new THREE.Vector4() };
+    mesh.userData.look = { rot, dirt, blood, seed, thin: 0, tint: new THREE.Color(tint), swing: new THREE.Vector4(), swung: new THREE.Vector4(), gaze: new THREE.Vector4() };
+    this.eyes = DATA[id].eyes ? new Eyes(DATA[id].eyes, seed) : null; this.regard = null;      // regard: a point to look at
     this.tail = DATA[id].tail; this.lock0 = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, sx: 0, sz: 0, ux: 0, uz: 0, on: false };
     mesh.add(list[0]);
     mesh.updateMatrixWorld(true);
@@ -317,6 +334,7 @@ export class Body {
       if (s.fall > 0) this._restArms(floor, ease(Math.max(0, Math.min(1, (s.fall - 0.35) / 0.5))));
     }
     this._apply(); this._hair(dt);
+    if (this.eyes && this.mesh.geometry !== this.far) { const L = this.mesh.userData.look, on = this.regard || (Body.seen && Body.hero !== this && Body.seen.distanceToSquared(this.group.position) < 81 ? Body.seen : null); this.eyes.step(dt, L.gaze, this.bones.head, on, L.rot > 0.5, s.fall > 0.2); }
   }
 
   _moved(dt) {

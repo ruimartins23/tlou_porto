@@ -29,7 +29,7 @@ import { Navigator } from './engine/nav.js';
 import { light, groundMaterial, clock as gameClock } from './engine/materials.js';
 import { stage } from './engine/stage.js';
 import { rehearse } from './engine/rehearse.js';
-import { loadCast } from './bodies.js';
+import { loadCast, eyesOn } from './bodies.js';
 import { loadRooms, skyAt, enterRoom } from './engine/skylight.js';
 import { Land } from './city/land.js';
 import { City, stackOf } from './city/city.js';
@@ -817,7 +817,7 @@ function tick(dt) {
       { const h = Math.max(0, Math.min(1, (40 - player.health) / 28)); engine.u.hurt.value += (h - engine.u.hurt.value) * Math.min(1, dt * 2.5); }
       const pulse = 0.5 + 0.5 * Math.sin(t * 5);
 
-      player.regard = story.regard(); player.update(dt, scene, enemies);
+      player.regard = story.regard(); ines.body.regard = player.regard; eyesOn(ines.body); player.update(dt, scene, enemies);
       weapons.atEase = ui.holding || (ui.dialogueActive && !ui.hushed && !weapons.busy && !player.running);
       follow.update(dt, player, viewNow(), { baseFov: Settings.fov, calm: Settings.reducedMotion }); weapons.update(dt); ines.sight = weapons.aiming || ines.front > 0 ? weapons.sight : null; ines.update(dt);
       story.update(t, dt, player.position);

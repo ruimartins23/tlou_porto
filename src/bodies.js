@@ -6,6 +6,9 @@ import { surface } from './engine/materials.js';
 
 export const loadCast = () => loadPeople(['man1', 'man2', 'man3', 'man4', 'man5', 'man6', 'woman1', 'woman2', 'amelia', 'amparo', 'beatriz', 'ines']);
 
+// Whoever is near looks at this one, as people do.
+export function eyesOn(body) { Body.hero = body; (Body.seen ||= new THREE.Vector3()).setFromMatrixPosition(body.bones.head.matrixWorld); Body.seen.y += 0.07; }
+
 // Per-body variation is drawn from where a body stands, never from Math.random, so the
 // same street holds the same dead every time.
 export function bodyRng(seed) {
