@@ -44,8 +44,16 @@ export function facade(m, F, W, H, o) {
       F.rect(wm, a, V1, z, top, 0, wo); if (lo > 0) F.rect(wm, a, row.v, z, V0, 0, wo);
       if (o.sills && lo > 0.5 && row.kind !== 'ground') o.sills.push([F, a, z, V0]);
       opening(m, F, a, V0, z, V1, { r, door, wood: o.wood, ground: row.kind === 'ground', S, gutted: o.gutted, floor: row.v });
+      { // the rain under a sill, the soot over a burnt-out window, and what was painted below the shop windows
+        const q = chance(F, a, V0, 1), p = chance(F, a, V0, 2), f = 0.7 + p * 0.3;
+        if (o.gutted && q < 0.5) mark(m, F, MARK.soot, c, V1 + 0.62, w + 1.1, 1.9, 0.014, 1);
+        else if (row.kind !== 'ground' && lo > 0.5 && q < 0.7) mark(m, F, MARK.rain, c, V0 - 0.62 * f, w * (0.9 + p * 0.5), 1.24 * f, 0.011, 1);
+        else if (row.kind === 'ground' && lo > 0.5 && q < 0.32) mark(m, F, pick([MARK.tags, MARK.tags, MARK.river, MARK.scraps, MARK.shots], p), c + (p - 0.5) * 0.2, row.v + 0.40, 0.74, 0.74, 0.012, 1, (q - 0.16) * 0.3);
+      }
       if (balconies && !long && !o.gutted) balcony(m, F, Math.max(0.05, a - 0.3), Math.min(W - 0.05, z + 0.3), V0 - 0.06, r);
     }
+    // between the doors of a side street there is room for a big one
+    if (o.plain && row.kind === 'ground') { const gap = pitch - Math.min(1.5, pitch - 0.5) - 0.5; if (gap > 0.95) for (let b = 1; b < bays; b++) { const u = b * pitch, q = chance(F, u, row.v, 5), p = chance(F, u, row.v, 6), k = Math.min(gap, 1.9) * (0.8 + p * 0.2); if (q < 0.34) mark(m, F, pick([MARK.piece, MARK.tags, MARK.crow, MARK.theyHear, MARK.mother, MARK.scraps, MARK.scraps, MARK.shots], p), u, row.v + 0.55 + k / 2 + p * 0.3, k, k, 0.013, 1, (q - 0.17) * 0.4); } }
     if (long && !o.gutted) { const e = Math.max(0.05, (pitch - Math.min(1.08, pitch - 0.62)) / 2 - 0.29); balcony(m, F, e, W - e, row.v, r); }
     if (!o.plain && row.kind !== 'top' && row.v + row.h < H - 0.5 && r() < 0.7) F.block(S, 0, row.v + row.h - 0.17, W, row.v + row.h - 0.02, 0, 0.07);
   }
@@ -53,6 +61,23 @@ export function facade(m, F, W, H, o) {
   // corner stones and the pipe that drains the roof
   F.block(S, 0.01, v, 0.24, H, 0, 0.035); F.block(S, W - 0.24, v, W - 0.01, H, 0, 0.035);
   if (!o.gutted && r() < 0.8) { const u = r() < 0.5 ? 0.02 : W - 0.09; F.block(m.iron, u, v + 0.15, u + 0.07, H - 0.02, 0.036, 0.11); }
+}
+
+// What people stuck or painted on a wall, and what the rain and the fire left there: one picture off a sheet of
+// sixteen (tools/marks.mjs), w metres out from the wall. It chooses for itself, so that nothing else on the house changes.
+export const MARK = { curfew: 0, missing: 1, health: 2, feast: 3, searched: 4, keepOut: 5, theyHear: 6, crow: 7, piece: 8, tags: 9, river: 10, mother: 11, rain: 12, shots: 13, soot: 14, scraps: 15 };
+export function mark(m, F, k, u, v, w, h, out = 0.012, tint = 1, lean = 0) {
+  if (!m.mark) return; const X = (k % 4) / 4, Y = 1 - Math.floor(k / 4) / 4, e = 0.003, c = Math.cos(lean), s = Math.sin(lean), at = (a, b) => F.at(u + a * c - b * s, v + b * c + a * s, out);
+  F.m.quad(m.mark, at(-w / 2, -h / 2), at(w / 2, -h / 2), at(w / 2, h / 2), at(-w / 2, h / 2), { cast: false, color: [tint, tint, tint], uv: [X + e, Y - 0.25 + e, X + 0.25 - e, Y - 0.25 + e, X + 0.25 - e, Y - e, X + e, Y - e] });
+}
+const chance = (F, u, v, k) => { const [x, y, z] = F.at(u, v), s = Math.sin(x * 12.99 + y * 47.3 + z * 78.23 + k * 37.7) * 43758.5453; return s - Math.floor(s); };
+const pick = (list, q) => list[Math.min(list.length - 1, Math.floor(q * list.length))];
+
+// a notice at eye level on a shut door, or what the army sprayed after they had been through the house
+function notices(m, F, a, lo, z, hi, out, pair) {
+  const w = z - a, q = chance(F, a, lo, 3), p = chance(F, a, lo, 4), y = Math.max(lo + 0.5, Math.min(hi - 0.42, lo + 1.42));
+  if (q < 0.27) mark(m, F, pick([MARK.curfew, MARK.missing, MARK.health, MARK.feast, MARK.curfew, MARK.scraps], p), (a + z) / 2 + (pair ? w * 0.24 * (p < 0.5 ? -1 : 1) : 0), y, 0.54, 0.54, out, 0.9, (chance(F, z, lo, 5) - 0.5) * 0.12);
+  else if (q < 0.44) { const k = Math.min(1.02, w - 0.05, hi - lo - 0.1); mark(m, F, pick([MARK.searched, MARK.searched, MARK.keepOut, MARK.theyHear, MARK.tags], p), (a + z) / 2, Math.min(hi - k / 2, y - 0.08), k, k, out); }
 }
 
 // What was drying under a window the day everybody left: two iron arms, a cord, and what is still pegged to it.
@@ -104,6 +129,8 @@ export function opening(m, F, a, lo, z, hi, { r, door, wood, ground, S, gutted, 
       const x1 = a + (w / n) * i + 0.09, x2 = a + (w / n) * (i + 1) - 0.09;
       for (const [p, q] of [[0.08, 0.36], [0.42, 0.94]]) F.block(m.paint, x1, lo + (f - lo) * p, x2, lo + (f - lo) * q, -D + 0.04, -D + 0.075, c);
     }
+    // a notice at eye level, or what the army sprayed after they had been through the house
+    notices(m, F, a, lo, z, f, -D + 0.083, n > 1);
     return;
   }
   if (state < 0.25) {                                          // boarded from outside
@@ -123,6 +150,7 @@ export function opening(m, F, a, lo, z, hi, { r, door, wood, ground, S, gutted, 
       F.rect(m.paint, x1, lo, x2, hi, -D + 0.05, { ...c, cast: false });
       for (const [p, q] of [[0.05, 0.3], [0.35, 0.62], [0.67, 0.95]]) F.block(m.paint, x1 + 0.07, lo + h * p, x2 - 0.07, lo + h * q, -D + 0.05, -D + 0.075, c);
     }
+    if (ground) notices(m, F, a, lo, z, hi, -D + 0.083, true);
     return;
   }
   // a pair of casements with small panes, some of them out

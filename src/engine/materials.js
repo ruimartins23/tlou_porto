@@ -395,6 +395,15 @@ export function foliage() {
 }
 
 // Washing nobody took in. How far below the line a corner hangs is told by its normal, which is that much too short.
+// Paper and paint on a wall. Thin things: where the paint is thin each pixel is there some of the time, and what is
+// under it, brick or board, wears through first where the noise says the surface stands proud.
+export function painted() {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, alphaTest: 0.5 }), t = texture(tex('marks', true), attribute('uv', 'vec2')), n = texture(NOISE, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).div(0.34)), f = texture(NOISE, vec2(positionWorld.x.sub(positionWorld.z), positionWorld.y).div(0.09));
+  const worn = smoothstep(0.62, 0.86, n.r.mul(0.65).add(f.g.mul(0.35))); m.name = 'painted';
+  m.colorNode = t.rgb.mul(attribute('color', 'vec3')).mul(n.g.mul(0.3).add(0.78)).mul(0.86);
+  m.opacityNode = t.a.mul(float(1).sub(worn.mul(0.85))).add(grain.mul(0.96)); m.aoNode = skySeen(positionWorld, normalize(normalWorldGeometry)); m.userData.painted = true; return m;
+}
+
 export function washing() {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.92, alphaTest: 0.5 }), t = texture(tex('washing', true), attribute('uv', 'vec2')), dye = attribute('color', 'vec3'), n = attribute('normal', 'vec3');
   const f = flown(max(float(0.999).sub(n.length()), 0).mul(2.5), normalize(n)); m.name = 'washing'; m.positionNode = f.at;

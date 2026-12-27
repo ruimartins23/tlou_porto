@@ -2,13 +2,13 @@
 // city either as you see it from a doorstep or as you see it from across the river.
 import earcut from 'three/src/extras/lib/earcut.js';
 import { Quads, Face } from '../engine/quads.js';
-import { facade, opening, washing, rng, WALLS, WOODS, lin } from './front.js';
+import { facade, opening, washing, mark, MARK, rng, WALLS, WOODS, lin } from './front.js';
 import { Heights, building, archway, wallRuns, churchFront, flights, span, TILE } from './shape.js';
 import { Pen, front, flank, palace, WHITE, DOORS } from './sacred.js';
 
 const mat = (uuid, painted = false) => ({ uuid, userData: { painted } });
-const M = { wall: mat('wall', true), tiles: [0, 1, 2, 3].map((i) => mat('tiles' + i)), slabs: mat('slabs'), stone: mat('stone'), plinth: mat('plinth'), roof: mat('roof'), iron: mat('iron'), planks: mat('planks'), zinc: mat('zinc'), paint: mat('paint', true), glass: mat('glass', true), dark: mat('dark', true), rail: mat('rail'), far: mat('far', true), rubble: mat('rubble'), steps: mat('steps'), bark: mat('bark'), bough: mat('bough'), leaf: mat('leaf', true), wash: mat('wash', true), tuft: mat('tuft', true), ashlar: mat('ashlar'), azul: mat('azul') };
-const TILED = ['#5f7ba6', '#7f9a7c', '#6d86a4', '#7f9bb0'].map((c) => lin(c)), SOLID = new Set(['rail', 'leaf', 'tuft', 'bough', 'wash']);
+const M = { wall: mat('wall', true), tiles: [0, 1, 2, 3].map((i) => mat('tiles' + i)), slabs: mat('slabs'), stone: mat('stone'), plinth: mat('plinth'), roof: mat('roof'), iron: mat('iron'), planks: mat('planks'), zinc: mat('zinc'), paint: mat('paint', true), glass: mat('glass', true), dark: mat('dark', true), rail: mat('rail'), far: mat('far', true), rubble: mat('rubble'), steps: mat('steps'), bark: mat('bark'), bough: mat('bough'), leaf: mat('leaf', true), wash: mat('wash', true), tuft: mat('tuft', true), mark: mat('mark', true), ashlar: mat('ashlar'), azul: mat('azul') };
+const TILED = ['#5f7ba6', '#7f9a7c', '#6d86a4', '#7f9bb0'].map((c) => lin(c)), SOLID = new Set(['rail', 'leaf', 'tuft', 'bough', 'wash', 'mark']);
 let land, list, walls, trees, stairs, spots, cells;
 
 self.onmessage = ({ data }) => {
@@ -237,12 +237,22 @@ function shell(q, b, near, r) {
 }
 
 // ------------------------------------------------------------------ what stands about
+// A long blank wall gets written on. Which side, what and where come from where the wall stands.
+function scrawl(q, w, ux, uz, x, z) {
+  const r = rng(w.x1 * 7.3 + w.z1 * 3.1); for (const s of [-1, 1]) {
+    if (r() > (w.kind === 'cordon' ? 0.3 : 0.15) || w.L < 2.2) continue; const N = [-uz * s, 0, ux * s], g = land.at(x + N[0] * (w.t / 2 + 0.6), z + N[2] * (w.t / 2 + 0.6)), high = w.y2 - g; if (high < 1.2) continue;
+    const size = Math.min(2.3, high * 0.92, w.L * 0.85) * (0.75 + r() * 0.25), k = [MARK.piece, MARK.piece, MARK.tags, MARK.theyHear, MARK.crow, MARK.shots, MARK.mother, MARK.river, MARK.keepOut][Math.floor(r() * 9)], F = new Face(q, [x + N[0] * w.t / 2, g, z + N[2] * w.t / 2], [N[2], 0, -N[0]], N);
+    mark(M, F, k, (r() - 0.5) * (w.L - size) * 0.8, Math.min(high - size / 2 - 0.04, size / 2 + 0.12 + r() * 0.5), size, size, w.kind === 'cordon' ? 0.012 : 0.014, 1, (r() - 0.5) * 0.08);
+  }
+}
+
 function wall(q, w, near) {
   const ux = (w.x2 - w.x1) / w.L, uz = (w.z2 - w.z1) / w.L, x = (w.x1 + w.x2) / 2, z = (w.z1 + w.z2) / 2;
   if (w.kind === 'fence') { if (!near) return; const a = [w.x1, w.b1, w.z1], b = [w.x2, w.b2, w.z2]; q.quad(M.rail, a, b, [b[0], b[1] + w.h, b[2]], [a[0], a[1] + w.h, a[2]], { us: Math.max(1, Math.round(w.L / 0.6)), vs: 1 });
     for (const [is, x, y, z] of [[w.post, ...a], [w.last, ...b]]) if (is) box(q, M.iron, x, z, ux, uz, 0.028, 0.028, y, y + w.h + 0.07);      // the posts it hangs on
     return; }
   if (!near) { box(q, M.far, x, z, ux, uz, w.L / 2 + 0.02, w.t / 2, w.y1, w.y2, [0.36, 0.34, 0.30]); return; }
+  if (w.kind !== 'abutment' && w.kind !== 'parapet') scrawl(q, w, ux, uz, x, z);
   if (w.kind === 'cordon') {      // three slabs of concrete dropped between posts, iron on top, sheets where it was mended
     const r = rng((w.x1 * 31 + w.z1 * 17) | 0), H = (w.y2 - w.y1) / 3, dull = [0.5, 0.49, 0.46];
     for (let k = 0; k < 3; k++) box(q, M.stone, x + (r() - 0.5) * 0.02, z + (r() - 0.5) * 0.02, ux, uz, w.L / 2, w.t / 2 - (k % 2) * 0.025 - 0.02, w.y1 + H * k, w.y1 + H * (k + 1) - 0.03);
