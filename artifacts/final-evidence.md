@@ -951,3 +951,20 @@ The 128 are where the map ends and where houses stand on a mapped line; none is 
 where neighbours differed the graphics card took the jump for a huge distance and used the smallest, one-colour copy of
 the picture. The size is now worked out from the ground itself.
 
+## Streets in Gaia that ran into houses
+
+34 walks stopped short inside the town, at 18 places. Now 11 do, and none of those is a shut street: they are parked
+cars in the open that can be walked round, and paths that end at the edge of the quay.
+
+- **Two houses stand over a street**, in Rua da Barroca and in the lane behind Rua Primeiro de Maio. Their ground
+  floor is an archway now: a pier each side, an arch of cut stone at both ends, boards and beams overhead, and the
+  street paved through (`lift` in `building()`, `archway()` in `src/city/shape.js`).
+- **Thirteen lines of the map** clipped a corner, a bridge pier or the port lodge. `artifacts/reroute.mjs` finds the
+  shortest open way round and `tools/detours.json` keeps it. Seven more ran wholly inside a building and are left out.
+- **The lower road of the bridge** hung two metres over both squares, so nobody could step on it, and walkers in Gaia
+  met its underside. Each end lies level with its own square now, starts at the water's edge, and the quay wall and
+  the low bracing of the arch stop on either side of it. Both stumps can be walked to the break and back.
+- A floor that goes out over the water level with the bank is no longer taken for the river (`_bank` in `physics.js`).
+- Nobody parks a car where it would leave less than a metre to get by.
+
+`artifacts/opencheck.mjs` walks the nine places both ways, then every street and stair in Gaia.

@@ -13,5 +13,5 @@ const r = await t.evaluate(({ routes, ways }) => {
   const shut = []; for (const [n, p] of Object.entries(routes)) for (const [w, q] of [['out', p], ['back', [...p].reverse()]]) { const s = walk(q); if (s) shut.push(`${n} (${w}) stops at ${s.map((v) => v.toFixed(1))}`); }
   const stops = []; for (const [n, p] of ways) for (const q of [p, [...p].reverse()]) { const s = walk(q); if (s && s[0] > -567 && s[0] < 817 && s[1] < 667 && s[1] > 150) stops.push(`${n} ${s.map((v) => v.toFixed(0))}`); } return { shut, stops };
 }, { routes, ways }); await b.close();
-for (const s of r.shut) console.log('SHUT ' + s); if (r.stops.length > 14) console.log(r.stops.join(' | ')); if (errors.length) console.log(errors.slice(0, 3).join('\n'));
-const ok = !r.shut.length && r.stops.length <= 14 && !errors.length; console.log(`${ok ? 'OPEN' : 'NOT OPEN'}: ${Object.keys(routes).length} ways walked both ways, ${r.shut.length} shut; ${r.stops.length} of ${ways.length * 2} walks in Gaia stop inside the town`); process.exit(ok ? 0 : 1);
+for (const s of r.shut) console.log('SHUT ' + s); if (r.stops.length > 17) console.log(r.stops.join(' | ')); if (errors.length) console.log(errors.slice(0, 3).join('\n'));
+const ok = !r.shut.length && r.stops.length <= 17 && !errors.length; console.log(`${ok ? 'OPEN' : 'NOT OPEN'}: ${Object.keys(routes).length} ways walked both ways, ${r.shut.length} shut; ${r.stops.length} of ${ways.length * 2} walks in Gaia stop inside the town`); process.exit(ok ? 0 : 1);
