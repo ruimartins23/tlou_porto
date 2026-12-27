@@ -325,6 +325,17 @@ export class Player {
     return false;
   }
 
+  // Somebody is on her: Space is a quick step aside, the way she is already going, or straight
+  // back when she is standing. Never into them: that way she goes past, on the open side.
+  trySlip(dx, dz, moving) {
+    const E = this.foe; if (!E || E.dead || this.slipRest > 0 || this.stamina < 6) return false;
+    const q = E.group.position, ax = this.position.x - q.x, az = this.position.z - q.z, d = Math.hypot(ax, az) || 1; if (d > 3.6 || Math.abs(q.y - this.feet) > 1.6) return false;
+    const x = ax / d, z = az / d; if (!moving) { dx = x; dz = z; }
+    if (dx * x + dz * z < -0.35) { const s = Math.sign(dx * -z + dz * x) || (Math.random() < 0.5 ? 1 : -1), open = (k) => this.world.physics.clear(this.position.x, this.feet + 0.9, this.position.z, this.position.x - z * k * 1.6, this.feet + 0.9, this.position.z + x * k * 1.6, BODY, 0.2), k = open(s) ? s : -s; dx = -z * k * 0.94 - x * 0.34; dz = x * k * 0.94 - z * 0.34; }
+    const l = Math.hypot(dx, dz) || 1; this.slip = { t: 0, dur: 0.34, x: dx / l, z: dz / l }; this.slipT = 0.42; this.slipRest = 0.62; this.stamina = Math.max(0, this.stamina - 11); this.staminaRest = 0.5;
+    this.audio?.play('takedown'); this.audio?.play('stepRun'); this.show?.slip(this.slip); this.onSlip?.(); return true;
+  }
+
   startVault(x, y, z, peak, dist) {
     this.vault = {
       t: 0, dur: 0.34 + dist * 0.09,
@@ -483,12 +494,16 @@ export class Player {
         this.jumpWanted = 0;
         const dx = l > 0 ? wx / speed : fx, dz = l > 0 ? wz / speed : fz;
         if (this.crouchToggle && this.roomToStand()) this.crouchToggle = false;
-        if (!this.tryVault(dx, dz) && !this.crouchToggle) {
+        if (!this.tryVault(dx, dz) && !this.trySlip(dx, dz, l > 0) && !this.crouchToggle) {
           this.velY = HOP; this.grounded = false; this.stamina = Math.max(0, this.stamina - 4);
         }
       }
     }
     this.jumpWanted = Math.max(0, (this.jumpWanted || 0) - dt);
+    this.slipT = Math.max(0, (this.slipT || 0) - dt); this.slipRest = Math.max(0, (this.slipRest || 0) - dt);
+    // her eyes stay on it: the view turns by as much as the step takes it round
+    if (this.slipT > 0 && this.foe) { const q = this.foe.group.position, b = Math.atan2(this.position.x - q.x, this.position.z - q.z), w = (a) => Math.atan2(Math.sin(a), Math.cos(a)); if (this.slipAt !== undefined && Math.abs(w(this.yaw - b)) < 1.7) this.yaw += w(b - this.slipAt); this.slipAt = b; } else this.slipAt = undefined;
+    if (this.slip) { const s = this.slip, v = 7.6 * (1 - 0.6 * (s.t / s.dur)); s.t += dt; if (s.t >= s.dur || this.vault || !this.grounded) this.slip = null; else { wx = this.vel.x = s.x * v; wz = this.vel.z = s.z * v; } }
     // Weight. Speed used to be on or off; now a body takes a step or so to get going and
     // to stop, quicker on the ground than off it.
     {

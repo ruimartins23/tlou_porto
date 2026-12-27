@@ -486,6 +486,7 @@ export class Enemy {
     if (!this.active) return;
     const p = this.group.position;
     const sx = p.x, sz = p.z; // frame start — for footstep cadence
+    if (this.openT > 0) this.openT -= dt;
 
     // A hit reads on the frame it lands: the body folds round it, ahead of the stun below.
     const F = this.figure, S = F.s;
@@ -702,6 +703,13 @@ export class Enemy {
     this.audio?.play('attackSnarl', this.group.position);
   }
 
+  // Everything it had went into that, and there was nobody there: it goes past, and for a moment
+  // it is wide open.
+  overreach() {
+    if (this.dead || this.cfg.boss) return; const r = this.group.rotation.y; this.stunT = Math.max(this.stunT, 0.62); this.openT = 1.15; this.attackT = Math.max(this.attackT, 0.9);
+    this.walker.shove(Math.sin(r) * 0.5, Math.cos(r) * 0.5); this.figure.jolt = { part: 'body', side: Math.random() < 0.5 ? 1 : -1, k: 0.7, x: 0, z: 1 }; this.flinchT = 0.18;
+  }
+
   cancelAttack() {
     this.windT = 0;
     this._pendingAttack = null;
@@ -720,8 +728,8 @@ export class Enemy {
       const p = this.group.position;
       if (d < this.cfg.attackRange + 0.45 && this.inReach(playerPos) &&
           this.world.physics.clear(p.x, p.y + 1.5, p.z, playerPos.x, playerPos.y - 0.2, playerPos.z, SHOT, 0.2)) {
-        this._pendingAttack?.(this.cfg.damage, this);
-      }
+        if (this.world.slip > 0) this.overreach(); else this._pendingAttack?.(this.cfg.damage, this);
+      } else if (this.world.slip > 0 && d < this.cfg.attackRange + 2.4) this.overreach();
       this.cancelAttack();
     }
     return true;

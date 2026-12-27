@@ -75,6 +75,8 @@ export class Ines {
   pick() { this.act('pick', { dur: 0.62, fade: 0.1, out: 0.24, tag: 'tend', most: 0.85 }); }
   kill(target) { this.mark = target; this.act('hook', { dur: 0.42, only: this.player.crouchBlend > 0.5 ? UPPER : null, fade: 0.06, out: 0.18, tag: 'blow' }); this.front = 0.5; }
   climb(t) { this.act('climb', { dur: t * 1.12, only: null, fade: 0.05, out: 0.12, tag: 'climb' }); }
+  // A quick step out of the way: down, away, and weight back over the feet.
+  slip(s) { this.duck = s; this.act('land', { dur: 0.46, from: 0, to: 0.62, only: null, fade: 0.05, out: 0.2, most: 0.62, tag: 'slip' }); this.front = 0; }
   hurt(from) { this.body.s.flinch = 1; this.hit = from; }
   die() { this.act('death', { dur: 2.0, only: null, fade: 0.12, tag: 'death', hold: true }); this.gone = true; }
   wake() { this.acts.length = 0; this.gone = false; this.body.s.flinch = 0; this.fresh = true; }
@@ -118,6 +120,10 @@ export class Ines {
     const calm = P.reducedMotion ? 0 : 1, clamp = (a, m) => Math.max(-m, Math.min(m, a));
     B.tilt.x += (clamp(this.gain * 0.011 * (facing ? 0.4 : 1), 0.13) * calm - B.tilt.x) * (1 - Math.exp(-dt * 10)); B.tilt.z += (clamp(-this.turnRate * v * 0.0085, 0.15) * calm * (facing ? 0.2 : 1) - B.tilt.z) * (1 - Math.exp(-dt * 8));
 
+    // ---- slipping a blow: down and into it, then the weight comes back over the feet
+    const D = P.slip; this.dip = (this.dip || 0) + ((D ? 1 : 0) - (this.dip || 0)) * (1 - Math.exp(-dt * (D ? 26 : 9)));
+    if (this.dip > 0.02 && this.duck) { const a = wrap(Math.atan2(this.duck.x, this.duck.z) - this.face), k = this.dip * calm * (D ? 0.34 : -0.12); B.tilt.x += (Math.cos(a) * k - B.tilt.x) * (1 - Math.exp(-dt * 20)); B.tilt.z += (-Math.sin(a) * k - B.tilt.z) * (1 - Math.exp(-dt * 20)); }
+
     // ---- where she looks
     const rel = wrap(look - this.face), eyes = this.gone ? 0 : Math.abs(rel) > 2.2 ? 0 : clamp(rel, 0.85); s.look += (eyes * (v > 4 ? 0.5 : 1) - s.look) * (1 - Math.exp(-dt * 7));
     const up = this.gone ? 0 : -P.pitch; s.nod += (clamp(up * 0.5, 0.4) - s.nod) * (1 - Math.exp(-dt * 8));
@@ -128,7 +134,7 @@ export class Ines {
     this.kick = Math.max(0, (this.kick || 0) - dt * 5.5);
 
     // ---- under way
-    s.crouch = Math.max(P.crouchBlend, Math.min(0.55, P.landDip * 1.9)); B.aloft = !P.grounded && !P.vault; s.flinch = Math.max(0, s.flinch - dt * 2.6);
+    s.crouch = Math.max(P.crouchBlend, Math.min(0.55, P.landDip * 1.9), (this.dip || 0) * 0.62); B.aloft = !P.grounded && !P.vault; s.flinch = Math.max(0, s.flinch - dt * 2.6);
     this.air = (this.air || 0) + ((B.aloft ? 1 : 0) - (this.air || 0)) * (1 - Math.exp(-dt * (B.aloft ? 12 : 16)));
     const A = B.over; A.length = 0; if (this.air > 0.02) A.push({ name: 'air', u: s.t / 2.5, k: this.air * (P.velY < -6 ? 0.9 : 0.5), only: null });
     const guard = !gun && W.active && (W.alarmed || this.doing('blow')) && !W.atEase ? 1 : 0; this.guarding = (this.guarding || 0) + (guard - (this.guarding || 0)) * (1 - Math.exp(-dt * 6)); if (this.guarding > 0.02) A.push({ name: 'guard', u: s.t / 1.67, k: this.guarding * (v > 4.5 ? 0.35 : 0.8), only: ARMS });
@@ -138,7 +144,7 @@ export class Ines {
     G.position.set(P.position.x, P.position.y - EYE + P.stepOff, P.position.z); G.rotation.y = this.face; this.fresh = false;
     if (this.holding !== W.active || this.owns !== Object.keys(W.models).filter((k) => W.owned[k]).join()) { if (this.holding !== W.active && this.holding !== undefined) this.act('hook', { dur: 0.3, from: 0.35, to: 0, only: RIGHT, fade: 0.05, out: 0.2, tag: 'draw' }); this.stow(); }
     this.group.visible = this.view ? this.view.d > 0.5 : true;
-    const pace = v * dt; this.brisk = v + ((this.brisk || 0) - v) * Math.exp(-dt * (v > (this.brisk || 0) ? 30 : 5)); B.walk(pace, dt); B.pose(dt); this._load(dt * calm);
+    const pace = v * dt * (D ? 0.5 : 1); this.brisk = v + ((this.brisk || 0) - v) * Math.exp(-dt * (v > (this.brisk || 0) ? 30 : 5)); B.walk(pace, dt); B.pose(dt); this._load(dt * calm);
   }
 
   // What is on her back has a weight of its own: it sinks into the straps as she comes down on a

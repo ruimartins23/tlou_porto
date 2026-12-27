@@ -235,7 +235,7 @@ export class WeaponSystem {
         const flat = new THREE.Vector3(to.x, 0, to.z).normalize();
         // generous arc so hits land where they look like they should
         if (flat.dot(fwd) > 0.3 || d < 1.0) {
-          const k = e.takeHit(w.dmg, flat, { stun: 0.42, melee: true, force: 4.2, side: this.ines?.side ? 1 : -1 });
+          const open = e.openT > 0; e.openT = 0; const k = e.takeHit(w.dmg * (open ? 1.6 : 1), flat, { stun: open ? 0.8 : 0.42, melee: true, force: open ? 6 : 4.2, side: this.ines?.side ? 1 : -1 });
           const impact = e.group.position.clone(); impact.y += 1.05;
           this.spawnImpact(impact, true, null, e.type);   // spores off the infected, blood off a Corvo
           hit = true; killed = killed || k;

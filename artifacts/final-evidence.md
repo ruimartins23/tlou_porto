@@ -1042,3 +1042,12 @@ must multiply it by `skySeen`.
 **What "no deaths" meant.** The story bot walks with its health held at full, so that it tests the way and not the
 fights; in that mode it cannot die. Run with `fight` it takes its wounds: it finishes the story, and dies about eight
 times on the way.
+
+## Stepping aside
+
+An enemy has always drawn back before it struck, and there was nothing to do about it but trade blows or run. Now
+Space, with somebody within reach, is one quick step of two metres: the way she is moving, or straight back. The blow
+goes past, whoever threw it stumbles after it and stands open for a second, and a plank in that second does 77 instead
+of 48. It costs breath, and cannot be done out of breath. The view turns by as much as the step takes the enemy round
+her, so it stays in the picture. It is taught once, the first time somebody comes close, whatever chapter that is in.
+`npm run checks` has it as `slip`: every direction, all three kinds, in lanes and on the edge of the quay.

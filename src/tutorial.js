@@ -46,8 +46,16 @@ const STEPS = [
   },
 ];
 
+// Not one of the steps: it can only be taught with somebody in front of you, and it is taught to
+// everybody, whatever chapter they begin in, until they have done it once.
+const SLIP = {
+  hint: tx('[Space] as it strikes — step aside, then hit back', '[Espaço] quando atacar — esquiva-te e responde'),
+  praise: tx('It is wide open. Now.', 'Ficou desamparado. Agora.'), key: 'cinza-slipped',
+};
+
 export class Tutorial {
   constructor() {
+    this.slipT = this.slipSeen = 0; try { this.slipped = !!localStorage.getItem(SLIP.key); } catch { this.slipped = false; }
     this.index = 0;
     this.armed = false;       // waits for its trigger condition
     this.t = 0;               // time the current step has been showing
@@ -70,6 +78,10 @@ export class Tutorial {
       this.praiseT -= dt;
       if (this.praiseT > 0) return this.praiseText;
       this.praiseText = null;
+    }
+    if (!this.slipped) {
+      if (ctx.slipping) { this.slipped = true; try { localStorage.setItem(SLIP.key, '1'); } catch { /* told again next time */ } this.praiseText = SLIP.praise; this.praiseT = 1.6; return this.praiseText; }
+      this.slipT = ctx.foeClose ? 1.5 : Math.max(0, this.slipT - dt); if (this.slipT > 0) { this.slipSeen += dt; if (this.slipSeen > 30) this.slipped = true; return SLIP.hint; }
     }
     const step = this.current;
     if (!step) return null;

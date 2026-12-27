@@ -72,7 +72,7 @@ npm run preview   # serve the built bundle locally
 |---|---|
 | **W A S D** | Move |
 | **Shift** | Sprint (uses stamina) |
-| **Space** | Vault / hop |
+| **Space** | Vault what is in front of you. With somebody on you: step aside from the blow, the way you are moving, or back. Whoever struck is left open for a second, and the next blow with the plank does more than half as much again |
 | **C** | Crouch (sneak) |
 | **V** | Listen / focus |
 | **Mouse** | Look |
@@ -135,7 +135,7 @@ With the dev server on port 5188 (`npx vite --port 5188`):
 
 | | |
 |---|---|
-| `npm run checks` | thirty-five checks at once, in about four minutes. One of them plays the whole story on foot, and one compares the picture while you move with the same view at rest |
+| `npm run checks` | thirty-six checks at once, in about four minutes. One of them plays the whole story on foot, and one compares the picture while you move with the same view at rest |
 | `npm run groundtest` | stairs, slopes, streets, pavements and stray strips of paving, read from the map files in a second. Run it after rebuilding the map |
 | `npm run thirdtest` | the pace and planting of her steps, the camera in tight rooms, bullets against the reticle, falling bodies, bricks, and every recording |
 | `npm run fronttest` | the whole city as the workers build it: no two faces on one plane, no railing with air under it |

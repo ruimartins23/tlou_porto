@@ -42,12 +42,12 @@ import { installTestHooks, installDiagnostics } from './testhooks.js';
 // ---------------------------------------------------------------- localization
 const CONTROLS = {
   title: {
-    en: '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> vault / hop &nbsp; <b>C</b> <span style="color:#c8b06a">crouch</span> &nbsp; <b>V</b> <span style="color:#c8b06a">listen</span> &nbsp; <b>Mouse</b> look &nbsp; <b>L-Click</b> attack / fire &nbsp; <b>R-Click</b> aim &nbsp; <b>1 2 3</b> weapons<br><b>E</b> interact / <span style="color:#c8b06a">stealth takedown</span> &nbsp; <b>R</b> reload &nbsp; <b>Q</b> brick &nbsp; <b>G</b> molotov &nbsp; <b>H</b> bandage &nbsp; <b>F</b> torch &nbsp; <b>M</b> map &nbsp; <b>J</b> notebook &nbsp; <b>X</b> craft &nbsp; <b>P</b> fps &nbsp; <b>Esc</b> pause',
-    pt: '<b>W A S D</b> mover &nbsp; <b>Shift</b> correr &nbsp; <b>Espaço</b> transpor / saltar &nbsp; <b>C</b> <span style="color:#c8b06a">agachar</span> &nbsp; <b>V</b> <span style="color:#c8b06a">escutar</span> &nbsp; <b>Rato</b> olhar &nbsp; <b>Clique-Esq</b> atacar / disparar &nbsp; <b>Clique-Dir</b> mirar &nbsp; <b>1 2 3</b> armas<br><b>E</b> interagir / <span style="color:#c8b06a">execução furtiva</span> &nbsp; <b>R</b> recarregar &nbsp; <b>Q</b> tijolo &nbsp; <b>G</b> molotov &nbsp; <b>H</b> ligadura &nbsp; <b>F</b> lanterna &nbsp; <b>M</b> mapa &nbsp; <b>J</b> caderno &nbsp; <b>X</b> fabricar &nbsp; <b>P</b> fps &nbsp; <b>Esc</b> pausa',
+    en: '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> vault / <span style="color:#c8b06a">dodge</span> &nbsp; <b>C</b> <span style="color:#c8b06a">crouch</span> &nbsp; <b>V</b> <span style="color:#c8b06a">listen</span> &nbsp; <b>Mouse</b> look &nbsp; <b>L-Click</b> attack / fire &nbsp; <b>R-Click</b> aim &nbsp; <b>1 2 3</b> weapons<br><b>E</b> interact / <span style="color:#c8b06a">stealth takedown</span> &nbsp; <b>R</b> reload &nbsp; <b>Q</b> brick &nbsp; <b>G</b> molotov &nbsp; <b>H</b> bandage &nbsp; <b>F</b> torch &nbsp; <b>M</b> map &nbsp; <b>J</b> notebook &nbsp; <b>X</b> craft &nbsp; <b>P</b> fps &nbsp; <b>Esc</b> pause',
+    pt: '<b>W A S D</b> mover &nbsp; <b>Shift</b> correr &nbsp; <b>Espaço</b> transpor / <span style="color:#c8b06a">esquivar</span> &nbsp; <b>C</b> <span style="color:#c8b06a">agachar</span> &nbsp; <b>V</b> <span style="color:#c8b06a">escutar</span> &nbsp; <b>Rato</b> olhar &nbsp; <b>Clique-Esq</b> atacar / disparar &nbsp; <b>Clique-Dir</b> mirar &nbsp; <b>1 2 3</b> armas<br><b>E</b> interagir / <span style="color:#c8b06a">execução furtiva</span> &nbsp; <b>R</b> recarregar &nbsp; <b>Q</b> tijolo &nbsp; <b>G</b> molotov &nbsp; <b>H</b> ligadura &nbsp; <b>F</b> lanterna &nbsp; <b>M</b> mapa &nbsp; <b>J</b> caderno &nbsp; <b>X</b> fabricar &nbsp; <b>P</b> fps &nbsp; <b>Esc</b> pausa',
   },
   pause: {
-    en: '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> vault / hop &nbsp; <b>C</b> crouch &nbsp; <b>V</b> listen &nbsp; <b>L-Click</b> attack / fire &nbsp; <b>R-Click</b> aim &nbsp; <b>1 2 3</b> weapons &nbsp; <b>R</b> reload &nbsp; <b>E</b> interact / takedown<br><b>Q</b> brick &nbsp; <b>G</b> molotov &nbsp; <b>H</b> bandage &nbsp; <b>F</b> torch &nbsp; <b>X</b> craft &nbsp; <b>P</b> fps &nbsp; <b>M</b> map &nbsp; <b>J</b> notebook',
-    pt: '<b>W A S D</b> mover &nbsp; <b>Shift</b> correr &nbsp; <b>Espaço</b> transpor / saltar &nbsp; <b>C</b> agachar &nbsp; <b>V</b> escutar &nbsp; <b>Clique-Esq</b> atacar / disparar &nbsp; <b>Clique-Dir</b> mirar &nbsp; <b>1 2 3</b> armas &nbsp; <b>R</b> recarregar &nbsp; <b>E</b> interagir / execução<br><b>Q</b> tijolo &nbsp; <b>G</b> molotov &nbsp; <b>H</b> ligadura &nbsp; <b>F</b> lanterna &nbsp; <b>X</b> fabricar &nbsp; <b>P</b> fps &nbsp; <b>M</b> mapa &nbsp; <b>J</b> caderno',
+    en: '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Space</b> vault / <span style="color:#c8b06a">dodge</span> &nbsp; <b>C</b> crouch &nbsp; <b>V</b> listen &nbsp; <b>L-Click</b> attack / fire &nbsp; <b>R-Click</b> aim &nbsp; <b>1 2 3</b> weapons &nbsp; <b>R</b> reload &nbsp; <b>E</b> interact / takedown<br><b>Q</b> brick &nbsp; <b>G</b> molotov &nbsp; <b>H</b> bandage &nbsp; <b>F</b> torch &nbsp; <b>X</b> craft &nbsp; <b>P</b> fps &nbsp; <b>M</b> map &nbsp; <b>J</b> notebook',
+    pt: '<b>W A S D</b> mover &nbsp; <b>Shift</b> correr &nbsp; <b>Espaço</b> transpor / <span style="color:#c8b06a">esquivar</span> &nbsp; <b>C</b> agachar &nbsp; <b>V</b> escutar &nbsp; <b>Clique-Esq</b> atacar / disparar &nbsp; <b>Clique-Dir</b> mirar &nbsp; <b>1 2 3</b> armas &nbsp; <b>R</b> recarregar &nbsp; <b>E</b> interagir / execução<br><b>Q</b> tijolo &nbsp; <b>G</b> molotov &nbsp; <b>H</b> ligadura &nbsp; <b>F</b> lanterna &nbsp; <b>X</b> fabricar &nbsp; <b>P</b> fps &nbsp; <b>M</b> mapa &nbsp; <b>J</b> caderno',
   },
 };
 
@@ -91,7 +91,7 @@ function applyStaticLang() {
 const ESSENTIALS = [
   ['W A S D', { en: 'move', pt: 'mover' }],
   ['Shift', { en: 'run', pt: 'correr' }],
-  [{ en: 'Space', pt: 'Espaço' }, { en: 'vault', pt: 'transpor' }],
+  [{ en: 'Space', pt: 'Espaço' }, { en: 'vault / dodge', pt: 'transpor / esquivar' }],
   ['C', { en: 'crouch', pt: 'agachar' }],
   ['V', { en: 'listen', pt: 'escutar' }],
   ['E', { en: 'interact', pt: 'interagir' }],
@@ -895,7 +895,7 @@ function tick(dt) {
       // second, holds story beats back. Any chase within 46m was too wide: a corvo
       // across the terrace could keep a beat suppressed forever and the stage could
       // never advance.
-      story.combatHot = (!!hunter && hunterD < 14) || player.hurtT > 0; weapons.alarmed = !!hunter && hunterD < 22; ines.foe = hunter && hunterD < 5 ? hunter : null;
+      story.combatHot = (!!hunter && hunterD < 14) || player.hurtT > 0; weapons.alarmed = !!hunter && hunterD < 22; ines.foe = player.foe = hunter && hunterD < 5 ? hunter : null; world.slip = player.slipT;
       audio.music.danger = hunter ? 1 : maxSuspicion;
       if (!holdEnemies) company.update(dt, { enemies, hunter, hunterD, rel: hunter ? bearingTo(hunter.group.position) : 0 });
       // Point at the nearest hunter while it is off screen. Something sprinting at your
@@ -940,7 +940,7 @@ function tick(dt) {
       ui.setStamina(player.stamina, player.maxStamina, player.staminaLock);
       ui.setTutorial(tutorial.update(dt, {
         stage: story.stage, crouching: player.crouching, listening,
-        craftOpen, mapSeen: !!paper, components: Object.values(player.components).reduce((a, b) => a + b, 0),
+        craftOpen, mapSeen: !!paper, foeClose: !!player.foe && player.foe.group.position.distanceTo(player.position) < 4.2, slipping: !!player.slip, components: Object.values(player.components).reduce((a, b) => a + b, 0),
       }));
       ui.updateMarker(camera, story.markerTarget(dt), player.position, story.guide.left);
       const st = story.stage >= 1 && seen > 0.3 ? story.guide.turned(player.position.x, player.position.z, player.position.y, dt) : null;
