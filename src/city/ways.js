@@ -13,8 +13,13 @@ export class Ways {
     for (const e of extra) line(e, 0.9);
     // ends that stop short of the street they obviously belong to
     const deg = this.l.map((v) => v.length); for (let i = 0; i < deg.length; i++) if (deg[i] <= 1) { let b = -1, bd = 9; for (const j of this.around(this.x[i], this.z[i], 9)) { if (j === i || this.l[i].some((e) => e[0] === j)) continue; const d = Math.hypot(this.x[j] - this.x[i], this.z[j] - this.z[i]); if (d < bd && d > 0.01) { bd = d; b = j; } } if (b >= 0) this.join(i, b, 1.4); }
-    // only the part of the network the rest of the city hangs off counts
-    const n = this.x.length, part = new Int32Array(n).fill(-1), size = []; for (let i = 0; i < n; i++) { if (part[i] >= 0) continue; const q = [i], id = size.length; part[i] = id; let c = 0; while (q.length) { const a = q.pop(); c++; for (const [b] of this.l[a]) if (part[b] < 0) { part[b] = id; q.push(b); } } size.push(c); } const main = size.indexOf(Math.max(...size)); this.ok = (i) => part[i] === main; this.share = size[main] / n;
+    // only the part of the network the rest of the city hangs off counts; a piece that comes within a few
+    // steps of it is tied on where the two are nearest
+    const n = this.x.length, part = new Int32Array(n), split = () => { part.fill(-1); const size = []; for (let i = 0; i < n; i++) { if (part[i] >= 0) continue; const q = [i], id = size.length; part[i] = id; let c = 0; while (q.length) { const a = q.pop(); c++; for (const [b] of this.l[a]) if (part[b] < 0) { part[b] = id; q.push(b); } } size.push(c); } return size; };
+    let size = split(), main = size.indexOf(Math.max(...size)); const tie = new Map();
+    for (let i = 0; i < n; i++) if (part[i] !== main) for (const j of this.around(this.x[i], this.z[i], 6)) if (part[j] === main) { const d = Math.hypot(this.x[j] - this.x[i], this.z[j] - this.z[i]), t = tie.get(part[i]); if (!t || d < t[2]) tie.set(part[i], [i, j, d]); }
+    for (const [i, j] of tie.values()) this.join(i, j, 1.4); if (tie.size) { size = split(); main = size.indexOf(Math.max(...size)); }
+    this.ok = (i) => part[i] === main; this.share = size[main] / n;
     this.blocked = blocked; this.dist = null; this.goal = null;
   }
   node(x, z) { const k = KEY(x, z); let i = this.at.get(k); if (i !== undefined) return i; i = this.x.length; this.at.set(k, i); this.x.push(x); this.z.push(z); this.l.push([]); const g = `${Math.floor(x / this.B)}|${Math.floor(z / this.B)}`; if (!this.grid.has(g)) this.grid.set(g, []); this.grid.get(g).push(i); return i; }

@@ -29,6 +29,9 @@ export function buildBridge(world, land, at) {
     // between the ribs, but not where the lower road goes through
     if (e > 0) { for (const f of [lo, hi]) { if (f(a) > 14) beam(-xa, f(a), za, xa, f(a), za, 0.26); if (Math.min(f(a), f(b)) > 14) beam(-xa, f(a), za, xb, f(b), zb, 0.17); if (Math.min(f(a), f(b)) > 14) beam(xa, f(a), za, -xb, f(b), zb, 0.17); } }
   }
+  // where the iron comes down to the quays it stops whoever walks into it
+  const stop = (x0, y0, z0, x1, y1, z1, r) => { const L = Math.hypot(x1 - x0, y1 - y0, z1 - z0), n = Math.ceil(L / 0.45); for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t, p = at(x, 0, z), g = land.shore(p.x, p.z) > -0.5 ? land.at(p.x, p.z) : 1e9, h = r + Math.abs(y1 - y0) / n / 2; if (y + h > g + 0.1 && y - h < g + 1.95) iron(world).addCylinder(x, z, r, y - h, y + h, BODY | SHOT); } };
+  for (const e of [-1, 1]) for (const i of [0, 1, 2, N - 3, N - 2, N - 1]) { const a = i / N, b = (i + 1) / N, za = a * SPAN, zb = b * SPAN, xa = e * lean(a), xb = e * lean(b); stop(xa, lo(a), za, xb, lo(b), zb, 0.38); stop(xa, lo(a), za, xb, hi(b), zb, 0.17); stop(xa, hi(a), za, xb, lo(b), zb, 0.17); if (i) stop(xa, lo(a), za, xa, hi(a), za, 0.23); }
   // ---- a deck: two lattice girders, cross-beams, a railing each side
   const girder = (z0, z1, y, deep, step, bend = null) => {
     const n = Math.max(1, Math.round((z1 - z0) / step)), Y = (z) => y + (bend ? bend(z) : 0);

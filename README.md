@@ -109,7 +109,9 @@ The city is built by [`src/city/`](src/city/), square by square, in workers. The
 |---|---|
 | `node tools/porto.mjs <osm.json> <dem.tif>` then `node tools/bounce.mjs` | the city, its ground and its light, from an OpenStreetMap extract and a Copernicus elevation tile. Run both after changing how the map is read. `public/skylight.bin` holds the light of the four halls, which do not move |
 | `node tools/banks.mjs` | the line where paving gives way to the hillside, drawn smooth. Run it after `tools/porto.mjs` |
+| `node tools/passages.mjs` | run before `humps.mjs`: cuts an archway through every house that a street of the map goes through, sets house fronts back along the lanes where two outlines left less than a person's width, and turns the climbs too steep for a path into stairs |
 | `node tools/humps.mjs <folder with the ground.bin and light.bin that banks.mjs left>` | takes the humps out of the streets, lays the big squares as one even slope, evens every path in Gaia along its length, builds the walls where a path runs beside a drop, and opens the street under the end of the bridge. It also writes `public/porto.bin`. Run it after the line above, then `node tools/bounce.mjs` |
+| `node artifacts/netcheck.mjs old.bin new.bin` | after any change to `public/porto.bin`: which streets have come loose from the network the arrow follows, and where the way has grown long |
 | `node artifacts/reroute.mjs x1,z1,x2,z2 [write]` | finds every street in a rectangle that runs into a house, a pier or a hall, and the shortest open way round it; `write` adds it to `tools/detours.json`, which `humps.mjs` reads. Houses that stand over a street are listed in `ARCH` there |
 | `node tools/people.mjs <makehuman> [who…]` | the people. Run the next two after it, in this order |
 | `python tools/tuck.py public/people [who…]` | takes away the skin that clothes hide, so none of it shows through |
@@ -130,7 +132,7 @@ With the dev server on port 5188 (`npx vite --port 5188`):
 
 | | |
 |---|---|
-| `npm run checks` | thirty-three checks at once, in a little over three minutes. One of them plays the whole story on foot, and one compares the picture while you move with the same view at rest |
+| `npm run checks` | thirty-five checks at once, in about four minutes. One of them plays the whole story on foot, and one compares the picture while you move with the same view at rest |
 | `npm run groundtest` | stairs, slopes, streets, pavements and stray strips of paving, read from the map files in a second. Run it after rebuilding the map |
 | `npm run thirdtest` | the pace and planting of her steps, the camera in tight rooms, bullets against the reticle, falling bodies, bricks, and every recording |
 | `npm run fronttest` | the whole city as the workers build it: no two faces on one plane, no railing with air under it |

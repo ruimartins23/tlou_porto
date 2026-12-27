@@ -25,6 +25,8 @@ export class Dresser {
     for (let k = 0; k < 8; k++) { const a = k * 0.785, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (Math.abs(L.at(px, pz) - y) > slope * r + 0.12 || this.P.inside(px, y + 0.7, pz)) return false; }
     return !this.P.inside(x, y + 0.7, z);
   }
+  // whether somebody can still get by a thing against a wall: a clear metre on the side away from it, all along
+  by(x, z, nx, nz, r) { for (const s of [-r, -r / 2, 0, r / 2, r]) for (const d of [0.12, 0.5, 0.95]) { const X = x + nx * (r + d) - nz * s, Z = z + nz * (r + d) + nx * s; if (this.P.inside(X, this.land.at(X, Z) + 0.7, Z)) return false; } return true; }
   tilt(x, z, yaw, l = 1.4) { const c = Math.cos(yaw), s = Math.sin(yaw), h = (a, b) => this.land.at(x + a * c + b * s, z - a * s + b * c); return { pitch: Math.atan2(h(l, 0) - h(-l, 0), 2 * l), roll: -Math.atan2(h(0, 0.8) - h(0, -0.8), 1.6) }; }
 
   // One scanned thing. `solid`: true, false, or a height.
@@ -127,10 +129,10 @@ export function dress(world, land) {
     }
   });
   // against the walls: rubbish, boxes, a chair somebody sat on to wait
-  const LITTER = [['bags', 5], ['metal_trash_can', 2], ['wooden_crate_02', 3], ['cardboard_box_01', 3], ['old_tyre', 2], ['barrel_03', 2], ['plastic_monobloc_chair_01', 2], ['utility_box_02', 2], ['vintage_suitcase', 1], ['wicker_basket_01', 1], ['painted_wooden_bench', 1]], sum = LITTER.reduce((s, a) => s + a[1], 0);
+  const LITTER = [['bags', 5], ['metal_trash_can', 2], ['wooden_crate_02', 3], ['cardboard_box_01', 3], ['old_tyre', 2], ['barrel_03', 2], ['plastic_monobloc_chair_01', 2], ['utility_box_02', 2], ['vintage_suitcase', 1], ['wicker_basket_01', 1], ['painted_wooden_bench', 1]], sum = LITTER.reduce((s, a) => s + a[1], 0), SOFT = new Set(['cardboard_box_01', 'wicker_basket_01', 'vintage_suitcase', 'old_tyre']);
   D.front(0, 0); for (const l of D.walls.values()) for (const e of l) {
     const r = rng(e.a[0] * 37 + e.a[1] * 91), t = 0.15 + r() * 0.7, bx = e.a[0] + (e.c[0] - e.a[0]) * t, bz = e.a[1] + (e.c[1] - e.a[1]) * t, d = nearRoute(bx, bz); if (r() > (d < 45 ? 0.34 : d < 120 ? 0.12 : 0.03)) continue; const o = 0.55 + r() * 0.2, x = bx + e.nx * o, z = bz + e.nz * o; if (!land.within(x, z) || land.shore(x, z) < 1 || P.inside(x, land.at(x, z) + 0.6, z)) continue;
-    let k = r() * sum, id = LITTER[0][0]; for (const [n, w] of LITTER) { if ((k -= w) <= 0) { id = n; break; } } const yaw = Math.atan2(e.nx, e.nz) + (r() - 0.5) * 0.5; if (id === 'bags') world.bags(x + e.nx * 0.1, z + e.nz * 0.1, D.y(x, z), 2 + Math.floor(r() * 4)); else { D.put(id, x, z, yaw, { solid: !['cardboard_box_01', 'wicker_basket_01', 'vintage_suitcase', 'old_tyre'].includes(id), lie: id === 'old_tyre' || (id === 'metal_trash_can' && r() < 0.5) || (id === 'plastic_monobloc_chair_01' && r() < 0.4) ? 'x' : null, tilt: true }); if (id === 'cardboard_box_01' && r() < 0.6) D.put(id, x + e.nz * 0.5, z - e.nx * 0.5, yaw + 0.7, { solid: false, tilt: true }); }
+    let k = r() * sum, id = LITTER[0][0]; for (const [n, w] of LITTER) { if ((k -= w) <= 0) { id = n; break; } } if (!SOFT.has(id) && !D.by(x, z, e.nx, e.nz, id === 'bags' ? 0.78 : 0.62)) continue; const yaw = Math.atan2(e.nx, e.nz) + (r() - 0.5) * 0.5; if (id === 'bags') world.bags(x + e.nx * 0.1, z + e.nz * 0.1, D.y(x, z), 2 + Math.floor(r() * 4)); else { D.put(id, x, z, yaw, { solid: !SOFT.has(id), lie: id === 'old_tyre' || (id === 'metal_trash_can' && r() < 0.5) || (id === 'plastic_monobloc_chair_01' && r() < 0.4) ? 'x' : null, tilt: true }); if (id === 'cardboard_box_01' && r() < 0.6) D.put(id, x + e.nz * 0.5, z - e.nx * 0.5, yaw + 0.7, { solid: false, tilt: true }); }
   }
   // the lamps the map remembers
   const LP = land.map.lamps; for (let i = 0; i < LP.length; i += 2) { const x = LP[i] / 20, z = LP[i + 1] / 20, d = nearRoute(x, z); if (d > 170 && i % 6) continue; if (!P.inside(x, land.at(x, z) + 1, z) && land.shore(x, z) > 0.6) world.lamp(x, z, land.at(x, z), { broken: (i * 7) % 11 === 0 }); }

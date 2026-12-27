@@ -968,3 +968,27 @@ cars in the open that can be walked round, and paths that end at the edge of the
 - Nobody parks a car where it would leave less than a metre to get by.
 
 `artifacts/opencheck.mjs` walks the nine places both ways, then every street and stair in Gaia.
+
+## Streets in Porto that nobody could get along
+
+A walk that stops is not a street that is shut: most of the 295 stops on this bank were a car or a bench in the open.
+`artifacts/passcheck.mjs` asks the real question. It follows every line of the map against everything solid in the
+game, and where something stands on it, looks for a way past over ground a person can walk. Thirty stretches had none.
+Now none of the 2,200 streets on either bank is shut.
+
+- **Passages.** OpenStreetMap marks where a street goes through a house. `tools/passages.mjs` cuts those houses in
+  three along the line and stands the middle part on an arch: Rua da Arménia, Pátio do Bolhão, the way down to the
+  Barredo, the garage on the hill, the long passage into the courts, one off Rua dos Mártires. The hospital's gatehouse
+  is on arches all round, and a path goes straight through a ruin.
+- **Lanes.** Along ten lanes of the old town the surveyed outlines left less than a person's width. The line goes to the
+  middle of the gap and the fronts step back from it, by 0.8 m at most.
+- **What was left lying about.** Rubbish, crates and bins shut seventeen lanes. Nothing solid is put against a wall now
+  unless there is a clear metre beside it (`by()` in `src/city/dress.js`).
+- **Lines.** Fifty-three go round what stood on them now, and sixty-four that lay inside halls, stations and shopping
+  centres are off the map. The first cut took ninety-six, and with them the only link round the cathedral: the arrow
+  then led the player to the foot of a wall, and the story bot walked up and down there until it gave up. `artifacts/netcheck.mjs`
+  compares the network of two maps; run it whenever a line comes off.
+- **Loose ends.** A piece of street that comes within six metres of the rest is tied to it (`Ways`), so the arrow can use it.
+- **Stairs.** Three climbs too steep to walk are stairs, and a flight in the Barredo leaves its lane a landing.
+- **The bridge.** The iron legs stop whoever walks into them where the arch comes down to the quays.
+
