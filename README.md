@@ -128,7 +128,7 @@ With the dev server on port 5188 (`npx vite --port 5188`):
 
 | | |
 |---|---|
-| `npm run checks` | thirty-one checks at once, in a little over three minutes. One of them plays the whole story on foot, and one compares the picture while you move with the same view at rest |
+| `npm run checks` | thirty-three checks at once, in a little over three minutes. One of them plays the whole story on foot, and one compares the picture while you move with the same view at rest |
 | `npm run groundtest` | stairs, slopes, streets, pavements and stray strips of paving, read from the map files in a second. Run it after rebuilding the map |
 | `npm run thirdtest` | the pace and planting of her steps, the camera in tight rooms, bullets against the reticle, falling bodies, bricks, and every recording |
 | `npm run fronttest` | the whole city as the workers build it: no two faces on one plane, no railing with air under it |

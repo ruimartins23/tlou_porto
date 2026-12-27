@@ -618,7 +618,8 @@ export class Enemy {
         // infected: relentless pursuit of the last-known position
         const canTrack = this.cfg.sightRange > 0 ? (seen > 0 || this.lastSeenT < 4) : false;
         if (canTrack || d < 2.6) this.noiseTarget = playerPos.clone();
-        const arrived = this.moveToward(this.noiseTarget || playerPos, this.cfg.chaseSpeed, dt);
+        // at arm's length it has arrived: any nearer and it would be standing inside her
+        const arrived = d < ARM && this.inReach(playerPos) ? (this.faceToward(playerPos, dt, 9), true) : this.moveToward(this.noiseTarget || playerPos, this.cfg.chaseSpeed, dt);
         if (this.inReach(playerPos)) this.beginAttack(d, onAttack);
         if (arrived && d > 3.5 && this.lastSeenT > 4) {
           this.suspicion = 0.4;
@@ -736,7 +737,7 @@ export class Enemy {
     if (d < 4.2) {
       this.releaseCover();
       this.crouchWanted = false;
-      this.moveToward(playerPos, this.cfg.chaseSpeed, dt);
+      if (d > ARM) this.moveToward(playerPos, this.cfg.chaseSpeed, dt);
       this.faceToward(playerPos, dt, 8);
       this.beginAttack(d, onAttack);
       return;
@@ -825,6 +826,18 @@ export class Enemy {
     return this.world.physics.clear(p.x, p.y + 1.4, p.z, playerPos.x, ty, playerPos.z, SHOT, 0.4);
   }
 }
+
+// Nobody stands inside anybody. The player is never moved by this, only whoever is too near: the infected keep
+// off her and off the pack on her back, off each other, and off Beatriz, and Beatriz off all of them.
+const ARM = 1.02, _pk = new THREE.Vector3();
+export function keepApart(dt, player, pack, enemies, friend) {
+  const k = Math.min(1, dt * 11), P = player.position, feet = P.y - EYE, near = keepApart.near ||= []; near.length = 0; if (pack) pack.getWorldPosition(_pk); else _pk.copy(P);
+  const off = (w, x, z, r, share = 1) => { const p = w.p, dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d >= r) return; const m = (r - d) * k * share, l = d > 0.02 ? d : 1; w.shove((d > 0.02 ? dx / l : 1) * m, (dz / l) * m); };
+  for (const e of enemies) if (e.active && !e.dead && !e.idle && Math.hypot(e.group.position.x - P.x, e.group.position.z - P.z) < 5 && Math.abs(e.group.position.y - feet) < 1.4) near.push(e);
+  for (let i = 0; i < near.length; i++) { const w = near[i].walker; off(w, P.x, P.z, 0.86); off(w, _pk.x, _pk.z, 0.8); for (let j = i + 1; j < near.length; j++) { const o = near[j].walker, a = w.p, b = o.p, bx = b.x, bz = b.z; off(o, a.x, a.z, 0.84, 0.5); off(w, bx, bz, 0.84, 0.5); } }
+  if (friend?.active && !friend.seat && Math.abs(friend.group.position.y - feet) < 1.4) { const w = friend.walker; off(w, P.x, P.z, 0.66); off(w, _pk.x, _pk.z, 0.62); for (const e of near) off(w, e.group.position.x, e.group.position.z, 0.7); }
+}
+
 
 // Beatriz — the companion. Follows, never triggers enemies, never blocks.
 export class Follower {

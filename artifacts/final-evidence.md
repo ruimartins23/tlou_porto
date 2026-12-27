@@ -869,6 +869,18 @@ end with no errors. What it found that the short tests had missed:
   on the infected; the curtain in the shelter has a weave and torn edges and moves in the wind; the grass comes
   up to the side of the steps; and tram wires on the bridge no longer end in mid-air.
 
+- **Bodies inside bodies.** The infected walked on until they were 40 cm from her, which is inside her, and for
+  a third of a crowded fight one of them stood in her or in the pack. They now stop at arm's length, and
+  whoever is too near is moved off (`keepApart` in `src/characters.js`): the infected from her, from her pack
+  and from each other, and Beatriz from all of them. The player is never pushed, and as many blows land as
+  before (17 in the same fight). `crowdcheck.mjs` watches it.
+
+Played again with all of this in place: the end again, no errors, nobody out of thin air, 9 deaths against 11.
+Frames a second, by chapter, on the 5K screen: 78 to 82 in the first four, 84 in the station, 82 in Aliados, 80
+at the market, 76 at Clérigos, 76 on the way to the cathedral, 87 on the bridge, 86 on the hill, 80 in Gaia, 70 in the last cave.
+(The first run had other browsers working beside it, so the two are not a fair comparison.) The fix for bodies
+came after this run.
+
 ## The bench on the hill
 
 Inês used to name the towers of Porto with her back to them. Now the two of them sit down, side by side, with

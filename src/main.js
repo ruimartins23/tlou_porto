@@ -9,7 +9,7 @@ import { buildDistricts } from './districts.js';
 import { loadProps, time as propTime } from './engine/props.js';
 import { Player, RECIPES } from './player.js';
 import { Story } from './story.js';
-import { Follower } from './characters.js';
+import { Follower, keepApart } from './characters.js';
 import { muster, due } from './crowd.js';
 import { zoneAt } from './city/places.js';
 import { WeaponSystem } from './weapons.js';
@@ -878,6 +878,7 @@ function tick(dt) {
           e.setGhost(false);
         }
       }
+      if (!holdEnemies) keepApart(dt, player, ines.pack.group, enemies, follower);
       story.infectedKilled = Math.max(story.infectedKilled, deadInfected);
       story.corvosKilled = Math.max(story.corvosKilled, deadCorvos);
       ui.setDetection(maxSuspicion, !!hunter);
