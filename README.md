@@ -109,7 +109,7 @@ The city is built by [`src/city/`](src/city/), square by square, in workers. The
 |---|---|
 | `node tools/porto.mjs <osm.json> <dem.tif>` then `node tools/bounce.mjs` | the city, its ground and its light, from an OpenStreetMap extract and a Copernicus elevation tile. Run both after changing how the map is read. `public/skylight.bin` holds the light of the four halls, which do not move |
 | `node tools/banks.mjs` | the line where paving gives way to the hillside, drawn smooth. Run it after `tools/porto.mjs` |
-| `node tools/humps.mjs <folder with the ground.bin and light.bin that banks.mjs left>` | takes the humps out of the streets and lays the big squares as one even slope. Run it after the line above, then `node tools/bounce.mjs` |
+| `node tools/humps.mjs <folder with the ground.bin and light.bin that banks.mjs left>` | takes the humps out of the streets, lays the big squares as one even slope, evens every path in Gaia along its length, builds the walls where a path runs beside a drop, and opens the street under the end of the bridge. It also writes `public/porto.bin`. Run it after the line above, then `node tools/bounce.mjs` |
 | `node tools/people.mjs <makehuman> [who…]` | the people. Run the next two after it, in this order |
 | `python tools/tuck.py public/people [who…]` | takes away the skin that clothes hide, so none of it shows through |
 | `python tools/hair.py <folder of MakeHuman hair> public/people [who…]` | paints the hair and eyebrows strand by strand, following the scans |

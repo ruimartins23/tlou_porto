@@ -232,7 +232,9 @@ function wall(q, w, near) {
     const a = [w.x1, w.y2, w.z1], b = [w.x2, w.y2, w.z2]; q.quad(M.rail, a, b, [b[0], b[1] + 0.62, b[2]], [a[0], a[1] + 0.62, a[2]], { us: Math.round(w.L / 0.6), vs: 1 }); return;
   }
   if (w.kind === 'abutment') {      // big squared stone, with a course standing proud every few metres
-    box(q, M.slabs, x, z, ux, uz, w.L / 2 + 0.01, w.t / 2, w.y1, w.y2 - 0.01); for (let y = 58.2; y > w.y1 + 3; y -= 8.6) if (y < w.y2 - 0.5) box(q, M.stone, x, z, ux, uz, w.L / 2 + 0.01, w.t / 2 + 0.16, y, y + 0.5); return;
+    box(q, M.slabs, x, z, ux, uz, w.L / 2, w.t / 2, w.y1, w.y2 - 0.01); const o = w.t / 2 + 0.16, P = (a, c, y) => [x + ux * a - uz * c, y, z + uz * a + ux * c];
+    for (let y = 58.2; y > w.y1 + 3; y -= 8.6) if (y < w.y2 - 0.5) { box(q, M.stone, x, z, ux, uz, w.L / 2 + 0.015, o, y, y + 0.5); q.quad(M.stone, P(-w.L / 2, -o, y), P(w.L / 2, -o, y), P(w.L / 2, o, y), P(-w.L / 2, o, y), { cast: false }); }
+    return;
   }
   const big = w.kind === 'city_wall' || w.kind === 'parapet';
   box(q, big ? M.slabs : M.rubble, x, z, ux, uz, w.L / 2 + 0.02, w.t / 2, w.y1, w.y2 - 0.12); box(q, M.stone, x, z, ux, uz, w.L / 2 + 0.02, w.t / 2 + 0.06, w.y2 - 0.12, w.y2);

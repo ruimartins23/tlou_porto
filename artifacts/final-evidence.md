@@ -923,3 +923,31 @@ then measures every street again, and wherever one came out worse it is put back
 - A save made on the old ground wakes on the new (`footing` in `src/save.js`); `savecheck.mjs` tries one three
   metres too low and one three metres too high.
 - `groundcheck.mjs` measures ridges, and fails the ground before.
+
+## Footpaths in Gaia
+
+On the Gaia side the survey saw cliffs, houses and the bridge as one lumpy hill, and the paths went up and down with
+it. Three things were done, all in `tools/humps.mjs`:
+
+- **Every path is even along its own length** (`EVEN`). Where two ways pass close by at different heights, the ground
+  belongs to the one whose edge is nearer. A few roads the survey has no idea of are laid by hand (`LAID`): the two
+  that leave the avenue by the monastery, the path at the edge above Calçada da Serra, and Rua da Barroca with the
+  pavement that runs a storey above it. Where such a road has a drop beside it, a wall holds it up.
+- **The terrace of the Serra do Pilar** is one gentle slope, where it was a trough up to twelve metres deep.
+- **Calçada da Serra runs under the bridge.** The mound the survey made of the bridge's end is cut back to a stone
+  abutment, and the street and the footpath go through beneath the deck, as they do in Porto.
+
+| Gaia, 18.6 km of street and path | before | after |
+|---|---|---|
+| more than 15 cm out of line with itself | 979 m | 663 m |
+| more than 30 cm out of line | 322 m | 89 m |
+| the worst place | 14 m | 0.6 m |
+| jolts over 12 cm, every path walked both ways | 285 | 6 |
+| walks that stop short, of 802 | 136 | 128 |
+
+The 128 are where the map ends and where houses stand on a mapped line; none is new.
+
+**Blank patches on steep banks.** A steep bank was painted from above or from the side, whichever a pixel fell to, and
+where neighbours differed the graphics card took the jump for a huge distance and used the smallest, one-colour copy of
+the picture. The size is now worked out from the ground itself.
+
