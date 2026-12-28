@@ -10,12 +10,16 @@ import { surface, farCity, roofing, foliage, creeper, bark, turf, washing, paint
 import { LAYER } from '../engine/shadows.js';
 import { building, archway, wallRuns, churchFront, span, TILE } from './shape.js';
 import { Batch } from './batch.js';
-import { Arena } from './arena.js';
+import { Arena, PLACE, SLOPE, DYE, SPOT } from './arena.js';
+import { WHITE } from './bytes.js';
 import { BODY, SHOT, SIGHT, ALL } from '../engine/physics.js';
 
 const NEAR = 105, KEEP = 140;        // metres from the player to the edge of a detailed square
 
 const bound = (g, b) => { g.boundingBox = new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5])); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere()); };
+
+// Bytes come four to a corner (bytes.js), anything else as many as it takes.
+const known = (a, n) => (a.BYTES_PER_ELEMENT === 1 ? new THREE.BufferAttribute(a, 4, true) : new THREE.BufferAttribute(a, n));
 
 export class City {
   constructor(scene, land, world, { batched = true } = {}) {
@@ -45,9 +49,13 @@ export class City {
     const got = await Promise.all(all); if (this.batched) this._pack(got);
   }
 
+  // Raising a city takes every hand there is. For somebody on foot one is plenty: a square is drawn in a fortieth of a
+  // second, and each of them keeps a hundred megabytes about the place.
+  dismiss(keep = 1) { while (this.workers.length > keep) { const k = this.workers.findIndex((w) => !w.busy); if (k < 0) return; this.workers.splice(k, 1)[0].terminate(); } }
+
   // Every square's plain version, laid end to end.
   _pack(got) {
-    const B = this.batch = new Batch(), join = (list, key, k) => { let n = 0; for (const d of list) n += d[key].length; const a = new Float32Array(n); let o = 0; for (const d of list) { a.set(d[key], o); o += d[key].length; } return new THREE.BufferAttribute(a, k); };
+    const B = this.batch = new Batch(), join = (list, key, k) => { let n = 0; for (const d of list) n += d[key].length; const a = new (list[0]?.[key].constructor || Float32Array)(n); let o = 0; for (const d of list) { a.set(d[key], o); o += d[key].length; } return known(a, k); };
     const put = (attrs, items, mat, layer, cast) => { if (!items.length) return; const o = B.mesh(attrs, items, mat); o.userData.own = o.userData.baked = o.userData.city = true; if (layer !== null) o.layers.set(layer); o.castShadow = cast; o.receiveShadow = true; o.renderOrder = 4; this.root.add(o); return o; };
     for (const { d } of got) if (d.p.length && !d.uv) { d.uv = new Float32Array((d.p.length / 3) * 2); d.look = new Float32Array((d.p.length / 3) * 2); }
     const L = got.filter((g) => g.d.p.length), D = L.map((g) => g.d), P = join(D, 'p', 3), N = join(D, 'n', 3), full = { position: P, normal: N, color: join(D, 'c', 3), uv: join(D, 'uv', 2), look: join(D, 'look', 2) }, lists = new Map(); let base = 0;
@@ -59,13 +67,15 @@ export class City {
     this.stats.verts = base;
   }
 
-  // Room for the detailed squares, made while the curtain is still down.
+  // Room for the detailed squares, made while the curtain is still down: what half of the city needs all round it is two
+  // and a half million corners, and the thick of it twice that. More is made when it is wanted.
   arenas(renderer) {
     if (!this.batched) return; const m = this.mats, solid = {}, only = (l) => (q) => q.set(l), also = (l) => (q) => q.enable(l), lit = () => {}, bare = ['position', 'normal'];
-    for (const k of ['wall', 'tiles0', 'tiles1', 'tiles2', 'tiles3', 'slabs', 'stone', 'plinth', 'roof', 'iron', 'planks', 'zinc', 'paint', 'glass', 'dark', 'rubble', 'steps', 'bark', 'ashlar', 'azul']) solid[k] = { mat: m[k], layers: lit };
-    solid['#shape'] = { mat: this.shape, uses: bare, layers: only(LAYER.CITY), cast: true }; solid['#flat'] = { mat: this.shape, uses: bare, layers: only(LAYER.FLAT) };
-    this.solid = new Arena(renderer, this.root, { layout: { position: 3, normal: 3, color: 3 }, kinds: solid, verts: 1.5e6, pages: 2 });
-    this.cards = new Arena(renderer, this.root, { layout: { position: 3, normal: 3, uv: 2, color: 3 }, verts: 7e5, pages: 2, kinds: {
+    for (const k of ['wall', 'tiles0', 'tiles1', 'tiles2', 'tiles3', 'slabs', 'stone', 'plinth', 'roof', 'iron', 'planks', 'zinc', 'paint', 'rubble', 'steps', 'bark', 'ashlar', 'azul']) solid[k] = { mat: m[k], layers: lit };
+    const plain = { '#shape': { mat: this.shape, uses: bare, layers: only(LAYER.CITY), cast: true }, '#flat': { mat: this.shape, uses: bare, layers: only(LAYER.FLAT) } }; Object.assign(solid, plain);
+    this.solid = new Arena(renderer, this.root, { layout: { position: PLACE, normal: SLOPE, color: DYE }, kinds: solid, verts: 1e6, pages: 3 });
+    this.panes = new Arena(renderer, this.root, { layout: { position: PLACE, normal: SLOPE, color: PLACE }, kinds: { glass: { mat: m.glass, layers: lit }, dark: { mat: m.dark, layers: lit }, ...plain }, verts: 3e5 });
+    this.cards = new Arena(renderer, this.root, { layout: { position: PLACE, normal: SLOPE, uv: SPOT, color: DYE }, verts: 5e5, per: 2.15, pages: 2, kinds: {
       rail: { mat: m.rail, uses: [...bare, 'uv'], layers: lit }, '#rail': { mat: m.railTrace, uses: [...bare, 'uv'], layers: only(LAYER.CITY), cast: true }, leaf: { mat: m.leaf, layers: also(LAYER.CITY), cast: true }, creep: { mat: m.creep, layers: also(LAYER.CITY), cast: true }, wash: { mat: m.wash, layers: also(LAYER.CITY), cast: true }, bough: { mat: m.bough, uses: [...bare, 'uv'], layers: also(LAYER.CITY), cast: true }, tuft: { mat: m.tuft, layers: also(LAYER.FLAT) }, mark: { mat: m.mark, layers: lit } } });
   }
 
@@ -73,7 +83,7 @@ export class City {
   _plot(d) {
     const cube = (b) => new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5])), all = [];
     if (d.p.length) { const draws = d.parts.filter((p) => p.i.length).map((p) => [p.mat, p.from, p.i.length]); if (d.shape.length) draws.push(['#shape', 0, d.shape.length]); if (d.flat.length) draws.push(['#flat', d.shape.length, d.flat.length]); all.push(this.solid.plan({ position: d.p, normal: d.n, color: d.c }, d.ix, draws, cube(d.box))); }
-    for (const c of d.loose) all.push(this.cards.plan({ position: c.p, normal: c.n, uv: c.uv, color: c.c || new Float32Array(c.p.length).fill(1) }, c.i, c.mat === 'rail' ? [['rail', 0, c.i.length], ['#rail', 0, c.i.length]] : [[c.mat, 0, c.i.length]], cube(c.box)));
+    for (const c of d.loose) if (!c.uv) all.push(this.panes.plan({ position: c.p, normal: c.n, color: c.c }, c.i, [[c.mat, 0, c.i.length], [c.cast ? '#shape' : '#flat', 0, c.i.length]], cube(c.box))); else all.push(this.cards.plan({ position: c.p, normal: c.n, uv: c.uv, color: c.c || new Uint8Array((c.p.length / 3) * 4).fill(WHITE) }, c.i, c.mat === 'rail' ? [['rail', 0, c.i.length], ['#rail', 0, c.i.length]] : [[c.mat, 0, c.i.length]], cube(c.box)));
     // the big pieces one a frame, the odds and ends together
     const [first, ...rest] = all, small = rest.flatMap((a) => a.steps), steps = d.p.length ? [...first.steps, () => small.forEach((s) => s())] : [() => all.forEach((a) => a.steps.forEach((s) => s()))];
     return { steps, show: () => all.forEach((a) => a.show()), drop: () => all.forEach((a) => a.drop()) };
@@ -92,7 +102,7 @@ export class City {
     const g = new THREE.Group(); g.matrixAutoUpdate = false; g.userData.geos = [];
     const add = (geo, mat, layer, cast) => { const o = new THREE.Mesh(geo, mat); o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; o.userData.own = o.userData.baked = o.userData.city = true; if (layer !== null) o.layers.set(layer); o.castShadow = cast; o.receiveShadow = true; g.userData.geos.push(geo); g.add(o); return o; };
     if (d.p.length) {
-      const P = new THREE.BufferAttribute(d.p, 3), N = new THREE.BufferAttribute(d.n, 3), C = new THREE.BufferAttribute(d.c, 3), UV = d.uv && new THREE.BufferAttribute(d.uv, 2), L = d.look && new THREE.BufferAttribute(d.look, 2);
+      const P = known(d.p, 3), N = known(d.n, 3), C = known(d.c, 3), UV = d.uv && new THREE.BufferAttribute(d.uv, 2), L = d.look && new THREE.BufferAttribute(d.look, 2);
       const base = new THREE.BufferGeometry(); base.setAttribute('position', P); bound(base, d.box);
       const cut = (i, extra) => { const o = new THREE.BufferGeometry(); o.setAttribute('position', P); o.setAttribute('normal', N); if (extra) { o.setAttribute('color', C); if (UV) { o.setAttribute('uv', UV); o.setAttribute('look', L); } } o.setIndex(new THREE.BufferAttribute(i, 1)); o.boundingSphere = base.boundingSphere; o.boundingBox = base.boundingBox; return o; };
       for (const p of d.parts) add(cut(p.i, true), this.mats[p.mat], null, false);
@@ -100,7 +110,8 @@ export class City {
       if (d.flat.length) add(cut(d.flat, false), this.shape, LAYER.FLAT, false);
     }
     for (const c of d.loose) {
-      const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(c.p, 3)); o.setAttribute('normal', new THREE.BufferAttribute(c.n, 3)); o.setAttribute('uv', new THREE.BufferAttribute(c.uv, 2)); if (c.c) o.setAttribute('color', new THREE.BufferAttribute(c.c, 3)); o.setIndex(new THREE.BufferAttribute(c.i, 1)); bound(o, c.box);
+      const o = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', c.p, 3], ['normal', c.n, 3], ['uv', c.uv, 2], ['color', c.c, 3]]) if (a) o.setAttribute(k, known(a, n)); o.setIndex(new THREE.BufferAttribute(c.i, 1)); bound(o, c.box);
+      if (!c.uv) { add(o, this.mats[c.mat], null, false); add(o, this.shape, c.cast ? LAYER.CITY : LAYER.FLAT, c.cast); continue; }
       if (c.mat === 'rail') { add(o, this.mats.rail, null, false); add(o, this.mats.railTrace, LAYER.CITY, true); continue; }
       const cast = c.mat !== 'tuft'; add(o, this.mats[c.mat], null, cast).layers.enable(cast ? LAYER.CITY : LAYER.FLAT);
     }
@@ -115,7 +126,7 @@ export class City {
   // Keep the detailed squares round the player. One is put up or taken down per frame.
   update(p, shadows) {
     this.batch?.sort(p); this.land.batch?.sort(p); this.world.crags?.sort(p); this.world.fleet?.sort(p);
-    if (this.solid && (this.fresh || this.sorted.distanceToSquared(p) > 150)) { this.fresh = false; this.sorted.copy(p); this.solid.sort(p); this.cards.sort(p); }
+    if (this.solid && (this.fresh || this.sorted.distanceToSquared(p) > 150)) { this.fresh = false; this.sorted.copy(p); this.solid.sort(p); this.cards.sort(p); this.panes.sort(p); }
     for (const t of this.tiles.values()) {
       const d = this._far(t, p);
       if (d < NEAR * this.detail && !t.want) { t.want = true; this.queue.push(t); }
@@ -147,10 +158,10 @@ export class City {
 
   // One scrap of everything a detailed square can be made of, for the rehearsal.
   samples() {
-    const made = (mat, keys) => { const g = new THREE.BufferGeometry(); for (const [k, n] of keys) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(9 / 3 * n), n)); g.setIndex([0, 1, 2]); const o = new THREE.Mesh(g, mat); o.receiveShadow = true; o.frustumCulled = false; return o; };
-    const P = ['position', 3], N = ['normal', 3], C = ['color', 3], U = ['uv', 2], out = [];
+    const made = (mat, keys) => { const g = new THREE.BufferGeometry(); for (const [k, a, n] of keys) g.setAttribute(k, known(new a(3 * n), n)); g.setIndex([0, 1, 2]); const o = new THREE.Mesh(g, mat); o.receiveShadow = true; o.frustumCulled = false; return o; };
+    const P = ['position', Float32Array, 3], N = ['normal', Int8Array, 4], C = ['color', Uint8Array, 4], R = ['color', Float32Array, 3], U = ['uv', Float32Array, 2], out = [];
     for (const [k, m] of Object.entries(this.mats)) {
-      if (k === 'far') continue; const card = k === 'mark' || k === 'leaf' || k === 'creep' || k === 'wash' || k === 'tuft' || k === 'bough', rail = k === 'rail' || k === 'railTrace' || k === 'bough', o = made(m, card && !rail ? [P, N, U, C] : rail ? [P, N, U] : [P, N, C]); out.push(o);
+      if (k === 'far') continue; const card = k === 'mark' || k === 'leaf' || k === 'creep' || k === 'wash' || k === 'tuft' || k === 'bough', rail = k === 'rail' || k === 'railTrace' || k === 'bough', o = made(m, card && !rail ? [P, N, U, C] : rail ? [P, N, U] : [P, N, k === 'glass' || k === 'dark' ? R : C]); out.push(o);
       if (k === 'railTrace') { o.layers.set(LAYER.CITY); o.castShadow = true; } else if (card) { o.layers.enable(k === 'tuft' ? LAYER.FLAT : LAYER.CITY); o.castShadow = k !== 'tuft'; }
     }
     return out;
@@ -169,14 +180,4 @@ export class City {
     for (const w of map.walls) for (const r of wallRuns(w, this.land)) physics.addBox((r.x1 + r.x2) / 2, (r.z1 + r.z2) / 2, r.L / 2, r.t / 2, r.y1, r.y2, -Math.atan2(r.z2 - r.z1, r.x2 - r.x1), r.kind === 'fence' ? BODY : ALL);
     for (let i = 0; i < map.trees.length; i += 2) { const x = map.trees[i] / 20, z = map.trees[i + 1] / 20, y = this.land.at(x, z); physics.made('wood', () => physics.addCylinder(x, z, girth(x, z), y - 0.5, y + 3)); }
   }
-}
-
-// Several scans in one texture, so one material can choose between them pixel by pixel.
-// `fine`: the size of the colour and relief; how rough and how shaded a thing is needs less.
-export async function stackOf(names, base, fine = 1024) {
-  const load = async (n, size) => { const i = await createImageBitmap(await (await fetch(`${base}tex/${n}.webp`)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' }); const c = new OffscreenCanvas(size, size), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(i, 0, 0, size, size); return x.getImageData(0, 0, size, size).data; };
-  return Promise.all(['d', 'n', 'a'].map(async (k) => {
-    const size = k === 'a' ? 1024 : fine, L = await Promise.all(names.map((n) => load(`${n}_${k}`, size))), all = new Uint8Array(size * size * 4 * L.length); L.forEach((l, i) => all.set(l, i * size * size * 4));
-    const t = new THREE.DataArrayTexture(all, size, size, L.length); t.format = THREE.RGBAFormat; t.colorSpace = k === 'd' ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.generateMipmaps = true; t.needsUpdate = true; return t;
-  }));
 }

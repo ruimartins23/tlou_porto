@@ -6,6 +6,7 @@ import { greening } from './wild.js';
 import { Batch } from './batch.js';
 import * as THREE from 'three';
 import { track, BASE } from '../engine/assets.js';
+import { once } from '../engine/thrift.js';
 import { sky } from '../engine/materials.js';
 
 const unzip = async (name) => new Uint8Array(await new Response((await track(fetch(`${BASE}${name}`))).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
@@ -30,6 +31,8 @@ export class Land {
     this.L = [LX, LY, LZ, C, STEP];
     cordon(this); this._stairs(); this._verges();
     greening(this); this._textures(bounce);
+    // the card has the light now: of all that, only how open the sky is and how high things stand are asked for here
+    { const v = this.vol, a = new Uint8Array(v.length / 4); for (let i = 0; i < a.length; i++) a[i] = v[i * 4 + 3]; this.vol = a; this.tops = this.tops.slice(); this.shade = null; }
   }
 
   // stairs are walked on as they are drawn: a slope through the middle of the treads
@@ -75,11 +78,11 @@ export class Land {
       const c = Math.min(d - 1, j >> 1) * w + Math.min(w - 1, i >> 1), a = c + (i & 1 ? (c % w < w - 1 ? 1 : 0) : (c % w ? -1 : 0)), e = j & 1 ? (c < w * d - w ? w : 0) : (c >= w ? -w : 0), D = (den[c] * 2 + den[a]) * 2 + den[c + e] * 2 + den[a + e];
       const g = k !== 5 && D > 0.01 ? ((num[c] * 2 + num[a]) * 2 + num[c + e] * 2 + num[a + e]) / D : k === 3 ? 0 : 1; two[n * 2] = 90 + Math.round(g * 12) * 12 + Math.round(Math.min(0.44, p) * 22);
     }
-    const k = new THREE.DataTexture(two, this.KW, this.KD, THREE.RGFormat); k.minFilter = k.magFilter = THREE.NearestFilter; k.unpackAlignment = 1; k.needsUpdate = true; this.kindTex = k;
+    const k = new THREE.DataTexture(two, this.KW, this.KD, THREE.RGFormat); k.minFilter = k.magFilter = THREE.NearestFilter; k.unpackAlignment = 1; k.needsUpdate = true; this.kindTex = once(k);
     // slice by slice, the light of the sky below and the sun's second journey above it
     const both = new Uint8Array(this.vol.length * 2), S = LX * LY * 4; for (let k = 0; k < LZ; k++) { both.set(this.vol.subarray(k * S, (k + 1) * S), k * S * 2); both.set(bounce.subarray(k * S, (k + 1) * S), k * S * 2 + S); }
-    const v = new THREE.Data3DTexture(both, LX, LY * 2, LZ); v.format = THREE.RGBAFormat; v.minFilter = v.magFilter = THREE.LinearFilter; v.unpackAlignment = 1; v.needsUpdate = true;
-    const top = new THREE.DataTexture(all, TW, TD, THREE.RGBAFormat); top.minFilter = top.magFilter = THREE.LinearFilter; top.needsUpdate = true;
+    const v = new THREE.Data3DTexture(both, LX, LY * 2, LZ); v.format = THREE.RGBAFormat; v.minFilter = v.magFilter = THREE.LinearFilter; v.unpackAlignment = 1; v.needsUpdate = true; once(v);
+    const top = new THREE.DataTexture(all, TW, TD, THREE.RGBAFormat); top.minFilter = top.magFilter = THREE.LinearFilter; top.needsUpdate = true; once(top);
     sky.tex.value = v; sky.tall.value = top;
     sky.min.value.set(box.x1, 0, box.z1); sky.size.value.set(LX * C, LY * STEP, LZ * C); sky.tallSize.value.set(this.TW, this.TD);
     sky.floor.value = 0.035;
@@ -113,7 +116,7 @@ export class Land {
 
   skyAt(x, y, z) {
     const [LX, LY, LZ, C, STEP] = this.L, g = this.at(x, z), i = Math.max(0, Math.min(LX - 1, Math.floor((x - this.box.x1) / C))), j = Math.max(0, Math.min(LZ - 1, Math.floor((z - this.box.z1) / C))), k = Math.max(0, Math.min(LY - 1, Math.round((y - g - 0.6) / STEP)));
-    return this.vol[((j * LY + k) * LX + i) * 4 + 3] / 255;
+    return this.vol[(j * LY + k) * LX + i] / 255;
   }
 
   // Tiles of ground, cut along the river bank; and the quay wall that stands on the cut.
@@ -146,12 +149,12 @@ export class Land {
       }
       this.relief?.tile(I, J, w, d, p, n, idx); if (idx.length) out.push([p, n, idx, material]);
     }
-    if (quay.i.length) out.push([quay.p, quay.n, quay.i, wall]);
+    if (quay.i.length) out.push([quay.p, quay.n, quay.i, wall]); if (this.relief) this.relief.gap = null;
     if (batched) {
       // one draw for each of the two materials, and one plain copy for shadow and depth
-      const B = this.batch = new Batch(), join = (k) => { let n = 0; for (const o of out) n += o[k].length; const a = new Float32Array(n); let at = 0; for (const o of out) { a.set(o[k], at); at += o[k].length; } return new THREE.BufferAttribute(a, 3); }, P = join(0), N = join(1); let base = 0;
-      const items = out.map(([p, , i, m]) => { const it = { t: {}, m, box: Batch.box(p), i: Uint32Array.from(i, (v) => v + base) }; base += p.length / 3; return it; });
-      for (const [l, m] of [[items.filter((i) => i.m === material), material], [items.filter((i) => i.m === wall), wall], [items, shape]]) { const o = B.mesh({ position: P, normal: N }, l, m); o.userData.own = o.userData.city = o.userData.baked = true; o.name = 'land'; o.renderOrder = 3; o.receiveShadow = true; if (m === shape) { o.castShadow = true; o.layers.set(LAYER.CITY); } scene.add(o); }
+      const B = this.batch = new Batch(), join = (k) => { let n = 0; for (const o of out) n += o[k].length; const a = new Float32Array(n); let at = 0; for (const o of out) { a.set(o[k], at); at += o[k].length; } return new THREE.BufferAttribute(a, 3); }, P = join(0), N = join(1), index = new Uint32Array(out.reduce((s, o) => s + o[2].length, 0)), X = new THREE.BufferAttribute(index, 1); let base = 0, from = 0;
+      const items = out.map(([p, , i, m]) => { const it = { t: {}, m, box: Batch.box(p), from, count: i.length }; for (const v of i) index[from++] = v + base; base += p.length / 3; return it; });
+      for (const [l, m] of [[items.filter((i) => i.m === material), material], [items.filter((i) => i.m === wall), wall], [items, shape]]) { if (!l.length) continue; const o = B.ranges({ position: P, normal: N }, X, l, m, 0); o.userData.own = o.userData.city = o.userData.baked = true; o.name = 'land'; o.renderOrder = 3; o.receiveShadow = true; if (m === shape) { o.castShadow = true; o.layers.set(LAYER.CITY); } scene.add(o); }
       return;
     }
     for (const [p, n, i, m] of out) {

@@ -14,8 +14,8 @@
 // The buffers, the shifting of the camera and the order of things are three's TAAUNode (MIT);
 // what is done with them is ours.
 import TAAUNode from 'three/addons/tsl/display/TAAUNode.js';
-import { Matrix4 } from 'three/webgpu';
-import { velocity, convertToTexture, exp, float, Fn, getViewPosition, If, ivec2, luminance, max, min, mix, outputStruct, perspectiveDepthToViewZ, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { HalfFloatType, Matrix4, RenderTarget } from 'three/webgpu';
+import { velocity, convertToTexture, exp, float, Fn, getViewPosition, If, ivec2, luminance, max, min, mix, perspectiveDepthToViewZ, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 
 const press = (c) => c.div(max(c.r, c.g, c.b).add(1)), release = (c) => c.div(float(1).sub(max(c.r, c.g, c.b)).max(0.002));     // so that one bright spark does not outvote its neighbours
 
@@ -30,6 +30,8 @@ export class Temporal extends TAAUNode {
 
   constructor(picture, depth, motion, camera, marks) {
     super(convertToTexture(picture), depth, motion, camera); this.marks = marks;
+    // theirs keeps a second picture as large as the screen, of what must not be forgotten; ours has no use for it
+    this._historyRenderTarget.dispose(); this._historyRenderTarget = new RenderTarget(1, 1, { depthBuffer: false, type: HalfFloatType }); this._historyRenderTarget.texture.name = 'history';
     LEVEL.copy(camera.projectionMatrix); this._originalProjectionMatrix = LEVEL; velocity.setProjectionMatrix(LEVEL);
     this.still = uniform(24); this.moving = uniform(5);        // how many frames a pixel remembers
     this.through = uniform(0.6);                               // and one with a railing in it, and the street going by behind at another speed
@@ -88,7 +90,7 @@ export class Temporal extends TAAUNode {
     })();
 
     this._seedMaterial.outputNode = null;
-    this._seedMaterial.fragmentNode = outputStruct(vec4(this.beautyNode.sample(uv()).rgb, 0), vec4(0));
+    this._seedMaterial.fragmentNode = vec4(this.beautyNode.sample(uv()).rgb, 0);
     return out;
   }
 }

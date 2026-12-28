@@ -66,15 +66,16 @@ export class Batch {
     return this.ranges(attributes, new THREE.BufferAttribute(index, 1), parts, material, 0);
   }
 
-  // items: { t, box, from, count, far } — stretches of an index buffer that others may share.
+  // items: { t, box, from, count, far } — stretches of an index buffer that others may share, or with { many, base, first }
+  // as many copies of one shape (src/engine/stamp.js).
   // `far` is how many metres off a thing is still worth drawing. They are put into cells of
   // `size` metres, so that most of a city can be passed over a street at a time.
   ranges(attributes, index, items, material, size = 48) {
     const args = new Uint32Array(items.length * 5), cells = new Map();
     items.forEach((it, k) => {
-      args[k * 5] = it.count; args[k * 5 + 1] = 1; args[k * 5 + 2] = it.from; it.box.getCenter(_c);
+      const many = it.many ?? 1; args.set([it.count, many, it.from, it.base ?? 0, it.first ?? 0], k * 5); it.box.getCenter(_c);
       const id = size ? `${Math.floor(_c.x / size)}|${Math.floor(_c.z / size)}` : k; let c = cells.get(id); if (!c) cells.set(id, c = { box: size ? new THREE.Box3() : it.box, spans: [] });
-      if (size) c.box.union(it.box); c.spans.push({ t: it.t, box: it.box, n: it.count, at: k * 20, far: it.far, c: it.far ? it.box.getCenter(new THREE.Vector3()) : null, off: false });
+      if (size) c.box.union(it.box); c.spans.push({ t: it.t, box: it.box, n: it.count * many, at: k * 20, far: it.far, c: it.far ? it.box.getCenter(new THREE.Vector3()) : null, off: false });
     });
     const set = { cells: [...cells.values()], args }; set.fades = set.cells.flatMap((c) => c.spans.filter((s) => s.far)); this.sets.push(set);
     return wire(shell(attributes, index, new IndirectStorageBufferAttribute(args, 5), material), set);

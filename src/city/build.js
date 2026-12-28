@@ -1,5 +1,6 @@
 // CINZA — the builder. Runs in workers: given the map and the hills, draws one square of the
 // city either as you see it from a doorstep or as you see it from across the river.
+import { WHITE as PALE, dyes, slopes } from './bytes.js';
 import { gnarled } from './plane.js';
 import earcut from 'three/src/extras/lib/earcut.js';
 import { Quads, Face } from '../engine/quads.js';
@@ -11,7 +12,7 @@ import { Relief } from './relief.js';
 
 const mat = (uuid, painted = false) => ({ uuid, userData: { painted } });
 const M = { wall: mat('wall', true), tiles: [0, 1, 2, 3].map((i) => mat('tiles' + i)), slabs: mat('slabs'), stone: mat('stone'), plinth: mat('plinth'), roof: mat('roof', true), iron: mat('iron'), planks: mat('planks'), zinc: mat('zinc'), paint: mat('paint', true), glass: mat('glass', true), dark: mat('dark', true), rail: mat('rail'), far: mat('far', true), rubble: mat('rubble'), steps: mat('steps'), bark: mat('bark'), bough: mat('bough'), leaf: mat('leaf', true), wash: mat('wash', true), tuft: mat('tuft', true), creep: mat('creep', true), mark: mat('mark', true), ashlar: mat('ashlar'), azul: mat('azul') };
-const TILED = ['#5f7ba6', '#7f9a7c', '#6d86a4', '#7f9bb0'].map((c) => lin(c)), SOLID = new Set(['rail', 'leaf', 'tuft', 'bough', 'wash', 'mark', 'creep']);
+const TILED = ['#5f7ba6', '#7f9a7c', '#6d86a4', '#7f9bb0'].map((c) => lin(c)), CARDS = new Set(['rail', 'leaf', 'tuft', 'bough', 'wash', 'mark', 'creep']), PANES = new Set(['glass', 'dark']);
 let land, list, walls, trees, stairs, spots, cells, green;
 
 self.onmessage = ({ data }) => {
@@ -491,20 +492,24 @@ function grass(q, [x, z, n, w, tall]) {
 
 // ------------------------------------------------------------------ handing it over
 // Everything solid shares one set of corners; each material, and the plain shape that casts
-// the shadows, is a list of which corners it uses.
+// the shadows, is a list of which corners it uses. Slopes and colours are a byte to a number (bytes.js). Only what one
+// looks into has a list of its own: where its colour would be, it says which room is behind it (engine/interior.js).
 function pack(q) {
   // what casts a shadow comes first, so that its plain copy is one stretch of the same list
-  const all = [...q.buckets.values()], solid = all.filter((b) => !SOLID.has(b.mat.uuid)).sort((a, b) => !!b.cast - !!a.cast), cards = all.filter((b) => SOLID.has(b.mat.uuid)), move = [], parts = [];
-  const n = solid.reduce((s, b) => s + b.p.length / 3, 0), p = new Float32Array(n * 3), nr = new Float32Array(n * 3), c = new Float32Array(n * 3).fill(1); let uv = null, look = null, at = 0;
+  const all = [...q.buckets.values()], solid = all.filter((b) => !CARDS.has(b.mat.uuid) && !PANES.has(b.mat.uuid)).sort((a, b) => !!b.cast - !!a.cast), cards = all.filter((b) => CARDS.has(b.mat.uuid) || PANES.has(b.mat.uuid)), move = [], parts = [];
+  const n = solid.reduce((s, b) => s + b.p.length / 3, 0), p = new Float32Array(n * 3), nr = new Int8Array(n * 4), c = new Uint8Array(n * 4).fill(PALE); let uv = null, look = null, at = 0;
   const ix = new Uint32Array(solid.reduce((s, b) => s + b.i.length, 0)); let si = 0, casts = 0;
   for (const b of solid) {
-    p.set(b.p, at * 3); nr.set(b.n, at * 3); if (b.c.length) c.set(b.c, at * 3);
+    p.set(b.p, at * 3); slopes(b.n, nr, at * 4); if (b.c.length) dyes(b.c, c, at * 4);
     if (b.mat.uuid === 'far') { uv ||= new Float32Array(n * 2); look ||= new Float32Array(n * 2); uv.set(b.uv, at * 2); look.set(b.look, at * 2); }
     const from = si; for (const k of b.i) ix[si++] = k + at; if (b.cast) casts = si;
     parts.push({ mat: b.mat.uuid, from, i: ix.subarray(from, si) }); at += b.p.length / 3;
   }
   move.push(p.buffer, nr.buffer, c.buffer, ix.buffer); if (uv) move.push(uv.buffer, look.buffer);
-  const loose = cards.map((b) => { const o = { mat: b.mat.uuid, p: new Float32Array(b.p), n: new Float32Array(b.n), uv: new Float32Array(b.uv), c: b.c.length ? new Float32Array(b.c) : null, i: new Uint32Array(b.i) }; move.push(o.p.buffer, o.n.buffer, o.uv.buffer, o.i.buffer); if (o.c) move.push(o.c.buffer); return o; });
+  const loose = cards.map((b) => {
+    const pane = PANES.has(b.mat.uuid), o = { mat: b.mat.uuid, cast: !!b.cast, p: new Float32Array(b.p), n: slopes(b.n, undefined, 0, b.mat.uuid === 'tuft' ? 63.5 : 127), uv: pane ? null : new Float32Array(b.uv), c: pane ? new Float32Array(b.c) : b.c.length ? dyes(b.c) : null, i: new Uint32Array(b.i) };
+    for (const k of ['p', 'n', 'uv', 'c', 'i']) if (o[k]) move.push(o[k].buffer); return o;
+  });
   // how big it is, measured here so the picture never has to wait for it
   const box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
   for (let k = 0; k < p.length; k += 3) for (let a = 0; a < 3; a++) { const v = p[k + a]; if (v < box[a]) box[a] = v; if (v > box[a + 3]) box[a + 3] = v; }

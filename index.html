@@ -44,6 +44,8 @@
 
   /* ---------- HUD ---------- */
   #hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.35s ease; }
+  /* what follows the eye from frame to frame moves as it is, and nothing round it is painted again */
+  #marker, #crosshair, #detect, #dmg-dir, #threat-dir { will-change: transform; }
   #hud.visible { opacity: 1; }
   /* Any full-screen overlay owns the frame. Leaving the HUD lit under a pause or death
      screen put the objective bar, the kit strip and the tutorial toast straight through
@@ -296,10 +298,6 @@
   #areacard .pt { color: #e6ddc8; font-size: 34px; letter-spacing: 6px; text-shadow: 0 2px 14px #000, 0 0 30px rgba(0,0,0,0.7); }
   #areacard .sub { color: #dcc37c; font-size: 14px; font-style: italic; letter-spacing: 2px; margin-top: 6px; text-shadow: 0 1px 6px #000; }
 
-  #vignette {
-    position: fixed; inset: 0; pointer-events: none;
-    background: radial-gradient(ellipse at center, transparent 62%, rgba(0,0,0,0.14) 100%);
-  }
   /* directional damage: an arc that swings to the side the hit came from */
   #dmg-dir { position: absolute; top: 50%; left: 50%; width: 0; height: 0; pointer-events: none;
     opacity: 0; transition: opacity 0.45s; }
@@ -323,18 +321,6 @@
   #threat-dir.on { opacity: 1; }
   body.reduced-motion #threat-dir { transition: none; }
 
-  #damage-flash {
-    position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(120,10,10,0.05) 25%, rgba(120,10,10,0.5) 100%);
-    opacity: 0; transition: opacity 0.35s;
-  }
-  #lowhp {
-    position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.8s;
-    background: radial-gradient(ellipse at center, transparent 62%, rgba(80,6,6,0.30) 115%);
-  }
-  /* the pulse is the tell — a static red frame stops being read after ten seconds */
-  #lowhp.beat { animation: hurtBeat 1.15s ease-in-out infinite; }
-  @keyframes hurtBeat { 0%, 100% { opacity: 0.55; } 45% { opacity: 1; } }
-  body.reduced-motion #lowhp.beat { animation: none; opacity: 0.85; }
   body.reduced-motion #detect.hot { animation: none; }
 
   /* ---------- Dialogue ---------- */
@@ -548,9 +534,11 @@
     display: grid; grid-template-columns: minmax(0, 1fr);
     align-content: center; justify-items: center; text-align: center;
     padding: clamp(24px, 5vh, 64px) clamp(20px, 6vw, 96px);
-    transition: opacity 0.7s ease;
+    transition: opacity 0.7s ease, visibility 0s;
   }
-  .screen.hidden { opacity: 0; pointer-events: none; }
+  /* Gone, once it has faded: a sheet that only cannot be seen is still a sheet as large as the window, kept twice. */
+  .screen.hidden { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity 0.7s ease, visibility 0s 0.7s; }
+  #pause-screen.hidden, #death-screen.hidden { backdrop-filter: none; -webkit-backdrop-filter: none; }
 
   /* film bars — frame the shot and give the type somewhere to sit */
   .screen::before, .screen::after {
@@ -705,9 +693,9 @@
 
   #fade {
     position: fixed; inset: 0; background: #000; z-index: 40; pointer-events: none;
-    opacity: 0; transition: opacity 0.8s;
+    opacity: 0; visibility: hidden; transition: opacity 0.8s, visibility 0s 0.8s;
   }
-  #fade.dark { opacity: 1; }
+  #fade.dark { opacity: 1; visibility: visible; transition: opacity 0.8s, visibility 0s; }
 </style>
 </head>
 <body>
@@ -748,9 +736,6 @@
     <div id="street" aria-live="polite"><span></span></div>
     <div id="areacard"><div class="pt" id="areacard-pt"></div><div class="sub" id="areacard-sub"></div></div>
   </div>
-  <div id="vignette"></div>
-  <div id="damage-flash"></div>
-  <div id="lowhp"></div>
 
   <div id="dialogue">
     <div id="dialogue-inner">

@@ -1,4 +1,5 @@
 // CINZA — the towers that tell you where you are in Porto, from anywhere in Porto.
+import { dyes, slopes } from './bytes.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -82,7 +83,7 @@ export function suburbs(world, land, houses, green) {
       quad(pt(u1, D + 0.35, top - 0.1), pt(u2, D + 0.35, top - 0.1), pt(u2, 0, top + rise), pt(u1, 0, top + rise), 3, [0, 0, 0, 0, 0, 0, 0, 0], [1, 1, 1], q); quad(pt(u2, -D - 0.35, top - 0.1), pt(u1, -D - 0.35, top - 0.1), pt(u1, 0, top + rise), pt(u2, 0, top + rise), 3, [0, 0, 0, 0, 0, 0, 0, 0], [1, 1, 1], q);
     }
   }
-  const mesh = (p, nr, i, m, more) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nr, 3)); for (const [k, v, w] of more) g.setAttribute(k, new THREE.Float32BufferAttribute(v, w)); g.setIndex(i); const o = new THREE.Mesh(g, m); o.name = 'suburbs'; o.castShadow = o.receiveShadow = false; o.matrixAutoUpdate = false; o.userData.own = o.userData.baked = o.userData.city = true; o.layers.enable(4); world.scene.add(o); };
+  const mesh = (p, nr, i, m, more) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(slopes(nr), 4, true)); for (const [k, v, w] of more) g.setAttribute(k, k === 'color' ? new THREE.BufferAttribute(dyes(v), 4, true) : new THREE.Float32BufferAttribute(v, w)); g.setIndex(i); const o = new THREE.Mesh(g, m); o.name = 'suburbs'; o.castShadow = o.receiveShadow = false; o.matrixAutoUpdate = false; o.userData.own = o.userData.baked = o.userData.city = true; o.layers.enable(4); world.scene.add(o); };
   for (const q of slices) { if (q.P.length) mesh(q.P, q.N, q.I, houses, [['color', q.C, 3], ['uv', q.U, 2], ['look', q.L, 2]]); if (q.TP.length) mesh(q.TP, q.TN, q.TI, green, [['uv', new Array((q.TP.length / 3) * 2).fill(0), 2]]); }
 }
 

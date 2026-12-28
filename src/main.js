@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { Engine, VIEW_LAYER } from './engine/render.js';
 import { Follow } from './engine/follow.js';
 import { Ines } from './ines.js';
-import { loadSky, texturesReady, setProgress, BASE } from './engine/assets.js';
+import { loadSky, stackOf, texturesReady, setProgress, putAway, BASE } from './engine/assets.js';
 import { World, WATER_Y } from './world.js';
 import { buildDistricts } from './districts.js';
 import { loadProps, time as propTime } from './engine/props.js';
@@ -34,10 +34,11 @@ import { Navigator } from './engine/nav.js';
 import { light, groundMaterial, clock as gameClock } from './engine/materials.js';
 import { stage } from './engine/stage.js';
 import { rehearse } from './engine/rehearse.js';
+import { clearUp } from './engine/thrift.js';
 import { loadCast, eyesOn } from './bodies.js';
 import { loadRooms, skyAt, enterRoom } from './engine/skylight.js';
 import { Land } from './city/land.js';
-import { City, stackOf } from './city/city.js';
+import { City } from './city/city.js';
 import { LAYER } from './engine/shadows.js';
 import { Near } from './engine/near.js';
 import { SIGHT } from './engine/physics.js';
@@ -131,7 +132,7 @@ const world = new World(scene, engine.u.time, land);
 const city = world.city = new City(scene, land, world, { batched: engine.renderer.backend.isWebGPUBackend === true && !location.search.includes('loose') });
 city.solids(world.physics);
 buildDistricts(world, land);
-const soil = await stackOf(['stone_tiles_03', 'large_grey_tiles', 'asphalt_02', 'forest_ground_04', 'leafy_grass', 'rock_face_03', 'leaves_forest_ground'], BASE, city.batched && Settings.quality !== 'low' ? 2048 : 1024); land.build(scene, groundMaterial(land, soil), world.mats.graniteBig, city.shape, LAYER, city.batched);
+const soil = await stackOf(['stone_tiles_03', 'large_grey_tiles', 'asphalt_02', 'forest_ground_04', 'leafy_grass', 'rock_face_03', 'leaves_forest_ground'], city.batched && Settings.quality !== 'low' ? 2048 : 1024); land.build(scene, groundMaterial(land, soil), world.mats.graniteBig, city.shape, LAYER, city.batched);
 world.crags.build(scene, city.batched, soil); world.fleet?.build(scene, city.batched); await city.raise(); city.arenas(renderer);
 // Merge the static city into one mesh per material per spatial cell. The scene is ~2600
 // separately-added meshes and almost every one was its own draw call; the triangle count
@@ -139,7 +140,7 @@ world.crags.build(scene, city.batched, soil); world.fleet?.build(scene, city.bat
 // raycasts, which hold direct mesh references, keep working.
 // ?nobake disables the merge so a run can be A/B'd against the unmerged scene
 const _q = new URLSearchParams(location.search);
-const bakeStats = _q.has('nobake') ? null : world.bakeStatic({ cell: +(_q.get('cell') || 72) });
+const bakeStats = _q.has('nobake') ? null : world.bakeStatic({ cell: +(_q.get('cell') || 72), stamps: city.batched });
 // everything standing in the scene now is the city; whatever arrives later is alive or movable
 for (const o of scene.children) o.userData.city = true;
 engine.setSun(world.sun);
@@ -998,7 +999,7 @@ function frame(at) {
   // A slow frame is simulated as several short steps, never as one long one.
   const steps = Math.max(1, Math.ceil(dt / 0.024));
   for (let n = 0; n < steps; n++) tick(dt / steps);
-  const t = simT;
+  const t = simT; ui.glass(dt, engine.u, Settings.reducedMotion);
   // keep only the nearby lights live and the shadow frustum tight around the player
   world.updateLights(camera.position, dt);
 
@@ -1060,6 +1061,7 @@ engine.render();
 scene.traverse((o) => { if (o.isLight) o.layers.enable(VIEWMODEL_LAYER); });
 if (!window.__simOnly && !window.__cold) await rehearse(engine, { water: world.water.mesh, extra: [...world.city.samples(), ...enemies.filter((e) => !e.group.parent).map((e) => e.group)], progress: (k) => { const bar = $('loading-bar'); if (bar) bar.style.transform = `scaleX(${(0.8 + k * 0.2).toFixed(3)})`; } });
 // the world is built and the shaders are warm — drop the loading veil
+city.dismiss(); putAway(); clearUp();
 {
   const bar = $('loading-bar');
   if (bar) bar.style.transform = 'scaleX(1)';

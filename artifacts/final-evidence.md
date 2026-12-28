@@ -1148,3 +1148,52 @@ value first worked out inside one branch does not exist in the other: with it, e
 **What the checks found.** `front` counted 32,856 places where two walls lay on one plane: each of the new gables began two
 centimetres below the top of the wall it stands on. `hang` took the stone over a tall shop window for a wall in the air; it now
 looks for the wall to the left and the right of it first.
+
+## Ten gigabytes
+
+One copy of the game took ten gigabytes. Measured as macOS counts it, over every process the browser starts:
+
+| megabytes | before | after |
+|---|---|---|
+| most, while loading | 9,459 | 4,128 |
+| walking about | 10,125 | 4,103 |
+| the page itself | 3,484 | 1,358 |
+| the graphics process | 6,444 | 2,543 |
+| what the card was asked to hold | 3,293 | 1,198 |
+| walking about in a window of 5112 x 2812 | 10,257 | 3,723 |
+
+The first five are at 2712 x 1694. It starts as fast as it did: in about 13 seconds, or 20 on the first visit, while the
+computer makes the shaders.
+
+Next to none of it was the city. It was the same things kept twice, or kept in the size they were easiest to write in.
+
+- **Pictures are pressed on the card.** The 64 pictures the city is covered with are 46 megabytes as files and 962 opened
+  up. The card can read pictures packed four to one without opening them, but the packing is slow to work out, so the
+  game now has the card do it (`press.js`) as each picture arrives, four at a time.
+- **Nothing is kept twice.** Every shape and picture was held once by the page and once by the card, for ever. Now the page
+  lets go as soon as the card has it (`thrift.js`).
+- **A lamp is one lamp.** Every single lamp, cask, crate, covered car and rubbish bag was written out in full. Each kind
+  is kept once now, and stamped wherever one stands (`stamp.js`).
+- **Small numbers are written small** (`city/bytes.js`). Which way a wall faces and what colour it is took 24 bytes a
+  corner. They take eight, and no picture changed by it.
+- **One echo at a time.** Eight kinds of place had their echo running from the start, ten megabytes for every second each lasts.
+  Now there is one for where you are, and two in a doorway.
+- **No glass over the picture.** The dark corners, the red when she is struck, the pulse when she is nearly dead, and the
+  pause and death screens even while hidden were each a sheet the size of the window that the browser kept two or three
+  times over. In a window of 5112 x 2812 that came to between 550 and 1,500 megabytes, up and down with every blow. The
+  engine paints the first three now, at no cost, a hidden screen is really gone, and it stays at 290.
+- **Programs are made in a queue.** The first picture asks for four hundred at once, and the card's side holds two
+  megabytes for each until it next clears up: a gigabyte and a half, for half a second. Now 32 are made at a time.
+
+**Three traps.** Whoever waits in a queue has to be written down as they were when they asked: one material casts every
+shadow and is turned inside out for some of them, and by the time its turn came it was somebody else's. Every shadow in
+the city came out 20 centimetres wider, which no check noticed and the reference pictures did. A tidy-up set for half a
+second later has to ask whether there is still anything to tidy. And giving lists back by hand, instead of waiting for
+the browser to clear up, made the page 300 megabytes larger, so that was taken out again.
+
+**It does not grow.** The whole city twice over, 120 places: 3,671 MB after the first round and 3,664 after the second.
+Reloading the page gives the graphics memory back within two seconds, so there are never two games at once.
+
+**The picture is the same to the eye.** 32 views, indoors, in the rain and by torchlight, old against new: 0.6 of 255
+apart on average and 1.4 at most, where two runs of the same version differ by 0.3. As fast as before, too: within three
+frames a second at all six places.

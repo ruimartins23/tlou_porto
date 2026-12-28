@@ -148,10 +148,7 @@ export class UI {
   setHealth(hp, max) {
     const pct = Math.max(0, Math.min(100, (hp / max) * 100));
     $('healthbar').firstElementChild.style.transform = `scaleX(${pct / 100})`;
-    const low = $('lowhp');
-    const hurt = hp <= 30;
-    low.style.opacity = hurt ? 1 : 0;
-    low.classList.toggle('beat', hurt);
+    this.failing = hp <= 30;
   }
 
   setStamina(v, max, locked) {
@@ -265,10 +262,15 @@ export class UI {
     this._dmgDirT = setTimeout(() => { el.style.opacity = 0; }, 620);
   }
 
-  flashDamage() {
-    const el = $('damage-flash');
-    el.style.opacity = 1;
-    setTimeout(() => { el.style.opacity = 0; }, 320);
+  flashDamage() { this.struckFor = 0; }
+
+  // Red for a third of a second when she is struck; and with little left of her a pulse, which is the tell: a red frame
+  // that keeps still is not read any more after ten seconds. The engine paints both (`_grade` in src/engine/render.js).
+  glass(dt, u, calm) {
+    const s = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, t = this.struckFor = Math.min(9, (this.struckFor ?? 9) + dt);
+    u.struck.value = s(t / 0.35) * (1 - s((t - 0.32) / 0.35));
+    this.faint = Math.max(0, Math.min(1, (this.faint || 0) + (this.failing ? dt : -dt) / 0.8)); this.beat = this.faint ? ((this.beat || 0) + dt / 1.15) % 1 : 0;
+    u.failing.value = s(this.faint) * (calm ? 0.85 : 0.55 + 0.45 * (this.beat < 0.45 ? s(this.beat / 0.45) : 1 - s((this.beat - 0.45) / 0.55)));
   }
 
   fade(dark) {

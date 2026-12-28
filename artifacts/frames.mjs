@@ -4,7 +4,7 @@ import { chromium } from '@playwright/test';
 setTimeout(() => { console.log('time is up'); process.exit(1); }, 170000).unref();
 const b = await chromium.launch({ channel: 'chromium', args: ['--disable-gpu-vsync', '--disable-frame-rate-limit'] }); const p = await b.newPage({ viewport: { width: 1356, height: 847 }, deviceScaleFactor: 2 });
 await p.addInitScript(() => { window.WebSocket = class { constructor() { this.readyState = 0; } addEventListener() {} removeEventListener() {} send() {} close() {} }; }); const e = []; p.on('pageerror', (x) => e.push(String(x).slice(0, 300)));
-await p.goto((process.env.CINZA_URL || 'http://127.0.0.1:5188') + '/' + (process.env.Q || '')); await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 25000 });
+await p.goto((process.env.CINZA_URL || 'http://127.0.0.1:5188') + '/' + (process.env.Q || '')); await p.waitForFunction(() => !!window.__THREE_GAME_TEST_HOOKS__, null, { timeout: 60000 });
 await p.evaluate(async (js) => { try { await window.__THREE_GAME_TEST_HOOKS__.setState('active-play'); } catch (x) {} const g = window.__game; g.story.update = () => {}; Object.defineProperty(g.player, 'health', { get: () => 100, set() {} }); if (js) new Function('g', js)(g); }, process.env.JS || '');
 for (const s of process.argv.slice(2)) { const [id, x, dy, z, yaw, pitch] = s.split(',').map((v, i) => i ? +v : v);
   console.log(await p.evaluate(async ([id, x, dy, z, yaw, pitch]) => { const g = window.__game, W = g.world, E = g.engine, y = dy >= 100 ? dy - 100 : W.groundAt(x, z, 200), fr = () => new Promise((r) => requestAnimationFrame(r));

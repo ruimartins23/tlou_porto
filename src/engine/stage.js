@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { LAYER } from './shadows.js';
 import { Batch } from '../city/batch.js';
+import { stamps } from './stamp.js';
 
 const CELL = 88;
 
@@ -79,7 +80,7 @@ export function stage(scene, { batched = false } = {}) {
     for (const c of [...scene.children]) if (c.isGroup && c !== city && c.children.length === 0 && !c.userData.dynamic) { scene.remove(c); again = true; }
   }
   // anything thrown, dropped or lit from here on casts and moves
-  const told = { batch, blocks: blocks.size, still: still.length, dropped: drop.length }; blocks.clear(); still.length = drop.length = 0;
+  const told = { batch, blocks: blocks.size, still: still.length, dropped: drop.length }; blocks.clear(); still.length = drop.length = pool.length = 0;      // whatever is added later remembers this place, and all that is left in it
   const add = scene.add.bind(scene);
   scene.add = (...objs) => {
     for (const ob of objs) ob.traverse?.((o) => { if (o.isMesh && !(o.layers.mask & (1 << LAYER.HAND))) o.layers.enable(LAYER.MOVING); });
@@ -88,9 +89,16 @@ export function stage(scene, { batched = false } = {}) {
   return told;
 }
 
-// All of `pool` in one set of buffers, in world space, drawn by material and, once more, plain.
-function gather(pool, shape, city) {
-  const batch = new Batch(), v = new THREE.Vector3(), nm = new THREE.Matrix3();
+// All of `pool`, drawn by material and, once more, plain. What there are many of is kept once and stamped; the rest is
+// written out in one set of buffers, in world space.
+function gather(all, shape, city) {
+  const batch = new Batch(), v = new THREE.Vector3(), nm = new THREE.Matrix3(), pool = all.filter((o) => !o.userData.stamp), many = all.filter((o) => o.userData.stamp);
+  const put = (o, name) => { o.name = name; o.userData.own = o.userData.baked = true; city.add(o); return o; }, bare = (o, flat) => { o.castShadow = !flat; o.layers.set(flat ? LAYER.FLAT : LAYER.CITY); };
+  if (many.length) {
+    const S = batch.stamps = stamps(many);
+    for (const q of S.lit) put(batch.ranges({ ...S.shape, uv: S.uv, color: q.dyed ? S.dye : null }, S.index, q.items, q.m), 'stamps').receiveShadow = q.recv;
+    S.plain.forEach((items, flat) => { if (items.length) bare(put(batch.ranges(S.shape, S.index, items, shape), 'stamps, plain'), flat); }); batch.stamps = S.told;
+  }
   // the painted ones first, so that only they need room for colours
   pool.sort((a, b) => !!b.geometry.attributes.color - !!a.geometry.attributes.color);
   let nv = 0, nc = 0, ni = 0; for (const { geometry: g } of pool) { nv += g.attributes.position.count; if (g.attributes.color) nc += g.attributes.position.count; ni += (g.index || g.attributes.position).count; }
@@ -109,8 +117,7 @@ function gather(pool, shape, city) {
     let q = kinds.get(id); if (!q) kinds.set(id, q = { m: o.material, recv: o.receiveShadow, painted: !!C, items: [] }); q.items.push(it); plain[o.castShadow ? 0 : 1].push(it);
   }
   const attr = (a, s) => new THREE.BufferAttribute(a, s), position = attr(p, 3), normal = attr(n, 3), uvs = attr(uv, 2), color = nc ? attr(col, 3) : null, index = attr(ix, 1);
-  const put = (o, name) => { o.name = name; o.userData.own = o.userData.baked = true; city.add(o); return o; };
   for (const q of kinds.values()) put(batch.ranges({ position, normal, uv: uvs, color: q.painted ? color : null }, index, q.items, q.m), 'scenery').receiveShadow = q.recv;
-  plain.forEach((items, flat) => { if (!items.length) return; const o = put(batch.ranges({ position, normal }, index, items, shape), 'scenery, plain'); o.castShadow = !flat; o.layers.set(flat ? LAYER.FLAT : LAYER.CITY); });
+  plain.forEach((items, flat) => { if (!items.length) return; bare(put(batch.ranges({ position, normal }, index, items, shape), 'scenery, plain'), flat); });
   return batch;
 }

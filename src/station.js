@@ -116,7 +116,7 @@ const frieze = () => canvas(1024, 256, (x) => {
 
 // Painted tile on a wall: `map` stretched over its uv, `du` by `dv` tiles across it.
 function glazed(map, du, dv, { inked = false, repeat = 1, lost = 0.2 } = {}) {
-  const m = new THREE.MeshStandardNodeMaterial(), t = new THREE.CanvasTexture(map); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = inked ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+  const m = new THREE.MeshStandardNodeMaterial(), t = new THREE.CanvasTexture(map); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = inked ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.userData.ink = inked;
   const hash = (p) => sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453).fract();
   const q = uv().mul(vec2(du, dv)), cell = q.floor(), f = q.fract(), h1 = hash(cell), h2 = hash(cell.add(37.7)), h3 = hash(cell.add(91.3));
   const s = texture(t, uv().mul(vec2(repeat, 1))), P = vec2(positionWorld.x.add(positionWorld.z), positionWorld.y), N = normalize(normalWorldGeometry);

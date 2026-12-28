@@ -15,18 +15,20 @@ const ROOMS = {
 const PLACE = { ribeira: 'quay', city: 'street', se: 'square', station: 'hall', market: 'market', bridge: 'deck', caves: 'vault' };
 
 export class Echo {
-  constructor(ctx, input, output) { this.ctx = ctx; this.input = input; this.output = output; this.made = new Map(); this.on = null; }
+  constructor(ctx, input, output) { this.ctx = ctx; this.input = input; this.output = output; this.tails = new Map(); this.made = new Map(); this.on = null; }
   impulse([seconds, , dull, early]) {
     const sr = this.ctx.sampleRate, n = Math.floor(seconds * sr), buf = this.ctx.createBuffer(2, n, sr), k = -6.9 / n;
     for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); let y = 0, a = 0.85; const step = Math.pow(1 - dull, 1 / n); let open = 1; for (let i = 0; i < n; i++) { open *= step; a = 0.06 + 0.8 * open; y += (Math.random() * 2 - 1 - y) * a; d[i] = y * Math.exp(k * i) * Math.min(1, i / (sr * 0.012)) * 0.6; } for (const [t, g] of early) { const i = Math.floor((t + (c ? 0.0017 : 0) + t * 0.04 * c) * sr); if (i < n) d[i] += g * (c && t > 0.02 ? 0.8 : 1); } }
     return buf;
   }
-  // worked out behind the title, so that walking through a door costs nothing
-  prepare() { for (const k of Object.keys(ROOMS)) this.room(k); }
-  room(k) { let r = this.made.get(k); if (!r) { r = { conv: this.ctx.createConvolver(), g: this.ctx.createGain(), wet: ROOMS[k][1] }; r.conv.buffer = this.impulse(ROOMS[k]); r.g.gain.value = 0; r.conv.connect(r.g).connect(this.output); this.made.set(k, r); } return r; }
+  // How each dies away is worked out behind the title. What puts it on a sound takes ten megabytes for every second it
+  // lasts and a few thousandths of a second to make, so there is one for where you are, and in a doorway two.
+  prepare() { for (const k of Object.keys(ROOMS)) this.tail(k); }
+  tail(k) { let b = this.tails.get(k); if (!b) this.tails.set(k, b = this.impulse(ROOMS[k])); return b; }
+  room(k) { let r = this.made.get(k); if (!r) { r = { conv: this.ctx.createConvolver(), g: this.ctx.createGain(), wet: ROOMS[k][1] }; r.conv.buffer = this.tail(k); r.g.gain.value = 0; r.conv.connect(r.g).connect(this.output); this.made.set(k, r); } return r; }
   set(zone, outdoors = 1) {
-    const k = outdoors < 0.35 && (zone === 'ribeira' || zone === 'city' || zone === 'se') ? 'room' : PLACE[zone] || 'street'; if (k === this.on) return; const t = this.ctx.currentTime, old = this.on && this.made.get(this.on); this.on = k;
-    if (old) { old.g.gain.cancelScheduledValues(t); old.g.gain.setTargetAtTime(0, t, 0.35); clearTimeout(old.off); old.off = setTimeout(() => { if (this.made.get(this.on) === old) return; try { this.input.disconnect(old.conv); } catch { /* let go already */ } }, 2600); }
+    const k = outdoors < 0.35 && (zone === 'ribeira' || zone === 'city' || zone === 'se') ? 'room' : PLACE[zone] || 'street'; if (k === this.on) return; const t = this.ctx.currentTime, left = this.on, old = left && this.made.get(left); this.on = k;
+    if (old) { old.g.gain.cancelScheduledValues(t); old.g.gain.setTargetAtTime(0, t, 0.35); clearTimeout(old.off); old.off = setTimeout(() => { if (this.on === left) return; try { this.input.disconnect(old.conv); } catch { /* let go already */ } old.conv.disconnect(); old.g.disconnect(); this.made.delete(left); }, 2600); }
     const r = this.room(k); clearTimeout(r.off); this.input.connect(r.conv); r.g.gain.cancelScheduledValues(t); r.g.gain.setTargetAtTime(r.wet, t, 0.3);
   }
 }

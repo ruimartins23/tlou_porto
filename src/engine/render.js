@@ -24,6 +24,9 @@ import { ClipShadows, LAYER, mask } from './shadows.js';
 import { NOISE, shared, sunlight } from './materials.js';
 import { fray, thread, calm } from './thread.js';
 import { look, after } from '../city/batch.js';
+import { clearUp, thrift } from './thrift.js';
+import { Press } from './press.js';
+import { drawn, usePress } from './assets.js';
 
 export const VIEW_LAYER = LAYER.HAND;
 
@@ -57,7 +60,7 @@ export class Engine {
   constructor(parent) {
     const q = new URLSearchParams(location.search);
     this.veiled = !q.has('twice');
-    this.renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: q.has('webgl') });
+    this.renderer = new THREE.WebGPURenderer({ antialias: false, depth: false, powerPreference: 'high-performance', forceWebGL: q.has('webgl') });
     const r = this.renderer;
     teach(r);
     r.shadowMap.enabled = true;
@@ -76,7 +79,7 @@ export class Engine {
     this.u = {
       still: uniform(1),
       time: shared(0), exposure: shared(1), listen: shared(0), grain: shared(0.035), vignette: shared(0.17),
-      sunDir: shared(new THREE.Vector3(0, 1, 0)), haze: shared(1), hurt: shared(0),
+      sunDir: shared(new THREE.Vector3(0, 1, 0)), haze: shared(1), hurt: shared(0), struck: shared(0), failing: shared(0),
       floor: shared(0), storm: shared(0), flash: shared(0), beams: shared(1),
     };
     this.quality = null;
@@ -85,6 +88,7 @@ export class Engine {
 
   async init() {
     await this.renderer.init(); const { scene } = this;
+    { const b = this.renderer.backend; if (b.isWebGPUBackend) { thrift(b, drawn); if (!location.search.includes('unpressed')) usePress(new Press(b.device, (t, enc) => b.textureUtils._generateMipmaps(t, enc))); } }
     // A shader once made is kept. Left alone, three drops each one the moment nothing on
     // screen wears it, and makes it again, in the middle of a frame, when you turn back.
     this.renderer._nodes.nodeBuilderCache.delete = () => false;
@@ -93,9 +97,14 @@ export class Engine {
     // Only what is drawn once, or over the whole screen, has to be there on time: the light
     // of the sky is, and a city without it is black.
     const back = this.renderer.backend, make = back.createRenderPipeline.bind(back); this.making = new Set(); this.made = 0;
+    // So many at a time, and cleared up after every so many while the curtain is down. The browser takes the text of each
+    // apart, two megabytes of it, and holds on to that until it next clears up; and the first picture alone asks for four hundred.
+    // Whoever waits is noted down as they were when they asked: one material casts every shadow, turned inside out for some.
+    const crew = back.isWebGPUBackend ? 32 : Infinity, line = []; let busy = 0, k = 0; this.sweep = 0;
+    const next = () => { while (busy < crew && line.length) { const [o, done] = line.shift(), mine = []; busy++; make(o, mine); if (this.sweep && ++k % this.sweep === 0) clearUp(); Promise.all(mine).then(() => { busy--; done(); next(); }); } };
     if (back.isWebGPUBackend || back.parallel) back.createRenderPipeline = (o, wait) => {
       if (wait || o.scene !== this.scene) return make(o, wait);
-      const mine = []; make(o, mine); for (const p of mine) { this.making.add(p); p.then(() => { this.making.delete(p); this.made++; }); }
+      const m = o.material, as = Object.create(o, { pipeline: { value: o.pipeline }, material: { value: Object.assign(Object.create(Object.getPrototypeOf(m)), m) } }), p = new Promise((ok) => line.push([as, ok])); this.making.add(p); p.then(() => { this.making.delete(p); this.made++; }); next();
     };
     // Three can ask the card whether a thing could be seen, but it ends the question even when
     // the thing was never drawn, its shader still being made, and that throws the whole pass away.
@@ -151,7 +160,8 @@ export class Engine {
     this.scene.add(dome);
     // the same light from the sky, with the gold taken out of it as the weather closes in
     // behind closed cloud there is no low sun left to shine in a puddle, not even a tenth of one
-    const open = pmremTexture(env).rgb, e = mix(open, min(open, vec3(0.6)), smoothstep(0.1, 0.8, this.u.storm)), grey = min(dot(e, vec3(0.35, 0.5, 0.15)), 0.55);
+    const maker = new THREE.PMREMGenerator(this.renderer), soft = maker.fromEquirectangular(env).texture; maker.dispose(); env.dispose();      // made once: what it is made from, and with, can go
+    const open = pmremTexture(soft).rgb, e = mix(open, min(open, vec3(0.6)), smoothstep(0.1, 0.8, this.u.storm)), grey = min(dot(e, vec3(0.35, 0.5, 0.15)), 0.55);
     this.scene.environmentNode = mix(e, vec3(0.80, 0.93, 1.08).mul(grey), this.u.storm.mul(0.9)).mul(this.u.flash.mul(2.6).add(1));
 
     // air: thick over the river and in the low streets, thinner up at the Sé, gold towards
@@ -197,7 +207,7 @@ export class Engine {
       const shapes = new THREE.Layers(); shapes.mask = mask(LAYER.MOVING, LAYER.CITY, LAYER.FLAT);
       pre.setLayers(shapes);
       pre.setMRT(mrt({ output: vec4(packNormalToRGB(normalView), 1), velocity }));
-      pre.getTexture('velocity').type = THREE.HalfFloatType;      // named first: a texture asked for later is a copy of the one below, bytes and all
+      Object.assign(pre.getTexture('velocity'), { type: THREE.HalfFloatType, format: THREE.RGFormat });      // named first: a texture asked for later is a copy of the one below, bytes and all
       pre.getTexture('output').type = THREE.UnsignedByteType;
       const depth = pre.getTextureNode('depth'), packed = pre.getTextureNode('output'), motion = pre.getTextureNode('velocity');
       if (q.ao) {
@@ -233,9 +243,10 @@ export class Engine {
 
     const hand = pass(scene, this.handCamera, { samples: q.taa ? 4 : 0 });
     const h = hand.getTextureNode();
-    // Only the rain is drawn there now. Dry, two empty frames wipe it clean and then it rests.
+    // Only the rain is drawn there now. Dry, two empty frames wipe it clean and then it rests, folded up: a surface
+    // for rain as large as the screen, four points deep, is a quarter of a gigabyte.
     const drawHand = hand.updateBefore.bind(hand); let rest = 2;
-    hand.updateBefore = (frame) => { if (this.rain?.drops.visible || this.rain?.rings.visible) rest = 2; else if (rest-- <= 0) { rest = 0; return; } drawHand(frame); };
+    hand.updateBefore = (frame) => { const wet = this.rain?.drops.visible || this.rain?.rings.visible; if (!wet && rest-- <= 0) { rest = 0; return; } if (wet) rest = 2; hand.setResolutionScale(wet ? 1 : 1 / 32); drawHand(frame); };
     this.rain?.wire(this.scaled.at(-1).getTextureNode('depth'), camera);
     this.setScale(1);
     let far = q.sharpen && this.temporal ? crisp(this.temporal.getTextureNode(), this.u.still.mul(0.9).add(0.1).mul(q.sharpen)) : img.rgb;
@@ -270,8 +281,14 @@ export class Engine {
       // listening: the colour drains out and the edges close in
       const l = pow(dot(c, vec3(0.3, 0.59, 0.11)), 1.3).mul(0.86);
       const focus = vec3(l).mul(vec3(0.46, 0.6, 0.84)).mul(sin(u.time.mul(3.4)).mul(0.08).add(0.92)).mul(mix(float(1), vig, 0.7));
-      c.assign(mix(c, focus, u.listen));
-      return vec4(clamp(c, 0, 1), 1);
+      c.assign(clamp(mix(c, focus, u.listen), 0, 1));
+      // What the page used to lay over the picture, each a sheet of glass as large as the window: corners a little darker
+      // still, red when she is struck, and a pulse when there is not much left of her. Here they cost nothing.
+      const out = d.length().mul(Math.SQRT2).toVar(), ring = out.sub(0.62).toVar();
+      c.assign(c.mul(float(1).sub(ring.div(0.38).clamp(0, 1).mul(0.14))));
+      c.assign(mix(c, vec3(120 / 255, 10 / 255, 10 / 255), mix(float(0.05), float(0.5), out.sub(0.25).div(0.75).clamp(0, 1)).mul(u.struck)));
+      c.assign(mix(c, vec3(80 / 255, 6 / 255, 6 / 255), ring.div(0.53).clamp(0, 1).mul(0.3).mul(u.failing)));
+      return vec4(c, 1);
     })();
   }
 

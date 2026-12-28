@@ -9,9 +9,19 @@
 // has fallen away to the masonry behind it.
 import * as THREE from 'three';
 import { fray, thread } from './thread.js';
-import { Fn, vec2, vec3, vec4, float, step, varying, texture, texture3D, positionWorld, positionView, positionGeometry, normalGeometry, normalLocal, positionPrevious, normalWorldGeometry, cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, specularColor, specularF90, transformNormalToView, reflect, log2, mrt, packNormalToRGB, normalView, cross, dFdx, dFdy, cameraPosition, fwidth, If, Loop, Break, int, ivec2, min, atan, uv, renderGroup, interleavedGradientNoise, screenCoordinate } from 'three/tsl';
+import { Fn, nodeObject, vec2, vec3, vec4, float, step, varying, texture, texture3D, positionWorld, positionView, positionGeometry, normalGeometry, normalLocal, positionPrevious, normalWorldGeometry, cameraViewMatrix, abs, sign, select, mix, smoothstep, clamp, uniform, attribute, normalize, max, dot, pow, sin, cos, specularColor, specularF90, transformNormalToView, reflect, log2, mrt, packNormalToRGB, normalView, cross, dFdx, dFdy, cameraPosition, fwidth, If, Loop, Break, int, ivec2, min, atan, uv, renderGroup, interleavedGradientNoise, screenCoordinate } from 'three/tsl';
 import { tex } from './assets.js';
+import { facing } from './press.js';
 import { blown, flown } from './wind.js';
+import { WHITE } from '../city/bytes.js';
+
+// How a corner is painted: three numbers, or the bytes the city's long lists keep (src/city/bytes.js).
+class Dye extends THREE.Node {
+  static get type() { return 'Dye'; }
+  constructor() { super('vec3'); }
+  setup(builder) { const a = attribute('color', 'vec3'); return builder.geometry.getAttribute('color')?.itemSize === 4 ? varying(a.mul(a).mul((255 / WHITE) ** 2)) : a; }
+}
+const dye = () => nodeObject(new Dye());
 
 // Four octaves of tiling value noise per channel, each channel its own field.
 function makeNoise(size = 256) {
@@ -232,9 +242,9 @@ export function surface(o) {
   // a big bare wall shows the same smudge every three metres: read it a second time, turned and larger, and let the two take turns
   const seen = o.mixed ? mix(D.rgb, texture(tex(o.scan + '_d', true), turn(g.uv, 1.13).div(o.size * 1.71)).rgb, smoothstep(0.36, 0.64, mid.r.mul(0.5).add(far.g.mul(0.5)))) : D.rgb;
   let color = (TRUE[o.scan] ? seen.mul(vec3(...TRUE[o.scan])) : seen).toVar(), rough = A.g.mul(o.rough ?? 1).toVar(), ao = A.r.toVar();
-  let n = vec3(Nm.xy.mul(2).sub(1).mul(o.bump ?? 1), Nm.z.mul(2).sub(1)).toVar();
+  let n = facing(Nm).mul(vec3(o.bump ?? 1, o.bump ?? 1, 1)).toVar();
   if (o.gray) color = mix(color, vec3(dot(color, vec3(0.3, 0.6, 0.1))), o.gray);
-  const coat = o.painted ? attribute('color', 'vec3') : null;
+  const coat = o.painted ? dye() : null;
   if (coat) color = color.mul(coat).mul(o.gain ?? 1.15);
   if (o.tint) color = color.mul(typeof o.tint === 'string' ? vec3(...new THREE.Color(o.tint).toArray()).mul(o.gain ?? 1) : o.tint);
   color = color.mul(mix(float(1).sub(o.vary ?? 0.26), float(1).add((o.vary ?? 0.26) * 0.8), far.r.mul(0.65).add(mid.g.mul(0.35))));
@@ -248,7 +258,7 @@ export function surface(o) {
     const k = smoothstep(edge, edge.add(0.012), field).toVar();
     const lip = smoothstep(edge.sub(0.035), edge, field).mul(float(1).sub(k)).toVar();
     color = mix(color.mul(float(1).sub(lip.mul(0.3))), D2.rgb.mul(vec3(...TRUE[u.scan] || [1, 1, 1])).mul(vec3(...new THREE.Color(u.tint || '#ffffff').toArray())), k);
-    n = mix(n, vec3(N2.xy.mul(2).sub(1).mul(1.2), N2.z.mul(2).sub(1)), k);
+    n = mix(n, facing(N2).mul(vec3(1.2, 1.2, 1)), k);
     rough = mix(rough, A2.g, k); ao = mix(ao, A2.r.mul(0.85), k);
   }
   // cut stone: blocks laid in courses, each with its own tone, the joints sunk between them
@@ -311,6 +321,7 @@ export function surface(o) {
   if (o.side) m.side = o.side;
   m.userData.scan = true;
   if (o.painted) m.userData.painted = true;
+  if (o.local) m.userData.local = true;          // (src/engine/stamp.js)
   return m;
 }
 
@@ -369,7 +380,7 @@ export function farCity() {
   const m = surface({ scan: 'white_plaster_02', name: 'far city', size: 2.8, painted: true, gain: 1.05, vary: 0.34, grime: 0.8, bump: 1.1, roof: true, under: { scan: 'stone_wall_04', size: 2.7, tint: '#d8cdbd', amount: 0.3 } });
   const g = project({ roof: true }), D0 = texture(tex('clay_roof_tiles_02_d', true), g.uv.div(2.4)).rgb.toVar(), wide = texture(NOISE, turn(g.uv, 0.6).div(23)).toVar(), some = texture(NOISE, turn(g.uv, 1.9).div(6.7)).toVar();
   // the same tiles, the same moss in the same places as close by: see roofing() and surface()
-  const D = mix(mix(D0, vec3(dot(D0, vec3(0.3, 0.6, 0.1))), 0.1).mul(attribute('color', 'vec3')).mul(mix(0.6, 1.32, wide.r.mul(0.65).add(some.g.mul(0.35)))), vec3(0.075, 0.095, 0.032).mul(D0.g.mul(1.6).add(0.45)), smoothstep(0.58, 0.8, some.b.mul(0.6).add(wide.g.mul(0.4)).add(0.08)).mul(0.85));
+  const D = mix(mix(D0, vec3(dot(D0, vec3(0.3, 0.6, 0.1))), 0.1).mul(dye()).mul(mix(0.6, 1.32, wide.r.mul(0.65).add(some.g.mul(0.35)))), vec3(0.075, 0.095, 0.032).mul(D0.g.mul(1.6).add(0.45)), smoothstep(0.58, 0.8, some.b.mul(0.6).add(wide.g.mul(0.4)).add(0.08)).mul(0.85));
   const cell = w.floor().toVar(), f = w.fract().toVar(), h = hashOf(cell.add(look.y.mul(57))).toVar(), low = kind.equal(2), cut = kind.greaterThan(0.5).and(roof.not());
   const y0 = select(low, select(h.lessThan(0.5), float(0.01), float(0.24)), select(h.lessThan(0.35), float(0.02), float(0.26))), y1 = select(low, float(0.78), float(0.80)), hw = select(low, float(0.32), select(tall, float(0.205), float(0.285)));      // 4: the tall windows of a public building, further apart
   const box = (gw, gh) => step(abs(f.x.sub(0.5)), hw.add(gw)).mul(step(y0.sub(gh), f.y)).mul(step(f.y, y1.add(gh)));
@@ -411,7 +422,7 @@ export function granite(id, stack) {
   const u0 = attribute('uv', 'vec2'), skirt = step(1.5, u0.x).toVar(), u = vec2(u0.x.sub(skirt.mul(2)), u0.y), t = (k, srgb) => texture(tex(`crags/${id}_${k}`, srgb), u), P = positionWorld, g = project({ soil: true, steep: 0.92 }), fine = told(texture(NOISE, g.uv.div(1.15)), g, (d) => d.div(1.15)).toVar(), lift = P.y.sub(groundAt(P.xz)).toVar();
   // towards its foot it turns into the rock of the ground it stands in, stone for stone
   const k = max(skirt, smoothstep(0.95, 0.12, lift.add(fine.r.sub(0.5).mul(0.9)))).toVar(), [Dg, Ng, Ag] = stack.map((s) => told(texture(s, g.uv.div(3.7)).depth(int(5)), g, (d) => d.div(3.7))), D0 = t('d', true).rgb, D = mix(D0, Dg.rgb.mul(1.12 / GAIN[id]), k).toVar(), A = mix(t('a').rg, Ag.rg, k).toVar();
-  const N = normalize(mix(normalize(rot(t('n').xyz.mul(2).sub(1))), normalize(g.T.mul(Ng.x.mul(2).sub(1).mul(1.7)).add(g.B.mul(Ng.y.mul(2).sub(1).mul(1.7))).add(g.N.mul(Ng.z.mul(2).sub(1)))), k)).toVar();
+  const F = facing(Ng), N = normalize(mix(normalize(rot(t('n').xyz.mul(2).sub(1))), normalize(g.T.mul(F.x.mul(1.7)).add(g.B.mul(F.y.mul(1.7))).add(g.N.mul(F.z))), k)).toVar();
   const far = texture(NOISE, turn(P.xz, 0.6).div(23)).toVar(), mid = texture(NOISE, P.xz.add(P.yy).div(6.7)).toVar();
   // the scans are of a red desert; this is grey granite with a little rust in it
   let c = mix(D, vec3(dot(D, vec3(0.3, 0.6, 0.1))), mid.r.mul(0.35).add(0.5)).mul(GAIN[id]).mul(vec3(1.0, 1.0, 0.97)).mul(far.r.mul(0.34).add(mid.g.mul(0.26)).add(0.70));
@@ -503,9 +514,9 @@ export function ironwork(map, o) {
 // Long grass: clumps drawn with scanned blades (tools/plants.py), four to a sheet. Lit as the
 // ground it stands on is, with the sun coming through from behind.
 export function turf() {
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.95, alphaTest: 0.4 }), at = attribute('uv', 'vec2'), t = texture(tex('grass', true), at), shade = attribute('color', 'vec3'); m.name = 'grass';
-  // its normal is always up, so what is stored there is how tall it stands: the foot of a blade says 0
-  const rise = attribute('normal', 'vec3').y; m.positionNode = blown(rise.mul(0.34), rise.mul(0.03), rise.mul(0.058));
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.95, alphaTest: 0.4 }), at = attribute('uv', 'vec2'), t = texture(tex('grass', true), at), shade = dye(); m.name = 'grass';
+  // its normal is always up, so what is stored there is half of how tall it stands: the foot of a blade says 0
+  const rise = attribute('normal', 'vec3').y.mul(2); m.positionNode = blown(rise.mul(0.34), rise.mul(0.03), rise.mul(0.058));
   const L = normalize(vec3(-160, 76, 95)), V = normalize(positionWorld.sub(cameraPosition)), less = max(log2(min(fwidth(at.x), fwidth(at.y)).mul(1024)), 0);
   // blades are thinner than a picture point a few steps away: keep the clump as full as it was
   const flat = normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), a = t.a.mul(less.mul(0.42).add(1)).mul(smoothstep(0.06, 0.26, abs(dot(flat, V)))).mul(smoothstep(0.5, 1.1, positionView.length()));
@@ -516,8 +527,8 @@ export function turf() {
 // Leaves: sprays laid out from scanned ones (tools/leaves.py, tools/plants.py). Each carries the normal of the
 // crown it belongs to, so a tree is lit as one round thing and not as a hundred flat cards.
 export function foliage() {
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.88, alphaTest: 0.42 }), at = attribute('uv', 'vec2'), t0 = texture(tex('leaves', true), at), t = vec4(mix(t0.rgb, vec3(dot(t0.rgb, vec3(0.3, 0.6, 0.1))), 0.2).mul(vec3(1.03, 0.95, 0.95)), t0.a), shade = attribute('color', 'vec3');
-  const L = normalize(vec3(-160, 76, 95)), V = normalize(positionWorld.sub(cameraPosition)), N = normalize(attribute('normal', 'vec3')); m.name = 'leaves'; m.positionNode = blown(float(0.996).sub(attribute('normal', 'vec3').length()).clamp(0, 0.5).add(0.085), float(0.014));
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.88, alphaTest: 0.42 }), at = attribute('uv', 'vec2'), t0 = texture(tex('leaves', true), at), t = vec4(mix(t0.rgb, vec3(dot(t0.rgb, vec3(0.3, 0.6, 0.1))), 0.2).mul(vec3(1.03, 0.95, 0.95)), t0.a), shade = dye();
+  const L = normalize(vec3(-160, 76, 95)), V = normalize(positionWorld.sub(cameraPosition)), N = normalize(attribute('normal', 'vec3')); m.name = 'leaves'; m.positionNode = blown(float(0.992).sub(attribute('normal', 'vec3').length()).clamp(0, 0.5).add(0.085), float(0.014));
   // smaller copies of the picture average the gaps in, and a far tree would go bald
   const less = max(log2(min(fwidth(at.x).mul(2048), fwidth(at.y).mul(1024))), 0);
   // Walking through vines, what hangs between the camera and her back is left out, and anything at the lens
@@ -533,10 +544,10 @@ export function foliage() {
 // What climbs (src/city/creep.js): sixteen pictures of leaves laid over one another, with which way each of
 // them faces. The normal of a corner says which way the mat lies, and by its length how far it gives in the wind.
 export function creeper() {
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42 }), at = attribute('uv', 'vec2'), t = texture(tex('wild_d', true), at), shade = attribute('color', 'vec3'), raw = attribute('normal', 'vec3'), P = positionWorld; m.name = 'creeper';
-  m.positionNode = blown(float(0.996).sub(raw.length()).clamp(0, 0.5).add(0.012), float(0.007));
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42 }), at = attribute('uv', 'vec2'), t = texture(tex('wild_d', true), at), shade = dye(), raw = attribute('normal', 'vec3'), P = positionWorld; m.name = 'creeper';
+  m.positionNode = blown(float(0.992).sub(raw.length()).clamp(0, 0.5).add(0.012), float(0.007));
   const L = normalize(vec3(-160, 76, 95)), V = normalize(P.sub(cameraPosition)), N = normalize(raw).toVar(), p1 = dFdx(P).toVar(), p2 = dFdy(P).toVar(), u1 = dFdx(at).toVar(), u2 = dFdy(at).toVar(), a1 = cross(p2, N).toVar(), a2 = cross(N, p1).toVar();
-  const T = a1.mul(u1.x).add(a2.mul(u2.x)).toVar(), B = a1.mul(u1.y).add(a2.mul(u2.y)).toVar(), k = float(1).div(max(dot(T, T), dot(B, B)).add(1e-14).sqrt()), n = texture(tex('wild_n'), at).xyz.mul(2).sub(1), W = normalize(T.mul(k).mul(n.x).add(B.mul(k).mul(n.y)).add(N.mul(n.z.mul(0.8).add(0.2)))).toVar();
+  const T = a1.mul(u1.x).add(a2.mul(u2.x)).toVar(), B = a1.mul(u1.y).add(a2.mul(u2.y)).toVar(), k = float(1).div(max(dot(T, T), dot(B, B)).add(1e-14).sqrt()), n = facing(texture(tex('wild_n'), at)), W = normalize(T.mul(k).mul(n.x).add(B.mul(k).mul(n.y)).add(N.mul(n.z.mul(0.8).add(0.2)))).toVar();
   const less = max(log2(min(fwidth(at.x), fwidth(at.y)).mul(2048)), 0), flat = normalize(cross(p1, p2)), deep = positionView.z.negate().toVar(), aside = positionView.xy.length().div(max(deep, 0.1)), open = smoothstep(2.6, 1.7, deep).mul(smoothstep(0.7, 0.35, aside)).oneMinus().mul(smoothstep(0.35, 0.9, positionView.length()));
   m.colorNode = vec4(t.rgb.mul(shade), t.a.mul(less.mul(0.22).add(1)).mul(smoothstep(0.05, 0.22, abs(dot(flat, V)))).mul(open)); m.normalNode = normalize(cameraViewMatrix.mul(vec4(W, 0)).xyz);
   // a wet leaf shines, and every one of them is a little waxed
@@ -551,17 +562,17 @@ export function creeper() {
 export function painted() {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, alphaTest: 0.5 }), t = texture(tex('marks', true), attribute('uv', 'vec2')), n = texture(NOISE, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).div(0.34)), f = texture(NOISE, vec2(positionWorld.x.sub(positionWorld.z), positionWorld.y).div(0.09));
   const worn = smoothstep(0.62, 0.86, n.r.mul(0.65).add(f.g.mul(0.35))); m.name = 'painted';
-  m.colorNode = t.rgb.mul(attribute('color', 'vec3')).mul(n.g.mul(0.3).add(0.78)).mul(0.86);
+  m.colorNode = t.rgb.mul(dye()).mul(n.g.mul(0.3).add(0.78)).mul(0.86);
   m.opacityNode = t.a.mul(float(1).sub(worn.mul(0.85))).add(grain.mul(0.96)); m.aoNode = skySeen(positionWorld, normalize(normalWorldGeometry)); m.userData.painted = true; return m;
 }
 
 export function washing() {
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.92, alphaTest: 0.5 }), t = texture(tex('washing', true), attribute('uv', 'vec2')), dye = attribute('color', 'vec3'), n = attribute('normal', 'vec3');
-  const f = flown(max(float(0.999).sub(n.length()), 0).mul(2.5), normalize(n)); m.name = 'washing'; m.positionNode = f.at;
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.92, alphaTest: 0.5 }), t = texture(tex('washing', true), attribute('uv', 'vec2')), hue = dye(), n = attribute('normal', 'vec3');
+  const f = flown(max(float(0.992).sub(n.length()), 0).mul(2.5), normalize(n)); m.name = 'washing'; m.positionNode = f.at;
   const V = normalize(cameraPosition.sub(positionWorld)), F = normalize(f.facing), N = F.mul(select(dot(F, V).lessThan(0), float(-1), float(1))).toVar(), L = normalize(vec3(-160, 76, 95));
-  m.colorNode = vec4(t.rgb.mul(dye), t.a); m.normalNode = normalize(cameraViewMatrix.mul(vec4(N, 0)).xyz); m.aoNode = skySeen(positionWorld, N);
+  m.colorNode = vec4(t.rgb.mul(hue), t.a); m.normalNode = normalize(cameraViewMatrix.mul(vec4(N, 0)).xyz); m.aoNode = skySeen(positionWorld, N);
   // thin enough for the sun to come through from the other side
-  m.emissiveNode = t.rgb.mul(dye).mul(vec3(0.62, 0.52, 0.38)).mul(max(dot(N, L).negate(), 0)).mul(sunAt(positionWorld, N.negate())).mul(float(1).sub(overcast));
+  m.emissiveNode = t.rgb.mul(hue).mul(vec3(0.62, 0.52, 0.38)).mul(max(dot(N, L).negate(), 0)).mul(sunAt(positionWorld, N.negate())).mul(float(1).sub(overcast));
   m.userData.painted = true; return m;
 }
 

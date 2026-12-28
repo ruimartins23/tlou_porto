@@ -13,6 +13,9 @@ import { Fn, shadow, normalWorldGeometry, positionWorld, dot, abs, max, mix, smo
 export const LAYER = { DRAW: 0, HAND: 1, MOVING: 2, CITY: 3, FLAT: 4 };
 export const mask = (...l) => l.reduce((m, i) => m | (1 << i), 0);
 
+// The colour that three draws beside the depth is never looked at: a quarter of the room will do for it.
+const lean = (node) => { const make = node.setupRenderTarget; node.setupRenderTarget = function (s, b) { const r = make.call(this, s, b); r.shadowMap.texture.format = THREE.RedFormat; return r; }; return node; };
+
 class Caster extends THREE.Object3D {
   constructor() { super(); this.target = new THREE.Object3D(); }
 }
@@ -33,7 +36,7 @@ export class ClipShadows extends THREE.ShadowBaseNode {
       c.layers.mask = i < 2 ? mask(LAYER.MOVING, LAYER.CITY) : mask(LAYER.CITY);
       s.autoUpdate = false; s.needsUpdate = true;
       lw.shadow = s;
-      return { size, wide: shared(size), texel: 0, lw, node: shadow(lw, s), centre: shared(new THREE.Vector3(1e6, 0, 0)), seen: new THREE.Vector3(1e6, 0, 0) };
+      return { size, wide: shared(size), texel: 0, lw, node: lean(shadow(lw, s)), centre: shared(new THREE.Vector3(1e6, 0, 0)), seen: new THREE.Vector3(1e6, 0, 0) };
     });
     this._t = new THREE.Vector3(); this.fit({ res, sizes });
   }

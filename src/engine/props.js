@@ -7,6 +7,7 @@ import { texture, normalMap, vec2, vec3, float, mix, smoothstep, attribute, posi
 // The game's own clock, set once a frame. Fire and dust stop when the game does.
 export const time = shared(0);
 import { tex, track, BASE } from './assets.js';
+import { facing } from './press.js';
 import { NOISE, skySeen, shared } from './materials.js';
 
 const DATA = {}, GEO = new Map(), MAT = new Map();
@@ -23,6 +24,8 @@ export async function loadProps() {
 export function propGeometry(id, part, paint = null) {
   const key = `${id}|${part}|${paint}`;
   if (GEO.has(key)) return GEO.get(key);
+  // painted, it is the same thing with a dye to it
+  if (paint) { const g = new THREE.BufferGeometry(), b = propGeometry(id, part), c = new THREE.Color(paint).toArray(); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, b.attributes[k]); g.setIndex(b.index); g.setAttribute('color', new THREE.Float32BufferAttribute(Float32Array.from({ length: b.attributes.position.count * 3 }, (_, i) => c[i % 3]), 3)); g.userData.dye = c; GEO.set(key, g); return g; }
   const D = DATA[id], { from, count } = D.parts[part], map = new Map(), P = [], N = [], U = [], I = [];
   for (let i = from; i < from + count; i++) {
     const v = D.ind[i]; let k = map.get(v);
@@ -31,7 +34,6 @@ export function propGeometry(id, part, paint = null) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-  if (paint) { const c = new THREE.Color(paint); g.setAttribute('color', new THREE.Float32BufferAttribute(P.map((_, i) => [c.r, c.g, c.b][i % 3]), 3)); }
   g.setIndex(I); GEO.set(key, g);
   return g;
 }
@@ -52,7 +54,7 @@ export function propMaterial(id, { painted = false, moss = 0, gain = 1, dust = 0
   c = mix(c, vec3(0.105, 0.092, 0.074), lie); rough = mix(rough, float(0.95), lie);
   if (moss) { const k = smoothstep(0.1, 0.8, N.y).mul(smoothstep(0.45, 0.66, n.b)).mul(moss); c = mix(c, vec3(0.05, 0.066, 0.022), k); }
   m.colorNode = c; m.roughnessNode = rough; m.metalnessNode = arm ? A.b : float(0);
-  m.normalNode = normalMap(t('n'), vec2(1, -1));
+  m.normalNode = normalMap(facing(t('n')).mul(0.5).add(0.5), vec2(1, -1));
   m.aoNode = (arm ? A.r : float(1)).mul(skySeen(positionWorld, N));
   if (painted) m.userData.painted = true;
   MAT.set(key, m);

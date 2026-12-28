@@ -10,8 +10,8 @@ const r = await p.evaluate(async () => {
   // well inside a house, a thing that starts above the ground stands on the roof
   const { building } = await import('/src/city/shape.js'), plans = L.map.buildings.map((raw, i) => building(raw, i, L)), onRoof = (x, z, lo) => plans.some((h) => { if (Math.abs(h.cx - x) + Math.abs(h.cz - z) > 160 || Math.abs(h.y + h.H - lo) > 0.8) return false; let c = false, m = Infinity; const q = h.p; for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const [ax, az] = q[i], [bx, bz] = q[j]; if ((az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az) + ax) c = !c; const u = bx - ax, v = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * u + (z - az) * v) / (u * u + v * v || 1))); m = Math.min(m, Math.hypot(ax + u * t - x, az + v * t - z)); } return c && m > 0.3; });
   const one = (t, d) => {
-    if (!d.p.length) return; tiles++; const P = d.p, cells = new Map(), up = [], K = (x, z) => (Math.floor(x / C0) + 40000) * 100003 + Math.floor(z / C0) + 40000;
-    for (const part of d.parts) for (let k = 0; k < part.i.length; k += 3) {
+    if (!d.p.length) return; tiles++; const cells = new Map(), up = [], K = (x, z) => (Math.floor(x / C0) + 40000) * 100003 + Math.floor(z / C0) + 40000;
+    for (const part of [...d.parts, ...(d.loose || []).filter((q) => !q.uv)]) for (let k = 0, P = part.p || d.p; k < part.i.length; k += 3) {
       const [a, b, c] = [part.i[k] * 3, part.i[k + 1] * 3, part.i[k + 2] * 3], ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz); if (l < 1e-6 || Math.abs(ny / l) > 0.35) continue;
       const q = [a, b, c].map((i) => [P[i], P[i + 1], P[i + 2]]), lo = Math.min(...q.map((v) => v[1])), hi = Math.max(...q.map((v) => v[1])), len = Math.max(...q.map((v, i) => Math.hypot(v[0] - q[(i + 1) % 3][0], v[2] - q[(i + 1) % 3][2]))), n = Math.max(1, Math.ceil(len / 0.2));
       // along its longest level line

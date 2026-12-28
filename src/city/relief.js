@@ -27,12 +27,13 @@ export function proud(x, y, z) {
 const N = 4;                       // pieces to a square of the hill
 export class Relief {
   // `mask`: how much of the relief there is at each corner of the hill's grid, 0 to 255
-  constructor(land, mask) { this.land = land; this.mask = mask; this.FW = land.W * N; this.out = new Uint8Array(this.FW * land.D * N); this.gap = new Uint8Array(this.out.length); this.known = new Uint8Array(mask.length); }
+  // `open`: whether anybody will ask how much sky gets in between the stones, as whoever draws them does
+  constructor(land, mask, open = false) { this.land = land; this.mask = mask; this.FW = land.W * N; this.out = new Uint8Array(this.FW * land.D * N); this.gap = open && new Uint8Array(this.out.length); this.known = new Uint8Array(mask.length); }
 
   // Worked out once for each square, when it is first asked about: 5 mm to a step.
   square(i, j) {
     const { W, G, box } = this.land, n = j * W + i; if (this.known[n]) return; this.known[n] = 1;
-    for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) { const x = box.x1 + (i + a / N) * G, z = box.z1 + (j + b / N) * G, o = proud(x, this.land.at(x, z), z), k = (j * N + b) * this.FW + i * N + a; this.out[k] = Math.max(0, Math.min(255, Math.round(o[0] * 200))); this.gap[k] = Math.round(o[1] * 255); }
+    for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) { const x = box.x1 + (i + a / N) * G, z = box.z1 + (j + b / N) * G, o = proud(x, this.land.at(x, z), z), k = (j * N + b) * this.FW + i * N + a; this.out[k] = Math.max(0, Math.min(255, Math.round(o[0] * 200))); if (this.gap) this.gap[k] = Math.round(o[1] * 255); }
   }
   of(fi, fj) { this.square(Math.floor(fi / N), Math.floor(fj / N)); return fj * this.FW + fi; }
 
@@ -43,7 +44,7 @@ export class Relief {
       let ok = true; for (let k = 0; ok && k < 8; k++) { const a = k * 0.785, c = Math.cos(a), s = Math.sin(a); if (hard(x + c * 0.9, z + s * 0.9) || hard(x + c * 1.7, z + s * 1.7) || land.flight(x + c * 1.2, z + s * 1.2, 1e4) !== null) { ok = false; break; } for (const r of [0.6, 1.3]) { const X = x + c * r, Z = z + s * r, y = land.at(X, Z); if (physics.inside(X, y + 0.4, Z) || physics.inside(X, y + 1.2, Z)) { ok = false; break; } } }
       if (ok) mask[n] = Math.round(255 * step(0.9, 1.25, g));
     }
-    return new Relief(land, mask);
+    return new Relief(land, mask, true);
   }
 
   weight(x, z) { const { W, D, G, box } = this.land, m = this.mask, u = Math.max(0, Math.min(W - 1.001, (x - box.x1) / G)), v = Math.max(0, Math.min(D - 1.001, (z - box.z1) / G)), i = u | 0, j = v | 0, p = u - i, q = v - j, n = j * W + i; return ((m[n] * (1 - p) + m[n + 1] * p) * (1 - q) + (m[n + W] * (1 - p) + m[n + W + 1] * p) * q) / 255; }

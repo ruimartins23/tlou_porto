@@ -25,6 +25,7 @@ import { makeWater } from './engine/water.js';
 import { makeAsh, makeParticles } from './engine/motes.js';
 import { prop, brokenBlock, rubbleBed, dock, lightShaft, flame } from './engine/props.js';
 import { Physics, BODY, SHOT, SIGHT, ALL } from './engine/physics.js';
+import { stampable } from './engine/stamp.js';
 
 export { RIVER as WATER_Y } from './city/land.js';
 
@@ -947,9 +948,9 @@ export class World {
   // Originals are hidden rather than removed: `walkables`, `occluders` and the ground
   // query hold direct references and raycast them as arrays, and three's raycaster does
   // not skip invisible objects — so hiding keeps every gameplay query working unchanged.
-  bakeStatic({ cell = 56 } = {}) {
+  bakeStatic({ cell = 56, stamps = false } = {}) {
     this.scene.updateMatrixWorld(true);
-    const groups = new Map();
+    const groups = new Map(), all = [], uses = new Map();
     const skip = (o) => {
       let p = o;
       while (p) { if (p.userData && p.userData.dynamic) return true; p = p.parent; }
@@ -962,15 +963,21 @@ export class World {
       if (!o.geometry.attributes.normal || !o.geometry.attributes.uv) return;
       if (o.isInstancedMesh || o.isSkinnedMesh) return;
       if (skip(o)) return;
+      const P = o.geometry.attributes.position; all.push(o); uses.set(P, (uses.get(P) || 0) + 1);
+    });
+    for (const o of all) {
       const c = new THREE.Vector3();
       o.geometry.computeBoundingBox();
       o.geometry.boundingBox.getCenter(c).applyMatrix4(o.matrixWorld);
+      const big = o.geometry.boundingBox.getSize(new THREE.Vector3()).length() * 0.5 * o.matrixWorld.getMaxScaleOnAxis();
+      // what there are many of is drawn from one mould (src/engine/stamp.js), and stays whole
+      if (stamps && stampable(o, uses.get(o.geometry.attributes.position))) { o.userData.stamp = true; if (big < 3.2) o.userData.reach = 55 + big * 80; continue; }
       const key = `${o.material.uuid}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}` +
         `|${Math.floor(c.x / cell)},${Math.floor(c.y / cell)},${Math.floor(c.z / cell)}`;
       let g = groups.get(key);
       if (!g) { g = { mat: o.material, cast: o.castShadow, recv: o.receiveShadow, list: [], big: 0 }; groups.set(key, g); }
-      g.list.push(o); g.big = Math.max(g.big, o.geometry.boundingBox.getSize(c).length() * 0.5 * o.matrixWorld.getMaxScaleOnAxis());
-    });
+      g.list.push(o); g.big = Math.max(g.big, big);
+    }
 
     let merged = 0, hidden = 0, failed = 0;
     for (const g of groups.values()) {
