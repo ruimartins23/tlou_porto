@@ -2,6 +2,7 @@
 // the big stone blocks the city built for its trade, its post and its theatres. Drawn by the
 // workers with the same few strokes near and far; far away the small ones are left out.
 import { Face } from '../engine/quads.js';
+import { fitted } from './front.js';
 
 const PLAIN = { ashlar: [0.55, 0.51, 0.44], stone: [0.47, 0.44, 0.38], plinth: [0.40, 0.38, 0.33], azul: [0.40, 0.50, 0.66], glass: [0.035, 0.045, 0.055], dark: [0.02, 0.02, 0.022], iron: [0.05, 0.055, 0.06], roof: [1, 1, 1] };
 export const WHITE = [0.86, 0.82, 0.73], DOORS = [[0.055, 0.12, 0.08], [0.17, 0.03, 0.025], [0.10, 0.065, 0.04]];
@@ -72,11 +73,13 @@ export function flank(F, L, g, H, near, { skin = 'wall', color = WHITE, azul = f
 }
 
 // A public building, one storey of arches and then tall windows with stone over them.
-export function palace(F, W, H, base, { color = null, wood = DOORS[0], grand = true, r }) {
-  const wall = color ? ['wall', { color }] : ['ashlar', {}], h = H - base, open = h > 3.4, G = open ? Math.min(4.5, h - 0.2) : 0; if (base > 0.02) F.rect('plinth', 0, -0.6, W, base, 0); F.rect(open ? 'ashlar' : wall[0], 0, base, W, base + G, 0, open ? {} : wall[1]); F.rect(...[wall[0], 0, base + G, W, H, 0, wall[1]]); if (!open || W < 1.6) return;
-  const n = Math.max(1, Math.round(W / 3.3)), p = W / n, fl = Math.max(0, Math.round((h - G - 0.5) / 3.9)), fh = fl ? (h - G - 0.5) / fl : 0, door = Math.floor(n / 2); let from = 0;
+export function palace(F, W, H, base, { color = null, wood = DOORS[0], grand = true, r, fh: level = 0 }) {
+  // `fh`: floors at one height along the whole building, however the street falls (see facade)
+  const wall = color ? ['wall', { color }] : ['ashlar', {}], h = H - base, open = h > 3.4, up = level ? fitted(h - 0.5, level, 3.75) : 0, G = open ? (level ? (up ? h - 0.5 - up * level : h - 0.2) : Math.min(4.5, h - 0.2)) : 0; if (base > 0.02) F.rect('plinth', 0, -0.6, W, base, 0); F.rect(open ? 'ashlar' : wall[0], 0, base, W, base + G, 0, open ? {} : wall[1]); F.rect(...[wall[0], 0, base + G, W, H, 0, wall[1]]); if (!open || W < 1.6) return;
+  const n = Math.max(1, Math.round(W / 3.3)), p = W / n, fl = level ? up : Math.max(0, Math.round((h - G - 0.5) / 3.9)), fh = fl ? (h - G - 0.5) / fl : 0, door = Math.floor(n / 2); let from = 0;
   for (let i = 0; i < n; i++) {
     const c = (i + 0.5) * p, w = Math.min(1.7, p - 1.1), a = G > 3.6; if (w < 0.5) continue; if (a) { const s = base + 3.15 - w / 2, shut = i === door || r() < 0.45; if (shut) { F.rect('paint', c - w / 2, base + 0.03, c + w / 2, s, 0.05, { color: wood }); for (const e of [-1, 1]) for (const [q, t] of [[0.06, 0.4], [0.46, 0.94]]) F.block('paint', c + e * w * 0.25 - w * 0.19, base + (s - base) * q, c + e * w * 0.25 + w * 0.19, base + (s - base) * t, 0.05, 0.09, { color: wood }); flat(F, 'glass', dome(c, s, w / 2, 8), 0.05); } light(F, c, base + (shut ? 0.03 : 0.9), w, shut ? 3.12 : 2.25, true, shut ? { pane: null, out: 0.13, sill: false } : { out: 0.13 }); if (shut) { F.block('stone', from, base, c - w / 2 - 0.24, base + 0.5, 0, 0.09); from = c + w / 2 + 0.24; }; }
+    if (G > 5.5) { const v = base + 4.35, t = Math.min(v + 1.15, base + G - 0.45), e = w * 0.36; light(F, c, v, e * 2, t - v, true, { out: 0.13 }); }
     for (let f = 0; f < fl; f++) { const v = base + G + f * fh + 0.75, wh = Math.min(2.5, fh - 1.35), ww = w * 0.8; F.rect('glass', c - ww / 2, v, c + ww / 2, v + wh, 0.05); F.block('stone', c - ww / 2 - 0.2, v, c - ww / 2, v + wh, 0, 0.14); F.block('stone', c + ww / 2, v, c + ww / 2 + 0.2, v + wh, 0, 0.14); F.block('stone', c - ww / 2 - 0.2, v + wh, c + ww / 2 + 0.2, v + wh + 0.22, 0, 0.14); F.block('stone', c - ww / 2 - 0.3, v - 0.18, c + ww / 2 + 0.3, v, 0, 0.26);
       F.block('paint', c - 0.05, v, c + 0.05, v + wh, 0.05, 0.1, { color: [0.62, 0.6, 0.54], cast: false }); for (const q of [0.36, 0.72]) F.block('paint', c - ww / 2, v + wh * q - 0.03, c + ww / 2, v + wh * q + 0.03, 0.05, 0.09, { color: [0.62, 0.6, 0.54], cast: false });
       if (grand && f === 0) { const y = v + wh + 0.34, e = ww / 2 + 0.38; F.block('stone', c - e, y, c + e, y + 0.16, 0, 0.36); if (i % 2) flat(F, 'stone', [[c - e, y + 0.16], [c + e, y + 0.16], [c, y + 0.62]], 0.22); else flat(F, 'stone', [[c - e, y + 0.16], [c + e, y + 0.16], ...Array.from({ length: 7 }, (_, k) => { const t = 1 - k / 3; return [c + e * t, y + 0.16 + 0.42 * (1 - t * t)]; })], 0.22); } }

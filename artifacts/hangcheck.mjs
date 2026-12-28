@@ -20,7 +20,9 @@ const r = await p.evaluate(async () => {
       const f = q.filter((v) => v[1] < lo + 0.02); if (f.length === 2) up.push([part.mat, lo, f[0], f[1], hi]);
     }
     for (const [mat, lo, A, B, hi] of up) { faces++; const len = Math.hypot(B[0] - A[0], B[2] - A[2]), n = Math.max(1, Math.round(len / 0.5)); for (let i = 0; i < n; i++) { const s = (i + 0.5) / n, x = A[0] + (B[0] - A[0]) * s, z = A[2] + (B[2] - A[2]) * s; if (!L.within(x, z) || L.shore(x, z) < 0.3) continue; const gap = lo - L.at(x, z); if (gap < 0.12 || gap > 2.6) continue;
-      let held = false; for (let dx = -1; dx <= 1 && !held; dx++) for (let dz = -1; dz <= 1 && !held; dz++) { const e = cells.get(K(x + dx * C0, z + dz * C0)); if (e) for (let k = 0; k < e.length; k += 2) if (e[k] < lo - 0.1 && e[k + 1] > lo - 0.12) { held = true; break; } } if (held || onRoof(x, z, lo)) continue;
+      let held = false; for (let dx = -1; dx <= 1 && !held; dx++) for (let dz = -1; dz <= 1 && !held; dz++) { const e = cells.get(K(x + dx * C0, z + dz * C0)); if (e) for (let k = 0; k < e.length; k += 2) if (e[k] < lo - 0.1 && e[k + 1] > lo - 0.12) { held = true; break; } } // high enough to walk under, and the wall stands on the ground to the left and to the right of it: the stone over a door or a shop window
+      if (!held && gap > 1.8) { const ux = (B[0] - A[0]) / (len || 1), uz = (B[2] - A[2]) / (len || 1), foot = (s) => { for (let d = 0.25; d <= 1.3; d += 0.2) { const X = x + ux * d * s, Z = z + uz * d * s; for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const e = cells.get(K(X + dx * C0, Z + dz * C0)); if (e) for (let k = 0; k < e.length; k += 2) if (e[k] < L.at(X, Z) + 1.2 && e[k + 1] > lo - 0.12) return true; } } return false; }; held = foot(1) && foot(-1); }
+      if (held || onRoof(x, z, lo)) continue;
       const w = by[mat] ||= { n: 0, m: 0, max: 0 }; w.n++; w.m += len / n; if (gap > w.max) w.max = gap; worst.push([+gap.toFixed(2), mat, +x.toFixed(1), +lo.toFixed(1), +z.toFixed(1), +(hi - lo).toFixed(2)]); } }
   };
   const all = [...C.tiles.values()]; for (let i = 0; i < all.length; i += 24) await Promise.all(all.slice(i, i + 24).map(async (t) => one(t, await C._ask(t, true))));
@@ -30,7 +32,7 @@ const r = await p.evaluate(async () => {
     const pos = o.geometry.attributes.position, n = pos.count, times = o.isInstancedMesh ? o.count : 1; if (n * times > 4e5) return; const ix = o.geometry.index, name = `${path.join('/') || '-'}:${o.material?.name || '?'}`, list = I[name] ||= [];
     for (let k = 0; k < times; k++) { M4.copy(o.matrixWorld); if (o.isInstancedMesh) { const L4 = new T.Matrix4(); o.getMatrixAt(k, L4); M4.multiply(L4); } for (let i = 0; i < n; i++) { V.fromBufferAttribute(pos, i).applyMatrix4(M4); P.push(V.x, V.y, V.z); } if (ix) for (let i = 0; i < ix.count; i++) list.push(ix.getX(i) + base); else for (let i = 0; i < n; i++) list.push(i + base); base += n; } });
   tiles--; one(null, { p: P, parts: Object.entries(I).map(([mat, i]) => ({ mat, i })) });
-  worst.sort((a, b) => b[0] - a[0]); const spots = []; for (const w of worst) { if (!spots.some((s) => s[1] === w[1] && Math.hypot(s[2] - w[2], s[4] - w[4]) < 14)) spots.push(w); if (spots.length > 400) break; }
+  const wanted = /^(steps|wall|ashlar|slabs|tiles\d|rubble|azul)$/; worst.sort((a, b) => wanted.test(b[1]) - wanted.test(a[1]) || b[0] - a[0]); const spots = []; for (const w of worst) { if (!spots.some((s) => s[1] === w[1] && Math.hypot(s[2] - w[2], s[4] - w[4]) < 14)) spots.push(w); if (spots.length > 400) break; }
   return { tiles, faces, by, spots, places: worst.length };
 });
 console.log(`${r.tiles} squares, ${r.faces} upright faces`); for (const [k, v] of Object.entries(r.by).sort((a, b) => b[1].m - a[1].m)) console.log(k.padEnd(26), `${v.m.toFixed(0)} m of hanging edge in ${v.n} places, up to ${v.max.toFixed(2)} m`);

@@ -39,6 +39,10 @@ export class Temporal extends TAAUNode {
 
   clearViewOffset() { super.clearViewOffset(); velocity.setProjectionMatrix(LEVEL); }
 
+  // the last whole picture, and how deep it was
+  get lastColour() { return (this._lastColour ||= texture(this._historyRenderTarget.textures[0])); }
+  get lastDepth() { return (this._lastDepth ||= texture(this._previousDepthRenderTarget.depthTexture)); }
+
   setup(builder) {
     const out = super.setup(builder), past = texture(this._historyRenderTarget.textures[0]), shift = this._jitterOffset, eye = this._cameraNearFar;
 

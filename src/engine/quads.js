@@ -25,6 +25,13 @@ export class Quads {
     k.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 
+  // Rings of points (P) and their normals (N) as one skin, closed all the way round. Facets share their corners, which
+  // for anything round is a quarter of the work. `give`: a number for each ring, written where a picture would be.
+  tube(mat, P, N, give) {
+    const k = this._bucket(mat, P[0][0][0], P[0][0][2], true), base = k.p.length / 3, m = P[0].length;
+    P.forEach((R, j) => R.forEach((v, i) => { k.p.push(v[0], v[1], v[2]); k.n.push(N[j][i][0], N[j][i][1], N[j][i][2]); k.uv.push(give[j], 0); }));
+    for (let j = 0; j + 1 < P.length; j++) for (let i = 0; i < m; i++) { const a = base + j * m + i, b = base + j * m + (i + 1) % m; k.i.push(a, b, b + m, a, b + m, a + m); }
+  }
 }
 
 // A drawing plane on a wall: u to the right, v up, w out towards the street.

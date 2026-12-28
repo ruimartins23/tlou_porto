@@ -1,9 +1,10 @@
-// CINZA — what the city used to move in: hatchbacks, buses, the yellow trams, the metro.
+// CINZA — what the city used to move in: buses, the yellow trams, the metro, and where its cars stand (cars.js).
 // Modelled from their side elevations; nobody has washed or driven one for eight years.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { surface } from '../engine/materials.js';
-import { BODY, SHOT, SIGHT, ALL } from '../engine/physics.js';
+import { BODY, SHOT, SIGHT } from '../engine/physics.js';
+import { Fleet } from './cars.js';
 
 let MATS = null;
 const metal = (w) => ({ addBox: (...a) => w.physics.made('metal', () => w.physics.addBox(...a)) });
@@ -39,25 +40,10 @@ export class Kit {
   }
 }
 
-// ---- a small hatchback of the eighties. Nose towards +x.
-const LOWER = [[-1.78, 0.36], [-1.83, 0.62], [-1.74, 0.90], [-1.60, 0.97], [0.72, 0.93], [1.55, 0.80], [1.80, 0.70], [1.84, 0.42], [1.78, 0.26], [-1.70, 0.24]], CAB = [[-1.62, 0.95], [-1.36, 1.40], [-1.20, 1.45], [0.02, 1.43], [0.22, 1.38], [0.92, 0.91]];
-export function hatchback(world, x, y, z, yaw, { color = '#8a8f86', burnt = false, pitch = 0, roll = 0 } = {}) {
-  const K = new Kit(world), mat = burnt ? 'burnt' : 'paint', W = 1.5, WX = [-1.08, 1.14], R = 0.275;
-  const s = new THREE.Shape(); LOWER.forEach(([a, b], i) => (i ? s.lineTo(a, b) : s.moveTo(a, b)));
-  // the wheel arches bite into the sill, front first as the outline comes back along the bottom
-  const o = new THREE.Shape(); LOWER.slice(0, 9).forEach(([a, b], i) => (i ? o.lineTo(a, b) : o.moveTo(a, b))); for (const wx of [...WX].reverse()) { o.lineTo(wx + 0.36, 0.25); o.absarc(wx, 0.27, 0.36, 0, Math.PI, false); } o.lineTo(-1.70, 0.24);
-  const body = new THREE.ExtrudeGeometry(o, { depth: W - 0.12, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 2, curveSegments: 8 }).translate(0, 0, -(W - 0.12) / 2); K.add(mat, body, color);
-  K.box('dark', 0.03, 0.42, 0, 3.3, 0.34, W - 0.34);
-  const c = new THREE.Shape(); CAB.forEach(([a, b], i) => (i ? c.lineTo(a, b) : c.moveTo(a, b))); const cab = new THREE.ExtrudeGeometry(c, { depth: W - 0.16, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 1 }).translate(0, 0, -(W - 0.16) / 2), P = cab.attributes.position;
-  const lean = (yy) => 1 - Math.max(0, yy - 0.93) * 0.34; for (let i = 0; i < P.count; i++) P.setZ(i, P.getZ(i) * lean(P.getY(i))); cab.computeVertexNormals(); K.add(mat, cab, color);
-  // glass, or the hole where it was
-  const G = burnt ? 'dark' : 'glass', half = (W - 0.16) / 2 + 0.036;
-  const pane = (pts, sd) => { const v = []; const q = pts.map(([a, b]) => [a, b, sd * half * lean(b)]); for (let i = 1; i < q.length - 1; i++) v.push(...q[0], ...(sd > 0 ? [...q[i], ...q[i + 1]] : [...q[i + 1], ...q[i]])); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2)); K.add(G, g); };
-  for (const sd of [-1, 1]) { pane([[-0.36, 0.99], [0.70, 0.97], [0.16, 1.33], [-0.36, 1.36]], sd); pane([[-1.42, 1.00], [-0.45, 0.99], [-0.45, 1.36], [-1.20, 1.37]], sd); K.box(mat, 0.62, 1.02, sd * (half + 0.09), 0.10, 0.10, 0.16, '#26251f'); K.box('dark', -0.05, 0.60, sd * (W / 2 + 0.006), 0.012, 0.52, 0.012); K.box('iron', 0.25, 0.80, sd * (W / 2 + 0.012), 0.14, 0.025, 0.02); }
-  const slope = (x1, y1, x2, y2, w, off) => { const a = Math.atan2(y2 - y1, x2 - x1), L = Math.hypot(x2 - x1, y2 - y1); K.box(G, (x1 + x2) / 2 + off, (y1 + y2) / 2 + 0.03, 0, L * 0.86, 0.02, w, null, 0, 0, a); }; slope(0.92, 0.91, 0.22, 1.38, W * 0.80, 0.03); slope(-1.62, 0.95, -1.36, 1.40, W * 0.78, -0.03);
-  for (const e of [-1, 1]) { K.box(mat, e * 1.84, 0.42, 0, 0.12, 0.17, W + 0.06, '#2d2c28'); for (const sd of [-1, 1]) K.box(burnt ? 'dark' : 'glass', e * (e > 0 ? 1.775 : 1.805), 0.66, sd * 0.55, 0.06, 0.15, 0.26); }
-  WX.forEach((wx, i) => { for (const sd of [-1, 1]) if (!burnt || (i + (sd > 0 ? 1 : 0)) % 3) K.wheel(wx, R, sd * (W / 2 - 0.09), R, 0.17, burnt ? 0.12 : 0.05); });
-  K.put(x, y, z, yaw, { pitch, roll }); metal(world).addBox(x, z, 1.86, 0.80, y - 0.4, y + 0.93, yaw); metal(world).addBox(x - 0.33 * Math.cos(yaw), z + 0.33 * Math.sin(yaw), 1.12, 0.68, y + 0.9, y + 1.42, yaw);
+// ---- a small car (cars.js). Nose towards +x.
+export function hatchback(world, x, y, z, yaw, o = {}) {
+  (world.fleet ||= new Fleet()).park(x, y, z, yaw, o);
+  metal(world).addBox(x, z, 1.86, 0.80, y - 0.4, y + 0.93, yaw); metal(world).addBox(x - 0.33 * Math.cos(yaw), z + 0.33 * Math.sin(yaw), 1.12, 0.68, y + 0.9, y + 1.42, yaw);
 }
 
 // ---- anything long with a row of windows: bus, tram, metro. Nose towards +x.

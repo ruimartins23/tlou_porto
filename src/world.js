@@ -956,7 +956,7 @@ export class World {
       return false;
     };
     this.scene.traverse((o) => {
-      if (!o.isMesh || !o.visible) return;
+      if (!o.isMesh || !o.visible || o.userData.own) return;
       if (Array.isArray(o.material) || !o.material || o.material.isShaderMaterial) return;
       if (!o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
       if (!o.geometry.attributes.normal || !o.geometry.attributes.uv) return;

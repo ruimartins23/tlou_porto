@@ -1,5 +1,6 @@
 // CINZA — districts: ruined Ribeira, largo shops, São Bento station, the Sé,
 // Gaia cellars, backdrop hills and landmarks.
+import { crags } from './city/crag.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -564,6 +565,6 @@ export function buildDistricts(world, land) {
   beyond(world, land, world.mats.hillside);
   if (world.city) suburbs(world, land, world.city.mats.far, world.mats.canopy);
   warnings(world, land);
-  buildBoats(world); buildCrows(world); dress(world, land); overgrow(world, land);
+  buildBoats(world); buildCrows(world); dress(world, land); crags(world, land); overgrow(world, land);
   world.mesher.build(world.scene);
 }

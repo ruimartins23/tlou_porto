@@ -52,7 +52,7 @@ const said = new WeakMap();
 export function plainly(renderer, args, numbers) { const b = renderer.backend.get(args).buffer; if (b) said.set(b, numbers); }
 if (typeof GPURenderPassEncoder !== 'undefined') {
   const P = GPURenderPassEncoder.prototype, asked = P.drawIndexedIndirect;
-  P.drawIndexedIndirect = function (buffer, at) { const n = said.get(buffer), k = at >> 2; if (!n) return asked.call(this, buffer, at); if (n[k]) this.drawIndexed(n[k], 1, n[k + 2], n[k + 3], 0); };
+  P.drawIndexedIndirect = function (buffer, at) { const n = said.get(buffer), k = at >> 2; if (!n) return asked.call(this, buffer, at); if (n[k]) this.drawIndexed(n[k], n[k + 1], n[k + 2], n[k + 3], n[k + 4]); };
 }
 
 export class Batch {

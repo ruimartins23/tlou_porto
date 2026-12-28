@@ -26,6 +26,11 @@ export class Dresser {
     return !this.P.inside(x, y + 0.7, z);
   }
   // whether somebody can still get by a thing against a wall: a clear metre on the side away from it, all along
+  // nothing runs through a car standing here: a railing is thinner than any gap between the points `room` asks about
+  whole(x, z, yaw, L = 2.25, W = 0.98) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), y = this.land.at(x, z), hit = (a, b, u, v) => { const X = x + a * c + b * s, Z = z - a * s + b * c, dx = u * c + v * s, dz = v * c - u * s, l = Math.hypot(dx, dz); return !!this.P.raycast(X, Math.max(y, this.land.at(X, Z)) + 0.55, Z, dx / l, 0, dz / l, l, BODY); };
+    for (let v = -W; v <= W + 0.01; v += W / 3) if (hit(-L, v, 2 * L, 0)) return false; for (let u = -L; u <= L + 0.01; u += L / 5) if (hit(u, -W, 0, 2 * W)) return false; return true;
+  }
   by(x, z, nx, nz, r) { for (const s of [-r, -r / 2, 0, r / 2, r]) for (const d of [0.12, 0.5, 0.95]) { const X = x + nx * (r + d) - nz * s, Z = z + nz * (r + d) + nx * s; if (this.P.inside(X, this.land.at(X, Z) + 0.7, Z)) return false; } return true; }
   tilt(x, z, yaw, l = 1.4) { const c = Math.cos(yaw), s = Math.sin(yaw), h = (a, b) => this.land.at(x + a * c + b * s, z - a * s + b * c); return { pitch: Math.atan2(h(l, 0) - h(-l, 0), 2 * l), roll: -Math.atan2(h(0, 0.8) - h(0, -0.8), 1.6) }; }
 
@@ -121,9 +126,10 @@ export function dress(world, land) {
       const ax = pts[i] / 20, az = pts[i + 1] / 20, dx = pts[i + 2] / 20 - ax, dz = pts[i + 3] / 20 - az, l = Math.hypot(dx, dz); if (l < 0.5) continue; let t = L; while (t < l) {
         const x = ax + (dx * t) / l, z = az + (dz * t) / l, d = nearRoute(x, z), side = r() < 0.5 ? -1 : 1, nx = -dz / l, nz = dx / l, yaw = -Math.atan2(dz, dx) + (r() < 0.5 ? Math.PI : 0) + (r() - 0.5) * 0.18, q = r(), keep = d < 40 ? 0.62 : d < 120 ? 0.4 : 0.2, o = Math.max(0, w / 2 - 1.15), px = x + nx * side * o, pz = z + nz * side * o;
         if (q < keep && w >= 5 && clear(px, pz, 5.5) && D.room(px, pz, 2.1, 0.2)) { const kindOf = r(), paint = PAINTS[Math.floor(r() * PAINTS.length)]; const turn = kindOf < 0.62 || kindOf >= 0.8 ? 0 : (r() - 0.5) * 0.8;
-          // nobody parks where nobody could get by: a clear metre along the other side
-          let by = true; for (let a = -2.4; by && a <= 2.4; a += 0.8) for (const u of [1.2, 1.55, 1.9]) { const X = px + (dx * a) / l - nx * side * u, Z = pz + (dz * a) / l - nz * side * u; if (world.physics.inside(X, land.at(X, Z) + 0.7, Z)) { by = false; break; } }
-          if (!by) { /* left empty */ } else if (kindOf < 0.62) car(px, pz, yaw, { color: paint }); else if (kindOf < 0.8) car(px, pz, yaw + turn, { burnt: true }); else cloth(px, pz, yaw); }
+          // nobody parks where nobody could get by, with a clear metre along the other side, nor through a railing: a little further out, then, or not at all
+          const at = (k) => [px - nx * side * k, pz - nz * side * k], open = ([cx, cz]) => { if (!D.whole(cx, cz, yaw + (kindOf >= 0.62 && kindOf < 0.8 ? turn : 0))) return false; for (let a = -2.4; a <= 2.4; a += 0.8) for (const u of [1.2, 1.55, 1.9]) { const X = cx + (dx * a) / l - nx * side * u, Z = cz + (dz * a) / l - nz * side * u; if (world.physics.inside(X, land.at(X, Z) + 0.7, Z)) return false; } return true; };
+          const spot = [0, 0.6, 1.2].map(at).find(open), by = !!spot, [cx, cz] = spot || [];
+          if (!by) { /* left empty */ } else if (kindOf < 0.62) car(cx, cz, yaw, { color: paint }); else if (kindOf < 0.8) car(cx, cz, yaw + turn, { burnt: true }); else cloth(cx, cz, yaw); }
         t += 15 + r() * 34;
       } L = Math.max(0, t - l);
     }

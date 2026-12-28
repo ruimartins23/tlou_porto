@@ -20,7 +20,7 @@ export const wind = {
 };
 
 // reach: metres it leans in a full gale; shake: metres a leaf trembles; drop: how far it goes down as it leans over
-const bent = (P, W, reach, shake, drop) => {
+export const bent = (P, W, reach, shake, drop) => {
   const D = vec2(FROM_SEA.x, FROM_SEA.y), T = W.x, u = dot(P.xz, D).toVar(), v = dot(P.xz, vec2(-FROM_SEA.y, FROM_SEA.x)).toVar();
   const g = sin(u.mul(0.17).sub(T.mul(1.15)).add(sin(v.mul(0.09).add(T.mul(0.21))).mul(1.4))).mul(0.5).add(0.5).toVar(), gust = g.mul(g).toVar();
   const lean = W.y.mul(gust.mul(0.95).add(0.3).add(sin(T.mul(2.1).sub(u.mul(0.45)).add(v.mul(0.3))).mul(gust.add(0.4)).mul(0.28))).toVar(), jitter = W.y.mul(gust.add(0.45)).mul(shake).toVar();

@@ -1,4 +1,6 @@
 // CINZA — bootstrap and game loop.
+import { loadCrags } from './city/crag.js';
+import { loadCars } from './city/cars.js';
 import * as THREE from 'three';
 import { Engine, VIEW_LAYER } from './engine/render.js';
 import { Follow } from './engine/follow.js';
@@ -27,6 +29,7 @@ import { wind } from './engine/wind.js';
 import { Strays } from './engine/strays.js';
 import { Birds } from './engine/birds.js';
 import { Litter } from './engine/litter.js';
+import { Meadow } from './engine/meadow.js';
 import { Navigator } from './engine/nav.js';
 import { light, groundMaterial, clock as gameClock } from './engine/materials.js';
 import { stage } from './engine/stage.js';
@@ -123,13 +126,13 @@ window.addEventListener('resize', resize);
 
 // ---------------------------------------------------------------- systems
 const audio = new GameAudio();
-const [land] = await Promise.all([Land.load(), loadProps()]);
+const [land] = await Promise.all([Land.load(), loadProps(), loadCrags(), loadCars()]);
 const world = new World(scene, engine.u.time, land);
 const city = world.city = new City(scene, land, world, { batched: engine.renderer.backend.isWebGPUBackend === true && !location.search.includes('loose') });
 city.solids(world.physics);
 buildDistricts(world, land);
-land.build(scene, groundMaterial(land, await stackOf(['stone_tiles_03', 'large_grey_tiles', 'worn_asphalt', 'rock_ground_02', 'leafy_grass'], BASE, city.batched && Settings.quality !== 'low' ? 2048 : 1024)), world.mats.graniteBig, city.shape, LAYER, city.batched);
-await city.raise(); city.arenas(renderer);
+const soil = await stackOf(['stone_tiles_03', 'large_grey_tiles', 'asphalt_02', 'forest_ground_04', 'leafy_grass', 'rock_face_03', 'leaves_forest_ground'], BASE, city.batched && Settings.quality !== 'low' ? 2048 : 1024); land.build(scene, groundMaterial(land, soil), world.mats.graniteBig, city.shape, LAYER, city.batched);
+world.crags.build(scene, city.batched, soil); world.fleet?.build(scene, city.batched); await city.raise(); city.arenas(renderer);
 // Merge the static city into one mesh per material per spatial cell. The scene is ~2600
 // separately-added meshes and almost every one was its own draw call; the triangle count
 // was never the problem. Originals stay in the graph (hidden) so ground and line-of-sight
@@ -415,6 +418,12 @@ const _feet = [];
 function kicked(dt, eye) {
   _feet.length = 0; if (started && !player.seat && player.grounded) _feet.push([ines.group, player.crouching, 'player']); if (follower.group.visible) _feet.push([follower.group, true, 'follower']);
   for (const e of enemies) if (e.active && !e.dead && e.group.visible && e.group.position.distanceToSquared(player.position) < 1200) _feet.push([e.group, false, 'enemy']); litter.update(dt, eye, _feet);
+}
+// whoever is pressing the grass down: the two of them, and the nearest of the others, on their feet or not
+const _stood = [];
+function standing() {
+  _stood.length = 0; if (started) _stood.push(ines.group.position); if (follower.group.visible) _stood.push(follower.group.position);
+  for (const e of enemies) if (_stood.length < 6 && e.group.visible && e.group.position.distanceToSquared(player.position) < 900) _stood.push(e.group.position); return _stood;
 }
 function fly(dt, eye) {
   _who.length = 0; const f = birds.flock; if (f) { if (started) _who.push([player.position.x, player.position.z, player.crouching ? 2.4 : player.running ? 8 : 5]); if (follower.group.visible) _who.push([follower.group.position.x, follower.group.position.z, 2.2]); for (const e of enemies) if (e.active && !e.dead) _who.push([e.group.position.x, e.group.position.z, 4]); }
@@ -995,7 +1004,7 @@ function frame(at) {
 
   engine.u.time.value = propTime.value = gameClock.value = t;
   near.update(camera.position, dt);
-  city.update(camera.position, engine.shadows); staged.batch?.sort(camera.position);
+  city.update(camera.position, engine.shadows); staged.batch?.sort(camera.position); meadow?.update(camera, standing());
   const eye = started ? player.position : camera.position;
   enterRoom(eye);
   engine.u.floor.value = land.at(camera.position.x, camera.position.z) - 4;
@@ -1040,6 +1049,7 @@ function frame(at) {
 await texturesReady();                              // the scans, the city's and everybody's
 light(scene);
 const strays = new Strays(scene, world.land, world.physics), birds = new Birds(scene, world.land, world.physics, (x, z, y) => world.groundAt(x, z, y + 0.9) ?? world.land.at(x, z)), litter = new Litter(scene, world.land, world.physics); birds.dry = litter.dry = WATER_Y + 1.2;
+const meadow = city.batched && Settings.quality !== 'low' ? new Meadow(scene, world.land, { reach: Settings.quality === 'medium' ? 32 : 44 }) : null; meadow?.update(camera);
 litter.onTap = (p, kind, loud) => audio.play(`${kind}Tap`, p, { loud: 0.25 + loud * 0.75 });
 litter.onKick = (p, kind, v, who) => { if (!v) return; audio.play(`${kind}Tap`, p, { loud: Math.min(1.2, 0.35 + v * 0.2) }); if (who === 'player') for (const e of enemies) e.hearNoise(p, Math.min(15, 5 + v * 2)); if (birds.flock && Math.hypot(birds.flock.x - p.x, birds.flock.z - p.z) < 9) birds.scare(p.x, p.z); }; birds.onRise = (p, name) => { audio.play('wings', p); if (name !== 'pigeon') audio.play(name === 'crow' ? 'crowUp' : 'gullUp', p); };
 const staged = stage(scene, { batched: city.batched });
@@ -1081,7 +1091,7 @@ if (QA_HOOKS) installQaHooks();
 
 function installQaHooks() {
 window.__settings = Settings;
-window.__game = { birds, litter, ines, follow, THREE, weather, player, story, world, enemies, follower, weapons, ui, camera, scene, audio, engine, renderer, armEnemy, seenByPlayer, getFps: () => fpsValue };
+window.__game = { birds, litter, meadow, ines, follow, THREE, weather, player, story, world, enemies, follower, weapons, ui, camera, scene, audio, engine, renderer, armEnemy, seenByPlayer, getFps: () => fpsValue };
 
 // Canvas-inspector / visual-harness contract. Real implementations only: a no-op
 // hook captures a live animating scene and then every rerun diffs against noise.

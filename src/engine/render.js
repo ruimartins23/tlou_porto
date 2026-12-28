@@ -13,11 +13,12 @@ import * as THREE from 'three';
 import {
   pass, mrt, output, normalView, velocity, packNormalToRGB, unpackRGBToNormal, sample, screenUV, builtinAOContext,
   positionView, vec2, vec3, vec4, float, uniform, mix, smoothstep, dot, pow, clamp, min, hash, screenCoordinate, renderOutput, Fn, sin,
-  pmremTexture, fog, positionWorld, cameraPosition, normalize, max, exp, texture, positionWorldDirection, equirectUV, fract, abs,
+  pmremTexture, fog, positionWorld, cameraPosition, normalize, max, exp, texture, positionWorldDirection, equirectUV, fract, abs, ivec2, positionGeometry, step,
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { Temporal } from './temporal.js';
 import { SunAir } from './air.js';
+import { Glance } from './glance.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ClipShadows, LAYER, mask } from './shadows.js';
 import { NOISE, shared, sunlight } from './materials.js';
@@ -55,6 +56,7 @@ const crisp = (picture, much) => Fn(() => {
 export class Engine {
   constructor(parent) {
     const q = new URLSearchParams(location.search);
+    this.veiled = !q.has('twice');
     this.renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: q.has('webgl') });
     const r = this.renderer;
     teach(r);
@@ -105,7 +107,8 @@ export class Engine {
     // whole of a batch as drawn, whatever was left off the list.
     const r = this.renderer, walk = r._projectObject, count = r.info.update.bind(r.info);
     r.info.update = (o, n, k) => count(o, o.userData.drawn ?? n, k);
-    r._projectObject = function (o, camera, ...rest) { if (o !== scene) return walk.call(this, o, camera, ...rest); const hidden = look(camera); walk.call(this, o, camera, ...rest); after(hidden); };
+    const veiling = (camera) => { const v = this.veil, on = !!(v && this.begun && camera === this.camera); if (on) this.begun = false; if (v) v.visible = on; };      // only for the picture itself: the river's mirror and the shadows are drawn in the middle of it
+    r._projectObject = function (o, camera, ...rest) { if (o !== scene) return walk.call(this, o, camera, ...rest); veiling(camera); const hidden = look(camera); walk.call(this, o, camera, ...rest); after(hidden); };
     // The river's mirror is drawn from inside another pass. What follows it in that pass would
     // be taken for lit the way the mirror was, and get a second shader made for nothing.
     const lights = this.renderer.lighting, done = lights.finishRender.bind(lights);
@@ -180,7 +183,7 @@ export class Engine {
     const { scene, camera, renderer, u } = this;
     if (this.shadows) this.shadows.fit({ res: q.shadow, sizes: q.rings });
     else this.sun.shadow.shadowNode = this.shadows = new ClipShadows(this.sun, this.u.sunDir.value, { res: q.shadow, sizes: q.rings });
-    this.pipeline?.dispose?.(); this.air?.dispose(); this.air = null; this.temporal?.dispose(); this.temporal = null;
+    this.pipeline?.dispose?.(); this.air?.dispose(); this.air = null; this.temporal?.dispose(); this.temporal = null; this.glance?.dispose(); this.glance = null;
     const post = this.pipeline = new THREE.RenderPipeline(renderer);
     post.outputColorTransform = false;
 
@@ -211,9 +214,20 @@ export class Engine {
       }
       // depth first, then occlusion, then the picture that needs them both. Left to find its
       // own order the lit pass can start first and ask for depth halfway through itself.
+      // The first pass already knows what stands nearest at every point, so the picture is begun with
+      // that, and nothing behind it is lit for nothing: a leaf behind a leaf, the house behind the tree.
+      // A hair further off than it was, or a point that comes out a rounding apart would be lost; and
+      // not where something you see through is standing, which leaves the mark of a whole sheet there.
+      const veil = this.veil ||= new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.NodeMaterial()), m = veil.material, dot2 = ivec2(screenCoordinate.xy);
+      m.vertexNode = vec4(positionGeometry.xy, 0, 1); m.fragmentNode = vec4(0); m.depthNode = mix(float(1), depth.load(dot2).r.mul(1 + 2 ** -20).min(1), step(0.998, packed.load(dot2).a)); m.colorWrite = false; m.depthFunc = THREE.AlwaysDepth; m.fog = m.lights = false; m.needsUpdate = true;
+      veil.name = 'veil'; veil.userData.own = true; veil.frustumCulled = false; veil.renderOrder = -1e6; veil.visible = false; if (!veil.parent) scene.add(veil);
       const draw = lit.updateBefore.bind(lit);
-      lit.updateBefore = (frame) => { frame.updateBeforeNode(pre); if (q.ao) frame.updateBeforeNode(this.ao); return draw(frame); };
+      lit.updateBefore = (frame) => {
+        frame.updateBeforeNode(pre); if (q.ao) frame.updateBeforeNode(this.ao);
+        this.begun = this.veiled && renderer.backend.isWebGPUBackend === true; draw(frame); this.begun = false;
+      };
       img = q.taa ? (this.temporal = new Temporal(lit, depth, motion, camera, packed)) : lit.getTextureNode();
+      if (this.temporal && q.mirror) this.glance = new Glance(renderer, this.temporal, camera);
       if (q.air) { this.air = new SunAir(depth, camera, this, { scale: 0.34, ...q.air }); beams = this.air.over(); }
     } else img = lit.getTextureNode();
 
@@ -294,6 +308,7 @@ export class Engine {
     // would walk the scene and work it all out again.
     this.scene.updateMatrixWorld(); this.scene.matrixWorldAutoUpdate = false;
     this.pipeline.render();
+    if (this.glance) { const t = this.temporal._historyRenderTarget; if (t.width > 1) this.glance.draw(t.width, t.height); }
     this.scene.matrixWorldAutoUpdate = true;
   }
 

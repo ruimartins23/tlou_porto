@@ -1110,3 +1110,41 @@ Walking down a lane was never the trouble; looking round in one was. Measured by
 
 `thirdcheck` asked whether she was switched on; it asks now whether she can be seen.
 
+
+## The steep banks, and what it takes for a city to look real
+
+The banks above the river were one stretched picture of grass. They are now made of what is there: scanned granite
+cliffs, boulders and slabs, set into the slope by its own steepness, with ivy, ferns, nettles and broom growing where
+there is soil, more of it the longer nobody has walked by. The Porto side had bare lawns between its paths; it has
+465 trees, 2,263 shrubs and 9,570 clumps of grass it did not have before, none of them on a path or in front of a lookout.
+
+- **Houses on a slope have level floors.** Windows used to climb the hill with the street. Now the floors hang from the
+  eaves and the ground floor takes up the difference, as in the real city.
+- **Roofs are lit.** Seen from across the river, every roof read as standing in the shade of its own house. Where the sun
+  gets to is worked out apart for them (`tools/shade.mjs`).
+- **Puddles show the street.** They mirrored the sky and nothing else. Now they look the reflected ray up in the last
+  finished picture, and only what is not in it falls back to the sky.
+- **Grass is blades**, round the player, bending in the same wind as everything else.
+- **Cars.** Three bodies, whole, burnt, and as the black taxis with the green roof, 248 of them, in place of one shape
+  made of boxes. None is parked through a railing any more.
+
+**It had to be paid for.** All this took the two heaviest places from 83 and 87 frames a second to 62 and 66. The card's own
+clock showed why: the main picture lit every leaf, and then the leaf in front of it. A first pass already
+works out what stands nearest at every point, so now the picture begins with that, and nothing hidden is lit.
+
+| frames a second, 2712 x 1694, no limit | before | with everything in | nothing hidden is lit |
+|---|---|---|---|
+| Guindais, the steep gardens | 83 | 62 | 77 |
+| Gustave Eiffel, under the cliff | 87 | 66 | 72 |
+| Cordoaria, under the plane trees | 94 | 74 | 90 |
+| Rua das Flores | 96 | 89 | 93 |
+| Aliados | 92 | 83 | 84 |
+| Jardim do Morro | 114 | 93 | 105 |
+
+**Two traps.** Things you see through, railings above all, leave the mark of a solid sheet in that first pass on purpose, so
+the picture turned black between their bars until it learnt to leave them out. And in the shader language used here, a
+value first worked out inside one branch does not exist in the other: with it, everything outside a puddle went black.
+
+**What the checks found.** `front` counted 32,856 places where two walls lay on one plane: each of the new gables began two
+centimetres below the top of the wall it stands on. `hang` took the stone over a tall shop window for a wall in the air; it now
+looks for the wall to the left and the right of it first.

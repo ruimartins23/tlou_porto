@@ -100,9 +100,13 @@ export class Land {
   // a street's old place in the list, before some were left out: what is dealt by its number stays where it was
   seat(i) { for (const g of this.map.gone || []) if (g <= i) i++; return i; }
   within(x, z) { const b = this.box; return x > b.x1 && x < b.x2 && z > b.z1 && z < b.z2; }
+  // what is seen there: the hill, and the rock that stands out of it where nobody walks
+  skin(x, z) { return this.at(x, z) + (this.relief ? this.relief.rise(x, z) : 0); }
   floor(x, z) { return this.within(x, z) && this.shore(x, z) > 0 ? this.at(x, z) : null; }
   grade(x, z, dx, dz) { return (this.at(x + dx * 0.7, z + dz * 0.7) - this.at(x, z)) / 0.7; }
 
+  // metres to the kerb, the pavement's side positive; past a metre and a quarter it only says which side
+  sideAt(x, z) { const i = Math.floor((x - this.box.x1) / this.K), j = Math.floor((z - this.box.z1) / this.K); return i < 0 || j < 0 || i >= this.KW || j >= this.KD ? 9 : (this.side[j * this.KW + i] / 255 - 0.5) * 2.5; }
   kindAt(x, z) { const i = Math.floor((x - this.box.x1) / this.K), j = Math.floor((z - this.box.z1) / this.K); return i < 0 || j < 0 || i >= this.KW || j >= this.KD ? 3 : this.kinds[j * this.KW + i]; }
 
   tallAt(x, z) { const i = Math.floor(x - this.box.x1), j = Math.floor(z - this.box.z1); return i < 0 || j < 0 || i >= this.TW || j >= this.TD ? -1e3 : this.tops[j * this.TW + i] / 1.8 - 2; }
@@ -140,7 +144,7 @@ export class Land {
           }
         }
       }
-      if (idx.length) out.push([p, n, idx, material]);
+      this.relief?.tile(I, J, w, d, p, n, idx); if (idx.length) out.push([p, n, idx, material]);
     }
     if (quay.i.length) out.push([quay.p, quay.n, quay.i, wall]);
     if (batched) {

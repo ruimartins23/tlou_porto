@@ -10,6 +10,9 @@ export function rng(seed) {
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
+// how many floors of a height fit over a doorstep, leaving so much for the ground floor
+export const fitted = (h, fh, ground) => Math.max(0, Math.floor((h - ground) / fh + 0.02));
+
 // One street front. `wallAt` says which material and colour the wall is.
 export function facade(m, F, W, H, o) {
   const r = o.r, S = o.stone;
@@ -18,26 +21,28 @@ export function facade(m, F, W, H, o) {
   const pitch = W / bays;
   let v = o.base;
   if (v > 0.02) F.rect(m.plinth, 0, -0.6, W, v, 0);
-  const ground = o.street ? Math.min(3.5, H - v) : 0;
-  let floors = Math.max(0, Math.round((H - v - ground) / 3.0));
-  const fh = floors ? (H - v - ground) / floors : 0;
+  // `fh`: the floors of the whole house are level, hung from its eaves; what the street takes away or adds is the ground floor's
+  const floors = o.fh ? fitted(H - v, o.fh, o.street ? 2.75 : 0) : Math.max(0, Math.round((H - v - (o.street ? Math.min(3.5, H - v) : 0)) / 3.0));
+  const ground = o.fh ? H - v - floors * o.fh : o.street ? Math.min(3.5, H - v) : 0, shop = o.street && ground > 4.4 ? 3.0 : ground;
+  const fh = o.fh || (floors ? (H - v - ground) / floors : 0);
   const rows = [];
-  if (ground > 2.4) rows.push({ v, h: ground, kind: 'ground' }); else if (ground > 0) rows.push({ v, h: ground, kind: 'blank' });
-  for (let f = 0; f < floors; f++) rows.push({ v: v + ground + f * fh, h: fh, kind: f === floors - 1 && floors > 2 ? 'top' : 'floor', f });
+  if (o.street && ground > 2.4) rows.push({ v, h: shop, kind: 'ground' }); else if (ground > 0.01) rows.push({ v, h: ground, kind: 'blank' });
+  if (ground > shop) rows.push({ v: v + shop, h: ground - shop, kind: 'loft' });
+  for (let f = 0; f < floors; f++) rows.push({ v: v + ground + f * fh, h: fh, kind: f === floors - 1 && (o.floors ?? floors) > 2 ? 'top' : 'floor', f });
   const doorBay = Math.floor(r() * bays);
   for (const row of rows) {
-    const wm = row.kind === 'ground' && o.stoneGround ? m.slabs : wall;
+    const wm = (row.kind === 'ground' || row.kind === 'loft') && o.stoneGround ? m.slabs : wall;
     const wo = wm === m.slabs ? {} : wc;
     if (row.kind === 'blank') { F.rect(wm, 0, row.v, W, row.v + row.h, 0, wo); continue; }
-    const balconies = !o.plain && row.kind === 'floor' && row.v > 0.5 && r() < (row.f === 0 ? 0.75 : 0.5);
+    const balconies = !o.plain && row.kind === 'floor' && row.v > 0.5 && (o.iron ? o.iron[floors - 1 - row.f] : r() < (row.f === 0 ? 0.75 : 0.5));
     const long = balconies && bays > 1 && r() < 0.3;
     for (let b = 0; b < bays; b++) {
       const u0 = b * pitch, u1 = u0 + pitch, c = (u0 + u1) / 2;
       let w = Math.min(1.08, pitch - 0.62), lo, hi, door = false;
       if (row.kind === 'ground') {
         door = b === doorBay && !o.plain; w = door ? Math.min(1.16, pitch - 0.5) : Math.min(1.5, pitch - 0.5);
-        lo = door ? 0.03 : (r() < 0.4 ? 0.03 : 0.85); hi = Math.min(2.75, row.h - 0.45);
-      } else if (balconies) { lo = 0.06; hi = Math.min(2.4, row.h - 0.42); }
+        lo = door ? 0.03 : (r() < 0.4 ? 0.03 : 0.85); hi = Math.min(2.75 + Math.max(0, row.h - 3.5) * 0.45, row.h - 0.45);
+      } else if (row.kind === 'loft') { lo = 0.32; hi = Math.min(1.3, row.h - 0.32); } else if (balconies) { lo = 0.06; hi = Math.min(2.4, row.h - 0.42); }
       else { lo = 0.78; hi = Math.min(row.kind === 'top' ? 2.1 : 2.4, row.h - 0.42); }
       const a = c - w / 2, z = c + w / 2, V0 = row.v + lo, V1 = row.v + hi, top = row.v + row.h;
       F.rect(wm, u0, row.v, a, top, 0, wo); F.rect(wm, z, row.v, u1, top, 0, wo);

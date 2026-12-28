@@ -3,9 +3,10 @@
 // All of it stands from the start, drawn plainly. The streets round the player are drawn
 // again with their doors, balconies, broken panes and weeds, a square at a time, and put
 // back when the player has gone.
+import { girth } from './plane.js';
 import * as THREE from 'three';
 import { mats, blueTiles } from '../houses.js';
-import { surface, farCity, foliage, bark, turf, washing, painted } from '../engine/materials.js';
+import { surface, farCity, roofing, foliage, creeper, bark, turf, washing, painted } from '../engine/materials.js';
 import { LAYER } from '../engine/shadows.js';
 import { building, archway, wallRuns, churchFront, span, TILE } from './shape.js';
 import { Batch } from './batch.js';
@@ -23,9 +24,9 @@ export class City {
     this.root.userData.city = this.root.userData.dynamic = this.root.userData.baked = true; scene.add(this.root);
     const m = mats(world);
     this.mats = {
-      wall: m.wall, tiles0: m.tiles[0], tiles1: m.tiles[1], tiles2: m.tiles[2], tiles3: m.tiles[3], slabs: m.slabs, stone: m.stone, plinth: m.plinth, roof: m.roof, iron: m.iron, planks: m.planks, zinc: m.zinc, paint: m.paint, glass: m.glass, dark: m.dark, rail: m.rail, railTrace: m.railTrace,
+      wall: m.wall, tiles0: m.tiles[0], tiles1: m.tiles[1], tiles2: m.tiles[2], tiles3: m.tiles[3], slabs: m.slabs, stone: m.stone, plinth: m.plinth, roof: roofing(), iron: m.iron, planks: m.planks, zinc: m.zinc, paint: m.paint, glass: m.glass, dark: m.dark, rail: m.rail, railTrace: m.railTrace,
       far: farCity(), rubble: world.mats.retaining, steps: surface({ scan: 'white_plaster_02', size: 2.2, name: 'steps', tint: '#a5a29a', speckle: 0.5, moss: 0.45, wet: 0.35, bump: 1.4, gray: 0.6 }),
-      bark: bark(), bough: bark(true), leaf: foliage(), wash: washing(), tuft: turf(), mark: painted(), ashlar: world.mats.ashlar, azul: blueTiles(),
+      bark: bark(), bough: bark(true), leaf: foliage(), creep: creeper(), wash: washing(), tuft: turf(), mark: painted(), ashlar: world.mats.ashlar, azul: blueTiles(),
     };
     this.shape = new THREE.MeshBasicNodeMaterial({ fog: false }); this.shape.name = 'city shape';
     this.tiles = new Map(); this.jobs = new Map(); this.next = 0; this.ready = []; this.queue = []; this.detail = 1;
@@ -35,7 +36,7 @@ export class City {
   // Start the builders and raise the whole city once, plainly.
   async raise(count = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2))) {
     const { map, land } = { map: this.land.map, land: this.land };
-    this.workers = Array.from({ length: count }, () => { const w = new Worker(new URL('./build.js', import.meta.url), { type: 'module' }); w.onmessage = (e) => this._done(w, e.data); w.onerror = (e) => { console.error('city builder', e.message); }; w.postMessage({ map: { buildings: map.buildings, walls: map.walls, trees: map.trees, streets: map.streets, wild: map.wild }, heights: { h: land.h, W: land.W, D: land.D, G: land.G, box: land.box } }); w.busy = 0; return w; });
+    this.workers = Array.from({ length: count }, () => { const w = new Worker(new URL('./build.js', import.meta.url), { type: 'module' }); w.onmessage = (e) => this._done(w, e.data); w.onerror = (e) => { console.error('city builder', e.message); }; w.postMessage({ map: { buildings: map.buildings, walls: map.walls, trees: map.trees, streets: map.streets, wild: map.wild }, heights: { h: land.h, W: land.W, D: land.D, G: land.G, box: land.box, relief: land.relief?.mask } }); w.busy = 0; return w; });
     const all = [];
     for (let x = Math.floor(land.box.x1 / TILE); x <= Math.floor(land.box.x2 / TILE); x++) for (let z = Math.floor(land.box.z1 / TILE); z <= Math.floor(land.box.z2 / TILE); z++) {
       const t = { x, z, cx: (x + 0.5) * TILE, cz: (z + 0.5) * TILE, far: null, near: null, want: false, asked: false }; this.tiles.set(`${x}|${z}`, t);
@@ -64,8 +65,8 @@ export class City {
     for (const k of ['wall', 'tiles0', 'tiles1', 'tiles2', 'tiles3', 'slabs', 'stone', 'plinth', 'roof', 'iron', 'planks', 'zinc', 'paint', 'glass', 'dark', 'rubble', 'steps', 'bark', 'ashlar', 'azul']) solid[k] = { mat: m[k], layers: lit };
     solid['#shape'] = { mat: this.shape, uses: bare, layers: only(LAYER.CITY), cast: true }; solid['#flat'] = { mat: this.shape, uses: bare, layers: only(LAYER.FLAT) };
     this.solid = new Arena(renderer, this.root, { layout: { position: 3, normal: 3, color: 3 }, kinds: solid, verts: 1.5e6, pages: 2 });
-    this.cards = new Arena(renderer, this.root, { layout: { position: 3, normal: 3, uv: 2, color: 3 }, verts: 4.4e5, kinds: {
-      rail: { mat: m.rail, uses: [...bare, 'uv'], layers: lit }, '#rail': { mat: m.railTrace, uses: [...bare, 'uv'], layers: only(LAYER.CITY), cast: true }, leaf: { mat: m.leaf, layers: also(LAYER.CITY), cast: true }, wash: { mat: m.wash, layers: also(LAYER.CITY), cast: true }, bough: { mat: m.bough, uses: [...bare, 'uv'], layers: also(LAYER.CITY), cast: true }, tuft: { mat: m.tuft, layers: also(LAYER.FLAT) }, mark: { mat: m.mark, layers: lit } } });
+    this.cards = new Arena(renderer, this.root, { layout: { position: 3, normal: 3, uv: 2, color: 3 }, verts: 7e5, pages: 2, kinds: {
+      rail: { mat: m.rail, uses: [...bare, 'uv'], layers: lit }, '#rail': { mat: m.railTrace, uses: [...bare, 'uv'], layers: only(LAYER.CITY), cast: true }, leaf: { mat: m.leaf, layers: also(LAYER.CITY), cast: true }, creep: { mat: m.creep, layers: also(LAYER.CITY), cast: true }, wash: { mat: m.wash, layers: also(LAYER.CITY), cast: true }, bough: { mat: m.bough, uses: [...bare, 'uv'], layers: also(LAYER.CITY), cast: true }, tuft: { mat: m.tuft, layers: also(LAYER.FLAT) }, mark: { mat: m.mark, layers: lit } } });
   }
 
   // One detailed square, ready to be written in.
@@ -113,7 +114,7 @@ export class City {
 
   // Keep the detailed squares round the player. One is put up or taken down per frame.
   update(p, shadows) {
-    this.batch?.sort(p); this.land.batch?.sort(p);
+    this.batch?.sort(p); this.land.batch?.sort(p); this.world.crags?.sort(p); this.world.fleet?.sort(p);
     if (this.solid && (this.fresh || this.sorted.distanceToSquared(p) > 150)) { this.fresh = false; this.sorted.copy(p); this.solid.sort(p); this.cards.sort(p); }
     for (const t of this.tiles.values()) {
       const d = this._far(t, p);
@@ -149,7 +150,7 @@ export class City {
     const made = (mat, keys) => { const g = new THREE.BufferGeometry(); for (const [k, n] of keys) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(9 / 3 * n), n)); g.setIndex([0, 1, 2]); const o = new THREE.Mesh(g, mat); o.receiveShadow = true; o.frustumCulled = false; return o; };
     const P = ['position', 3], N = ['normal', 3], C = ['color', 3], U = ['uv', 2], out = [];
     for (const [k, m] of Object.entries(this.mats)) {
-      if (k === 'far') continue; const card = k === 'mark' || k === 'leaf' || k === 'wash' || k === 'tuft' || k === 'bough', rail = k === 'rail' || k === 'railTrace' || k === 'bough', o = made(m, card && !rail ? [P, N, U, C] : rail ? [P, N, U] : [P, N, C]); out.push(o);
+      if (k === 'far') continue; const card = k === 'mark' || k === 'leaf' || k === 'creep' || k === 'wash' || k === 'tuft' || k === 'bough', rail = k === 'rail' || k === 'railTrace' || k === 'bough', o = made(m, card && !rail ? [P, N, U, C] : rail ? [P, N, U] : [P, N, C]); out.push(o);
       if (k === 'railTrace') { o.layers.set(LAYER.CITY); o.castShadow = true; } else if (card) { o.layers.enable(k === 'tuft' ? LAYER.FLAT : LAYER.CITY); o.castShadow = k !== 'tuft'; }
     }
     return out;
@@ -166,7 +167,7 @@ export class City {
       const ring = [...at(t0, -1), ...at(t1, -1), ...at(t1, 1), ...at(t0, 1)]; physics.addPrism(ring, f.ys[i] - 4, f.ys[i] - 0.4).stair = true;
     }
     for (const w of map.walls) for (const r of wallRuns(w, this.land)) physics.addBox((r.x1 + r.x2) / 2, (r.z1 + r.z2) / 2, r.L / 2, r.t / 2, r.y1, r.y2, -Math.atan2(r.z2 - r.z1, r.x2 - r.x1), r.kind === 'fence' ? BODY : ALL);
-    for (let i = 0; i < map.trees.length; i += 2) { const x = map.trees[i] / 20, z = map.trees[i + 1] / 20, y = this.land.at(x, z); physics.made('wood', () => physics.addCylinder(x, z, 0.26, y - 0.5, y + 3)); }
+    for (let i = 0; i < map.trees.length; i += 2) { const x = map.trees[i] / 20, z = map.trees[i + 1] / 20, y = this.land.at(x, z); physics.made('wood', () => physics.addCylinder(x, z, girth(x, z), y - 0.5, y + 3)); }
   }
 }
 
