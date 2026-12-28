@@ -46,6 +46,41 @@ export function mix(a, b, k, only = null) {
   }
   return a;
 }
+
+// The same for two that have little to do with each other, a blow over a run. Strides can be mixed bone by
+// bone; here, half way, that is an elbow bent the wrong way. So a forearm is mixed as it sits on the upper
+// arm, a hand as it sits on the forearm, and a leg likewise, and what lies between two arms is an arm. And
+// between two that are half a turn apart either way round is as short: asked afresh each frame it can be the
+// one and then the other. `way`, kept with whatever is laid over the body, holds to the one it has for as long
+// as there is something of both to be seen.
+const ON = BONES.map((b) => { const [n, S] = b.split('.'), p = { fore: 'arm', hand: 'fore', grip: 'hand', tips: 'hand', thumb: 'hand', shin: 'thigh', foot: 'shin', toe: 'foot' }[n]; return n === 'clav' ? AT.chest : p ? AT[`${p}.${S}`] : 0; });
+export const wayRound = () => ({ a: new Float32Array(SIZE), b: new Float32Array(SIZE), on: false });
+const LA = new Float32Array(SIZE), LB = new Float32Array(SIZE);
+const seat = (out, p, o, q) => { const X = p[q], Y = p[q + 1], Z = p[q + 2], W = p[q + 3]; if (!o) { out[q] = X; out[q + 1] = Y; out[q + 2] = Z; out[q + 3] = W; return; } const x = -p[o], y = -p[o + 1], z = -p[o + 2], w = p[o + 3]; out[q] = w * X + x * W + y * Z - z * Y; out[q + 1] = w * Y - x * Z + y * W + z * X; out[q + 2] = w * Z + x * Y - y * X + z * W; out[q + 3] = w * W - x * X - y * Y - z * Z; };
+const held = (now, was, q) => { const s = now[q] * was[q] + now[q + 1] * was[q + 1] + now[q + 2] * was[q + 2] + now[q + 3] * was[q + 3] < 0 ? -1 : 1; for (let j = q; j < q + 4; j++) was[j] = now[j] * s; };
+export function lay(a, b, k, only, way) {
+  if (!only) { if (k <= 0) return a; for (let q = 0; q < 3; q++) a[q] += (b[q] - a[q]) * k; }
+  for (let i = 0, q = 3; i < N; i++, q += 4) { seat(LA, a, ON[i], q); seat(LB, b, ON[i], q); }
+  for (let i = 0, q = 3; i < N; i++, q += 4) {
+    const t = Math.min(1, only ? only[i] * k : k), A = way.a, B = way.b; if (t <= 0) continue;
+    if (way.on && t > 0.02 && t < 0.98) { held(LA, A, q); held(LB, B, q); } else { for (let j = q; j < q + 4; j++) A[j] = LA[j]; held(LB, (B.set(LA.subarray(q, q + 4), q), B), q); }
+    let d = A[q] * B[q] + A[q + 1] * B[q + 1] + A[q + 2] * B[q + 2] + A[q + 3] * B[q + 3], g = 1; if (d < -0.985) { d = -d; g = -1; }
+    let h = 1 - t, s = t; if (d < 0.9995) { const o = Math.acos(d), n = 1 / Math.sin(o); h = Math.sin(h * o) * n; s = Math.sin(t * o) * n; } s *= g;
+    const x = A[q] * h + B[q] * s, y = A[q + 1] * h + B[q + 1] * s, z = A[q + 2] * h + B[q + 2] * s, w = A[q + 3] * h + B[q + 3] * s, l = 1 / (Math.sqrt(x * x + y * y + z * z + w * w) || 1), o = ON[i];
+    if (!o) { a[q] = x * l; a[q + 1] = y * l; a[q + 2] = z * l; a[q + 3] = w * l; continue; }
+    const X = a[o] * l, Y = a[o + 1] * l, Z = a[o + 2] * l, W = a[o + 3] * l; a[q] = W * x + X * w + Y * z - Z * y; a[q + 1] = W * y - X * z + Y * w + Z * x; a[q + 2] = W * z + X * y - Y * x + Z * w; a[q + 3] = W * w - X * x - Y * y - Z * z;
+  }
+  way.on = true; return a;
+}
+// A blow recorded on both feet takes the hips round with it, a hundred and twenty degrees and the chest further still.
+// Over legs that go on running, a back can follow only so far: fifty degrees freely, and never more than eighty.
+const ABOVE = BONES.map((b) => b.split('.')[0]).map((n) => !['hips', 'thigh', 'shin', 'foot', 'toe'].includes(n)), FREE = 0.87, MORE = 0.53;
+export function follow(p) {
+  const c = AT.chest; let y = 2 * Math.atan2(p[c + 1], p[c + 3]); if (y > Math.PI) y -= 2 * Math.PI; else if (y < -Math.PI) y += 2 * Math.PI; const far = Math.abs(y) - FREE; if (far <= 0) return p;
+  const a = (Math.sign(y) * (MORE * Math.tanh(far / MORE) - far)) / 2, Y = Math.sin(a), W = Math.cos(a);
+  for (let i = 0, q = 3; i < N; i++, q += 4) if (ABOVE[i]) { const x = p[q], v = p[q + 1], z = p[q + 2], w = p[q + 3]; p[q] = W * x + Y * z; p[q + 1] = W * v + Y * w; p[q + 2] = W * z - Y * x; p[q + 3] = W * w - Y * v; }
+  return p;
+}
 // how much of a movement each bone takes when only part of the body makes it
 const part = (f) => BONES.map((b) => f(b.split('.')[0], b.split('.')[1]));
 export const UPPER = part((b) => ({ spine: 0.35, chest: 0.85, neck: 0.85, head: 0.8, clav: 1, arm: 1, fore: 1, hand: 1, grip: 1, tips: 1, thumb: 1 }[b] || 0));

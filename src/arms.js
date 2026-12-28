@@ -30,7 +30,7 @@ function mats() {
 }
 
 // A side profile (x forward, y up) given a thickness and a rounded edge.
-function side(points, width, bevel = 0.002, smooth = false) {
+export function side(points, width, bevel = 0.002, smooth = false) {
   const s = new THREE.Shape();
   if (smooth) { const c = new THREE.SplineCurve(points.map(([x, y]) => new THREE.Vector2(x, y)).concat(new THREE.Vector2(...points[0]))); s.setFromPoints(c.getPoints(points.length * 7)); }
   else { s.moveTo(...points[0]); for (const p of points.slice(1)) s.lineTo(...p); s.closePath(); }

@@ -124,8 +124,8 @@ const combat = await page.evaluate(async () => {
   target.setActive(true); target.stunT = 60; target.hp = 1e6;           // castPellet ignores inactive enemies by design
   g.player.teleport(p.x, p.y, p.z + 6, Math.PI);
   g.player.pitch = 0;
-  // switchTo sets a 0.28s raise-from-hip cooldown; firing inside it is simply refused
-  await new Promise((r) => setTimeout(r, 400));
+  // she has to put one thing away and take the other: a shot asked for before that is kept, and would come late
+  for (let i = 0; i < 40 && (g.weapons.drawing || g.weapons.cooldown > 0); i++) await new Promise((r) => setTimeout(r, 50));
   const hpBefore = target.hp;
   const aimAt = (bone, up) => {                       // at the body as it stands, not at a height
     target.group.updateMatrixWorld(true); const at = new T.Vector3().setFromMatrixPosition(target.figure.bones[bone].matrixWorld); at.y += up;

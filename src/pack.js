@@ -63,7 +63,7 @@ function piping(w, h, d, z, [x0, y0, z0], { soft = 3.4, r = 0.0026, n = 72 } = {
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), n, r, 5, true);
 }
 // a flat strap along a path, lying on whatever the path lies on
-function strap(points, outward, width, thick) {
+export function strap(points, outward, width, thick) {
   const curve = new THREE.CatmullRomCurve3(points), n = points.length * 5, long = curve.getLength(), pos = [], ind = [], uv = [], T = V(), S = V(), O = V();
   for (let i = 0; i <= n; i++) {
     const u = i / n, p = curve.getPoint(u), j = Math.min(points.length - 2, Math.floor(u * (points.length - 1))), f = u * (points.length - 1) - j; curve.getTangent(u, T); O.copy(outward[j]).lerp(outward[j + 1], f).normalize(); S.crossVectors(T, O).normalize(); O.crossVectors(S, T).normalize();
@@ -98,11 +98,12 @@ export function pack(B) {
     // over the shoulder, down the front, under the arm, and back to the bottom of the bag
     const path = [V(s * 0.075, cy + 0.15, back - 0.004)], out = [V(0, 0.2, -1)], put = (p, o) => { if (!p) return; path.push(p.addScaledVector(o, 0.017)); out.push(o.clone()); };
     for (const a of [-0.95, -0.55, -0.15, 0.25, 0.65]) { const d = V(0, Math.cos(a), Math.sin(a)), o = V(s * (0.092 + a * 0.012), at['arm.L'][1] - 0.10, -0.01); put(touch(o.clone().addScaledVector(d, 0.45), d.clone().negate()), d); }
-    for (const [x1, y1] of [[0.112, 0.055], [0.122, 0.0], [0.132, -0.055]]) { const d = V(s * 0.12, 0.05, 1).normalize(); put(touch(V(s * x1, y0 + y1, 0.6), V(0, 0, -1)), d); }
+    { const row = []; for (let y1 = 0.205; y1 > -0.06; y1 -= 0.0325) { const x1 = 0.103 + (0.205 - y1) * 0.112, z = Math.max(...[-0.021, -0.01, 0, 0.01, 0.021].flatMap((w) => [-0.008, 0.008].map((h) => touch(V(s * (x1 + w), y0 + y1 + h, 0.6), V(0, 0, -1))?.z ?? -1))); row.push([x1, y1, z]); }
+      const taut = row.map(([, y, z], i) => { let m = z; for (let j = 0; j < i; j++) for (let k = i + 1; k < row.length; k++) m = Math.max(m, row[j][2] + (row[k][2] - row[j][2]) * (y - row[j][1]) / (row[k][1] - row[j][1])); return m; }); row.forEach(([x, y], i) => { path.push(V(s * x, y0 + y, taut[i] + 0.0035)); out.push(V(s * 0.12, 0.05, 1).normalize()); }); }
     for (const [a, y1] of [[0.62, -0.095], [0.05, -0.12], [-0.55, -0.14]]) { const d = V(s * Math.cos(a), 0, Math.sin(a)), o = V(0, y0 + y1, 0); ray.set(o, d); ray.near = 0; ray.far = 0.24; const h = ray.intersectObject(skin, false); if (h.length) put(h.at(-1).point.clone(), d); }
     path.push(V(s * 0.13, cy - H / 2 + 0.05, cz + 0.035)); out.push(V(s, 0, -0.3).normalize());
     hide.push(strap(path, out, 0.044, 0.010));
-    brass.push(new THREE.TorusGeometry(0.018, 0.0026, 6, 4).rotateZ(Math.PI / 4).translate(path[7]?.x ?? 0, path[7]?.y ?? y0, (path[7]?.z ?? 0.1) + 0.012));
+    brass.push(new THREE.TorusGeometry(0.018, 0.0026, 6, 4).rotateZ(Math.PI / 4).translate(path[12]?.x ?? 0, path[12]?.y ?? y0, (path[12]?.z ?? 0.1) + 0.012));
   }
   // bound edges, the pocket's strap, a loop to hang it by
   const cord = [piping(W, H, D, -D * 0.30, [0, cy, cz]), piping(0.19, 0.17, 0.075, -0.021, [0, cy - 0.085, cz - D / 2 - 0.018], { n: 48 })].map(lit), band = cloth('leather', [0.045, 0.030, 0.020], [0.10, 0.068, 0.044], hide_); G.add(weld(cord, band));
@@ -111,5 +112,5 @@ export function pack(B) {
   G.add(weld(hide, leather), weld(brass, metal));
   B.attach('chest', G, 0, 0, 0); G.name = 'pack';
   B.full.setDrawRange(0, Infinity);
-  return { group: G, cy, cz, W, H, D, thin: THIN };
+  return { group: G, cy, cz, W, H, D, thin: THIN, cloth: { leather, band, metal }, dark: sheer(new THREE.MeshStandardNodeMaterial({ color: 0x0b0908, roughness: 1, metalness: 0 })) };
 }

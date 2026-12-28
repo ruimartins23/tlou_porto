@@ -134,7 +134,7 @@ export class Player {
     if (this.bandages <= 0 || this.health >= this.maxHealth || !this.canControl) return false;
     this.bandages--;
     this.health = Math.min(this.maxHealth, this.health + 45);
-    this.audio?.play('bandage'); this.show?.tend();
+    this.audio?.play('bandage'); this.show?.tend('bind');
     return true;
   }
 
@@ -149,7 +149,7 @@ export class Player {
     const r = RECIPES.find((x) => x.id === id);
     for (const [k, v] of Object.entries(r.need)) this.components[k] -= v;
     this[r.out]++;                 // bandages / molotovs / shivs
-    this.audio?.play('craft'); this.show?.tend();
+    this.audio?.play('craft'); this.show?.tend('make');
     return true;
   }
 
@@ -175,39 +175,31 @@ export class Player {
     return true;
   }
 
-  // Out of her hand, over the shoulder, and at what the middle of the picture is on.
-  leaves(p, dir) {
-    this.show?.throwing(); const f = this.forward(); p.copy(this.position); p.x += f.x * 0.35 - f.z * 0.26; p.z += f.z * 0.35 + f.x * 0.26; p.y += 0.12 - this.crouchBlend * 0.45;
+  // Into her free hand and wound up: it goes when the arm is at its fastest, at what the middle of
+  // the picture is on by then.
+  hurl(list, mesh, scene, speed, lift, spin) {
+    const b = { mesh, vel: new THREE.Vector3(), alive: true, spin, speed, lift, held: this.show ? this.show.throwing(mesh) : 0 };
+    if (!this.show) { mesh.position.copy(this.position); scene.add(mesh); this.loose(b, scene); } list.push(b);
+  }
+  loose(b, scene) {
+    b.held = 0; this.show?.hands.loose(b.mesh, scene); const f = this.forward(), p = b.mesh.position, side = (p.x - this.position.x) * -f.z + (p.z - this.position.z) * f.x, off = Math.atan2(Math.max(-0.6, Math.min(0.6, this.view?.r ?? 0)) - side, 11), yaw = this.yaw - off;
+    b.vel.set(-Math.sin(yaw) * Math.cos(this.pitch), Math.sin(this.pitch) + b.lift, -Math.cos(yaw) * Math.cos(this.pitch)).normalize().multiplyScalar(b.speed); this.audio?.play('throw');
   }
 
   throwBrick(scene) {
     if (this.bricks <= 0 || !this.canControl) return false;
     this.bricks--;
-    const dir = new THREE.Vector3(
-      -Math.sin(this.yaw) * Math.cos(this.pitch),
-      Math.sin(this.pitch) + 0.22,
-      -Math.cos(this.yaw) * Math.cos(this.pitch)
-    ).normalize();
     const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.16, 0.1, 0.24),
       new THREE.MeshStandardMaterial({ color: 0x7a4a38, roughness: 1 })
     );
-    this.leaves(mesh.position, dir);
-    mesh.castShadow = true;
-    scene.add(mesh);
-    this.thrownBricks.push({ mesh, vel: dir.multiplyScalar(13.5), alive: true, spin: Math.random() * 4 });
-    this.audio?.play('throw');
+    mesh.castShadow = true; this.hurl(this.thrownBricks, mesh, scene, 13.5, 0.22, Math.random() * 4);
     return true;
   }
 
   throwMolotov(scene) {
     if (this.molotovs <= 0 || !this.canControl) return false;
     this.molotovs--;
-    const dir = new THREE.Vector3(
-      -Math.sin(this.yaw) * Math.cos(this.pitch),
-      Math.sin(this.pitch) + 0.26,
-      -Math.cos(this.yaw) * Math.cos(this.pitch)
-    ).normalize();
     const grp = new THREE.Group();
     const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.22, 8),
       new THREE.MeshStandardMaterial({ color: 0x2f5238, roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.8 }));
@@ -218,10 +210,7 @@ export class Player {
     flame.position.y = 0.18;
     grp.add(flame);
     this.world.addCullableLight(flame, 2);
-    this.leaves(grp.position, dir);
-    scene.add(grp);
-    this.thrownMolotovs.push({ mesh: grp, vel: dir.multiplyScalar(12.5), alive: true, spin: Math.random() * 6 });
-    this.audio?.play('throw');
+    this.hurl(this.thrownMolotovs, grp, scene, 12.5, 0.26, Math.random() * 6);
     return true;
   }
 
@@ -360,7 +349,7 @@ export class Player {
 
   updateBricks(dt, scene, enemies) {
     for (const b of this.thrownBricks) {
-      if (!b.alive) continue;
+      if (!b.alive) continue; if (b.held > 0) { b.held -= dt; if (b.held <= 0) this.loose(b, scene); continue; }
       const p = b.mesh.position, v = b.vel; v.y -= GRAVITY * 0.85 * dt; b.life = (b.life || 0) + dt;
       // what it meets sends it back, with less each time; the first knock is the one that carries
       const knock = (nx, ny, nz, give, drag) => {
@@ -394,7 +383,7 @@ export class Player {
 
     // molotovs in flight — shatter into fire on any enemy or the ground
     for (const m of this.thrownMolotovs) {
-      if (!m.alive) continue;
+      if (!m.alive) continue; if (m.held > 0) { m.held -= dt; if (m.held <= 0) this.loose(m, scene); continue; }
       m.vel.y -= GRAVITY * 0.85 * dt;
       const wall = this.sweep(m.mesh.position, m.vel, dt);
       m.mesh.rotation.x += m.spin * dt;

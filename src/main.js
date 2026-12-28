@@ -151,7 +151,7 @@ const _navT = performance.now();
 { const s = world.locations.shelter; world.nav = new Navigator(world.physics).settle(s.x, s.y, s.z); }
 const navStats = { cells: world.nav.count, ms: Math.round(performance.now() - _navT) };
 world.navBudget = 2;
-world.windups = 0;
+world.windups = 0; const SPARE = 0.4;
 const ui = new UI(audio);
 const player = new Player(camera, world, audio);
 player.nav = world.nav;
@@ -860,7 +860,10 @@ function tick(dt) {
       world.nav.updateField(player.position.x, player.feet, player.position.z, dt);
       world.navBudget = 2;
       world.windups = 0;
-      world.nextBlow = Math.max(0, (world.nextBlow ?? 0) - dt);
+      // A change of weapons takes as long as it takes a person, and that is not held against her: nobody sets out on a
+      // blow meanwhile. Only so long, and it has to be earned again, or changing to and fro would be a shield.
+      const full = weapons.drawing && (world.spare ?? SPARE) > 0; world.spare = Math.min(SPARE, (world.spare ?? SPARE) + (full ? -dt : dt * 0.15));
+      world.nextBlow = full ? Math.max(dt * 1.5, world.nextBlow ?? 0) : Math.max(0, (world.nextBlow ?? 0) - dt);
       for (const e of enemies) if (e.active && !e.dead && e.windT > 0) world.windups++;
 
       // enemies

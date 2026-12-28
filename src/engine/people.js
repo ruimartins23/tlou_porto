@@ -16,7 +16,7 @@ import { eyesOf, looking, Eyes } from './eyes.js';
 import { wind, gustAt, FROM_SEA, now, was } from './wind.js';
 import { fray, thread, calm } from './thread.js';
 import { track, tex, BASE } from './assets.js';
-import { loadMotion, sample, mix as blend, stretch, gait, fit, clip, poseBuffer, AT, BONES as MOVED, STILL, UPPER, ARMS, TRUNK, LEGS } from './motion.js';
+import { loadMotion, sample, mix as blend, lay, follow, stretch, gait, fit, clip, poseBuffer, AT, BONES as MOVED, STILL, UPPER, ARMS, TRUNK, LEGS } from './motion.js';
 
 const R = 1.3;
 const DATA = {};
@@ -373,8 +373,11 @@ export class Body {
     }
     // ---- what the rest of the body is doing meanwhile
     if (s.aim > 0.01) blend(P, sample(ONE, 'aim', 1), s.aim, UPPER);
-    for (const o of this.over) if (o.k > 0.005) blend(P, sample(ONE, o.name, o.u), o.k, o.only);
-    if (s.flinch > 0.01) blend(P, sample(ONE, 'hitChest', 0.25 + (1 - s.flinch) * 0.75), Math.min(1, s.flinch * (this.jolt ? 0.9 : 1.6)), TRUNK);
+    // (recorded over metres of floor, some of them: `step`, where there is one, is how far the body really goes)
+    for (const o of this.over) if (o.k > 0.005) { sample(ONE, o.name, o.u); if (o.step !== undefined) { ONE[0] *= 0.5; ONE[2] = o.step / this.leg; } if (o.only && !o.whole) follow(ONE); if (o.way) lay(P, ONE, o.k, o.only, o.way); else blend(P, ONE, o.k, o.only); }
+    // a blow takes a few frames to go through somebody
+    const hurt = this.hurt = s.flinch > 0.01 || this.hurt > 0.01 ? (this.hurt || 0) + (s.flinch - (this.hurt || 0)) * (1 - Math.exp(-dt * 38)) : 0;
+    if (hurt > 0.01) blend(P, sample(ONE, 'hitChest', 0.25 + (1 - s.flinch) * 0.75), Math.min(1, hurt * (this.jolt ? 0.9 : 1.6)), TRUNK);
     for (const b of MOVED) { const q = AT[b]; T[b].set(P[q], P[q + 1], P[q + 2], P[q + 3]).multiply(this.fit[b]); }
     // the feet go one way while the chest looks another
     if (Math.abs(this.way) > 0.01) { _w.setFromAxisAngle(Y, this.way); for (const S of ['L', 'R']) for (const b of WAY) T[`${b}.${S}`].premultiply(_w); T.hips.premultiply(_w.setFromAxisAngle(Y, this.way * 0.55)); T.spine.premultiply(_w.setFromAxisAngle(Y, this.way * 0.25)); }
@@ -385,8 +388,8 @@ export class Body {
     this._add('neck', bend * 0.4 + s.nod * 0.4, s.look * 0.5 + jerk, lean * 0.4 + head * 0.5); this._add('head', bend * 0.2 + s.nod, s.look + jerk * 2, head);
     const low = dead ? 0 : s.crouch * (1 - s.aim); if (low > 0.01) { this._add('spine', -0.16 * low, 0, 0); this._add('chest', -0.34 * low, 0, 0); this._add('neck', -0.26 * low, 0, 0); this._add('head', -0.12 * low, 0, 0); for (const S of ['L', 'R']) for (const b of LIMB) this._add(`${b}.${S}`, -0.30 * low, 0, 0); }
     // struck: away from the blow, and most of all the part it landed on
-    const J = this.jolt; if (J && s.flinch > 0.01) {
-      const f = s.flinch * (J.k ?? 1), hd = J.part === 'head' ? 1 : 0.25, arm = J.part === 'arm' ? J.side * 0.5 : 0; this._add('spine', J.z * 0.16 * f, 0, -J.x * 0.16 * f); this._add('chest', J.z * 0.36 * f, (arm + J.x * 0.22) * f, -J.x * 0.34 * f); this._add('neck', J.z * (0.36 + hd * 0.3) * f, J.x * 0.3 * f, -J.x * 0.4 * f); this._add('head', J.z * (0.36 + hd * 0.6) * f, J.x * 0.5 * f, -J.x * (0.4 + hd * 0.4) * f);
+    const J = this.jolt; if (J && hurt > 0.01) {
+      const f = hurt * (J.k ?? 1), hd = J.part === 'head' ? 1 : 0.25, arm = J.part === 'arm' ? J.side * 0.5 : 0; this._add('spine', J.z * 0.16 * f, 0, -J.x * 0.16 * f); this._add('chest', J.z * 0.36 * f, (arm + J.x * 0.22) * f, -J.x * 0.34 * f); this._add('neck', J.z * (0.36 + hd * 0.3) * f, J.x * 0.3 * f, -J.x * 0.4 * f); this._add('head', J.z * (0.36 + hd * 0.6) * f, J.x * 0.5 * f, -J.x * (0.4 + hd * 0.4) * f);
       if (J.part === 'leg') { this.duck = Math.max(this.duck, 0.2 * f); this._add('hips', 0.1 * f, 0, J.side * 0.14 * f); }
     }
     // At a run the pelvis turns with the leg that is going forward, and the back comes up out of the lean the

@@ -1197,3 +1197,62 @@ Reloading the page gives the graphics memory back within two seconds, so there a
 **The picture is the same to the eye.** 32 views, indoors, in the rain and by torchlight, old against new: 0.6 of 255
 apart on average and 1.4 at most, where two runs of the same version differ by 0.3. As fast as before, too: within three
 frames a second at all six places.
+
+## Arms that bend as arms bend
+
+"When switching weapons the animation is horrible. The player's arms basically bend inside and backwards." They did. A
+weapon used to change place in a single frame, from the pack to the hand, while a recording made for something else ran
+over the arms and was blended with whatever they were doing. A blend of two poses is not a pose: half way between an arm
+held out and an arm behind the back is an arm nobody has.
+
+- **The whole of it is made now** (`draw.js`): what she has goes to where she keeps it, the hand goes on to the next, and
+  the next comes up. About 0.8 of a second, 0.6 with somebody after her. The plank has two loops down the side of the
+  pack, the revolver a holster across the chest, and the sawn-off a scabbard on the right thigh (`gear.js`).
+- **An arm can only be put where an arm goes** (`limb.js`). Shoulder, elbow and wrist are worked out from where the hand
+  has to be. The elbow is a hinge and folds one way, and the forearm takes half of every turn of the hand.
+- **Her hand is on it when she takes it.** Within a centimetre and a half at a run, and the weapon settles into it rather
+  than appear there.
+- **It costs what it takes, and that is not held against her.** A change was 0.28 of a second and is twice that now with
+  somebody after her. The bot that fights its way through the whole story died 9 times before and 10 to 13 times after. So
+  the clock that spaces out the enemies' blows waits while her hands are full, for 0.4 of a second, and that has to be
+  earned again over the next three: 9 and 7 times. Changing to and fro is no shield, six blows in seven seconds.
+- **She can change her mind** half way, be struck, climb, bind a wound or throw something, and it carries on from where
+  her arm is. A trigger pulled, or a reload asked for, on the way is done when the gun is up.
+
+Looking at every frame of that showed the same kind of thing elsewhere, and it is mended too:
+
+- **The blow with the plank** showed her standing idle for one frame in the middle, and the recording stepped a metre
+  forward and a metre back. It lands where the damage does now, with a step of 36 centimetres.
+- **The same blow on the run** turned her chest 159 degrees over legs that ran straight on, because it was recorded with
+  both feet in it. A back follows fifty degrees freely now, and never more than eighty.
+- **Climbing** went over twice: the recording has two metres of its own, on top of hers, and took them back in a tenth of
+  a second at the end.
+- **Bandaging and making things** was a recording of somebody pressing a button. She winds it round her forearm now.
+- **Throwing** was done with the hand that had the weapon in it. It is the free hand now, and what is thrown leaves that
+  hand, 0.28 of a second after the key, for the middle of the picture.
+- **The hand under the sawn-off's barrels** was turned 100 degrees at the wrist. The forearm takes its half now: 60.
+- **Raising a gun** began at full speed, a quarter of the way in the first frame. It has a start and an end.
+- **Being struck**, anybody's whole body was in the pose of it one frame later, the head up to 60 centimetres away. It
+  takes three frames to go through them, and an arm that was about to strike sinks instead of vanishing.
+
+| from frame to frame, all 42 changes | |
+|---|---|
+| elbow, off the one way it goes | 0 degrees |
+| elbow, folded | 133 degrees at most (a person manages 145) |
+| wrist, bent | 52 degrees at most (a person manages 70) |
+| anything, hand or weapon | 11 metres a second at most (a blow with the plank: 28) |
+
+**The trap, three times over.** Two turns that are half a circle apart are as near one way round as the other. Asked
+afresh on every frame, "the shorter way" can be the one and then the other, and the arm is somewhere else a sixtieth of
+a second later. It was there in 11 of the 42, at 30 to 40 metres a second, and on a sheet of films it looked perfectly
+well. So which way round is settled when a movement sets out, and kept. That is a trap as well: settled while she was
+still turned from the blow, it sent a collar bone the long way about, nearly the whole circle, and the shoulder flew off
+for a frame. It may be asked again now whenever only one of the two is to be seen. The third was the blow on the run,
+one time in three: a chest that far round is half a circle from the one that runs, and no way of asking helps. It had to
+be a pose a person can be in first. And bones mixed each for itself are not a limb: a forearm is mixed as it sits on the
+upper arm, a collar bone as it sits on the chest (`lay` in `motion.js`).
+
+**And one about measuring.** The check "aimed" without a gun ever going up, twice over: once because a conversation was
+running, and she is at ease then, and once because somebody had killed her while the streets were being loaded. A check of
+something has to ask whether the thing took place.
+`artifacts/armcheck.mjs` measures all of this.

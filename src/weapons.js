@@ -146,8 +146,7 @@ export class WeaponSystem {
   switchTo(key) {
     if (!this.owned[key] || this.active === key) return;
     if (this.reloadT > 0) return;
-    this.active = key; this.blow = null;
-    this.cooldown = Math.max(this.cooldown, 0.28);
+    this.active = key; this.eager = null; this.ines?.change(key);
     this.audio?.play('weaponSwitch');
     this.onHudChange?.();
   }
@@ -169,6 +168,9 @@ export class WeaponSystem {
     return `${this.ammoInMag[this.active]} / ${this.ammoReserve[this.active]}`;
   }
 
+  // still on its way from where she carries it to where it is used
+  get drawing() { return (this.ines?.draw.left() ?? 0) > 0; }
+
   canReload() {
     const w = this.activeWeapon;
     if (!w || w.kind !== 'gun') return false;
@@ -176,7 +178,7 @@ export class WeaponSystem {
   }
 
   reload() {
-    if (!this.canReload()) return false;
+    if (!this.canReload()) return false; if (this.drawing) { this.eager = 'reload'; return false; }
     this.reloadTarget = this.active === 'shotgun' ? 1.1 : 1.5;
     this.reloadT = this.reloadTarget; this.ines?.reload(this.reloadTarget);
     this.audio?.play('reloadStart', null, { gun: this.active, n: Math.min(this.activeWeapon.mag - this.ammoInMag[this.active], this.ammoReserve[this.active]), dur: this.reloadTarget });
@@ -195,6 +197,7 @@ export class WeaponSystem {
 
   // main fire — routed from mouse click
   fire() {
+    if (this.active && this.drawing) { this.eager = 'fire'; return false; }        // kept until her hand is ready for it
     if (!this.active || this.cooldown > 0 || this.reloadT > 0) return false;
     const w = this.activeWeapon;
     if (w.kind === 'melee') return this.melee(w);
@@ -255,7 +258,7 @@ export class WeaponSystem {
   }
 
   // using it, or about to: not the moment to let it hang
-  get busy() { return this.aiming || this.reloadT > 0 || this.cooldown > 0 || (this.restT ?? 9) < 2.5; }
+  get busy() { return this.aiming || this.drawing || this.reloadT > 0 || this.cooldown > 0 || (this.restT ?? 9) < 2.5; }
 
   // any live enemy inside the plank's reach & arc right now? (drives the crosshair cue)
   meleeReady() {
@@ -381,6 +384,9 @@ export class WeaponSystem {
       this.reloadT -= dt;
       if (this.reloadT <= 0) this.finishReload();
     }
+
+    // asked for while her hand was busy
+    if (this.eager && !this.drawing && this.cooldown <= 0) { const what = this.eager; this.eager = null; this[what](); }
 
     // muzzle flash decay
     if (this.flashDecay > 0) {

@@ -55,7 +55,7 @@ export function installTestHooks(ctx) {
     ctx.weather.setStage(ctx.story.stage, true);
     // a capture at stage N should carry the kit the player would actually have by then
     for (const k of v.kit) ctx.weapons.give(k, 24);
-    ctx.weapons.switchTo(v.weapon);
+    ctx.weapons.switchTo(v.weapon); ctx.ines.wear();
     ctx.player.bandages = Math.max(ctx.player.bandages, 2);
     ctx.player.bricks = Math.max(ctx.player.bricks, 2);
     ctx.player.molotovs = Math.max(ctx.player.molotovs, 1);

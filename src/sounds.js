@@ -9,7 +9,7 @@ const BASE = `${import.meta.env?.BASE_URL ?? '/'}sound/`;
 const B = (kind, gain, half = 4, reach = 45, vary = 0.05, rate = 1) => ({ kind, gain, half, reach, vary, rate });
 const BOOK = {
   revolverFire: [B('revolver', 1.0, 22, 320, 0.03)], shotgunFire: [B('shotgun', 1.12, 26, 360, 0.03)], corvoShot: [B('pistol', 0.95, 20, 320, 0.04)],
-  dryFire: [B('dry', 0.5)], weaponSwitch: [B('strap', 0.62)], raise: [B('cloth', 0.5, 3, 20)], reloadDone: [B('close', 0.62)], shotgunShut: [B('shut', 0.7)],
+  dryFire: [B('dry', 0.5)], weaponSwitch: [B('cloth', 0.55, 3, 20, 0.08, 1.1)], sheathe: [B('strap', 0.36, 4, 40, 0.06, 0.88)], unsheathe: [B('strap', 0.62)], raise: [B('cloth', 0.5, 3, 20)], reloadDone: [B('close', 0.62)], shotgunShut: [B('shut', 0.7)],
   open: [B('open', 0.5)], eject: [B('eject', 0.42)], round: [B('round', 0.55)], break: [B('break', 0.55)], shell: [B('shell', 0.55)],
   swing: [B('swing', 0.62, 5, 26, 0.09)], throw: [B('toss', 0.75)], land: [B('land', 0.62, 5, 30)], vault: [B('climb', 0.75, 4, 24)], bodyFall: [B('fall', 0.72, 6, 48, 0.07)],
   brickLand: [B('brick', 0.72, 7, 70, 0.08)], brickHit: [B('fall', 0.5, 6, 50, 0.08, 1.25), B('brick', 0.32, 6, 50, 0.08)], bottleBreak: [B('glass', 0.7, 8, 80)],

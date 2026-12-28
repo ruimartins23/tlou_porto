@@ -1,6 +1,6 @@
 // CINZA — people, infected, and companion AI.
 import { Ragdoll } from './engine/ragdoll.js';
-import { UPPER } from './engine/motion.js';
+import { UPPER, wayRound } from './engine/motion.js';
 import * as THREE from 'three';
 import { person, infected, corvo } from './bodies.js';
 import { SIGHT, SHOT } from './engine/physics.js';
@@ -521,7 +521,7 @@ export class Enemy {
       this.faceToward(playerPos, dt, 3); F.walk(0, dt); S.look += (0 - S.look) * Math.min(1, dt * 4); F.detail(p.distanceTo(playerPos)); F.pose(dt); return;
     }
     if (this.stunT > 0) {
-      this.cancelAttack(); this.claw = null; this.figure.over.length = 0;          // a hit interrupts the swing
+      this.cancelAttack(); this.slack(dt);          // a hit interrupts the swing
       this.stunT -= dt;
       if (this.flinchT > 0) this.flinchT -= dt;
       F.walk(0, dt); S.lunge = 0; F.pose(dt);
@@ -670,8 +670,13 @@ export class Enemy {
 
   // The blow itself, from drawing back to following through. It outlives the moment it lands.
   follow(dt) {
-    const c = this.claw, O = this.figure.over; O.length = 0; if (!c) return; c.t += dt; const [a, hit, end] = c.beat, on = c.t < c.wind ? c.t / c.wind : 1 + (c.t - c.wind) / 0.46;
-    if (on >= 2) { this.claw = null; return; } O.push({ name: c.name, u: on < 1 ? a + (hit - a) * on ** 1.5 : hit + (end - hit) * (on - 1), k: Math.min(1, c.t / 0.09, (2 - on) / 0.45), only: UPPER });
+    const c = this.claw, O = this.figure.over; if (c?.left !== undefined) return this.slack(dt); O.length = 0; if (!c) return; c.t += dt; const [a, hit, end] = c.beat, on = c.t < c.wind ? c.t / c.wind : 1 + (c.t - c.wind) / 0.46;
+    if (on >= 2) { this.claw = null; return; } O.push({ name: c.name, u: on < 1 ? a + (hit - a) * on ** 1.5 : hit + (end - hit) * (on - 1), k: Math.min(1, c.t / 0.09, (2 - on) / 0.45), only: UPPER, way: c.way });
+  }
+  // Struck half way, the arm does not finish it: it comes down, and takes a moment to.
+  slack(dt) {
+    const c = this.claw, o = this.figure.over[0]; if (!c || !o) { this.claw = null; this.figure.over.length = 0; return; } if (c.left === undefined) { c.left = 0.18; c.k = o.k; }
+    c.left -= dt; if (c.left > 0) o.k = c.k * (c.left / 0.18); else { this.claw = null; this.figure.over.length = 0; }
   }
 
   // how much of its height is showing, for anything aimed at it
@@ -699,7 +704,7 @@ export class Enemy {
     this.world.windups++;
     this.attackT = this.cfg.attackCooldown;
     this.windMax = this.windT = this.cfg.windup ?? 0.36;
-    this._pendingAttack = onAttack; this.claw = { t: 0, wind: this.windMax, ...(this.type === 'corvo' ? { name: 'hook', beat: [0, 0.58, 1] } : { name: 'zclaw', beat: [0, 0.36, 0.95] }) };
+    this._pendingAttack = onAttack; this.claw = { t: 0, way: wayRound(), wind: this.windMax, ...(this.type === 'corvo' ? { name: 'hook', beat: [0, 0.58, 1] } : { name: 'zclaw', beat: [0, 0.36, 0.95] }) };
     this.audio?.play('attackSnarl', this.group.position);
   }
 
