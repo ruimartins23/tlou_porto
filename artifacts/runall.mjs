@@ -1,7 +1,6 @@
 // Every check at once, a few at a time. `node artifacts/runall.mjs [names...]`
 // Prints one line per check, and the tail of the output for anything that failed.
 import { spawn } from 'node:child_process';
-import os from 'node:os';
 
 const ALL = {
   engine: 'enginecheck', ways: 'waycheck', play: 'playtest', verbs: 'verbcheck',
@@ -14,7 +13,9 @@ const ALL = {
 // these are about the browser itself, so they keep the real clock
 const REAL = new Set(['audio', 'input', 'engine', 'ways', 'zfight', 'boat', 'voice', 'pad', 'start', 'motion', 'ground', 'third', 'hang', 'stairs', 'quality', 'open', 'pass']);
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(ALL);
-const LANES = Math.max(2, Math.min(5, Math.floor(os.cpus().length / 3)));
+// Every browser holds the whole city in memory, so it is memory that sets the limit and not the processor: with one for every
+// three cores a machine of 24 GB ran out. LANES=1 while somebody is using the computer.
+const LANES = Math.max(1, Math.min(2, +(process.env.LANES || 2)));
 const queue = [...names], failed = [];
 const t0 = Date.now();
 
